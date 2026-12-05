@@ -45,6 +45,7 @@ import {
   areOrthogonalNeighbors,
   getActiveChannels,
   getEdgeState,
+  getPressurePlateAt,
   hasCableJackAt,
   hasSpoolStandAt,
   hasTile,
@@ -88,6 +89,18 @@ const CHANNEL_SIDE_COLORS: Readonly<Record<SignalChannel, string>> = {
   C: '#8B20C9',
 };
 
+const CHANNEL_LEFT_COLORS: Readonly<Record<SignalChannel, string>> = {
+  A: '#E5A400',
+  B: '#008CE0',
+  C: '#9D28DF',
+};
+
+const CHANNEL_RIGHT_COLORS: Readonly<Record<SignalChannel, string>> = {
+  A: '#C48B00',
+  B: '#0073B8',
+  C: '#801BB8',
+};
+
 const TILE_RATIO = 0.72;
 const BRIDGE_HALF_WIDTH = 0.23;
 const MIN_ZOOM = 0.5;
@@ -99,6 +112,8 @@ const CAMERA_SAFE_PAD_Y = 22;
 
 export interface IsoBoardProps {
   readonly mode: StudioMode;
+  readonly levelKey?: string;
+  readonly editOriginShift?: GridPos;
   readonly width: number;
   readonly height: number;
   readonly tiles: readonly GridPos[];
@@ -384,8 +399,12 @@ type ElevatedRenderItem =
       readonly monster: MonsterEntity;
     };
 
+const DEFAULT_ORIGIN_SHIFT: GridPos = { x: 0, y: 0 };
+
 export const IsoBoard: React.FC<IsoBoardProps> = ({
   mode,
+  levelKey = 'default',
+  editOriginShift = DEFAULT_ORIGIN_SHIFT,
   width,
   height,
   tiles,
@@ -526,6 +545,40 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     return { x: initBounds.centerX, y: initBounds.centerY };
   });
 
+  // Бесшовная компенсация сдвига координат при авторасширении сетки влево/вверх в режиме EDIT,
+  // чтобы существующая постройка оставалась неподвижной под пальцем без однокадрового скачка
+  const [syncedOrigin, setSyncedOrigin] = useState<{
+    levelKey: string;
+    x: number;
+    y: number;
+  }>({
+    levelKey,
+    x: editOriginShift.x,
+    y: editOriginShift.y,
+  });
+
+  if (
+    syncedOrigin.levelKey !== levelKey ||
+    syncedOrigin.x !== editOriginShift.x ||
+    syncedOrigin.y !== editOriginShift.y
+  ) {
+    const sameLevel = syncedOrigin.levelKey === levelKey;
+    const dx = sameLevel ? editOriginShift.x - syncedOrigin.x : 0;
+    const dy = sameLevel ? editOriginShift.y - syncedOrigin.y : 0;
+    setSyncedOrigin({
+      levelKey,
+      x: editOriginShift.x,
+      y: editOriginShift.y,
+    });
+    if (mode === 'EDIT' && (dx !== 0 || dy !== 0)) {
+      const deltaWorld = gridToWorld(dx, dy, baseStepX);
+      setCamWorld((prev) => ({
+        x: prev.x + deltaWorld.wx,
+        y: prev.y + deltaWorld.wy,
+      }));
+    }
+  }
+
   // Живые ссылки для точного обратного преобразования тапов и жестов без устаревших замыканий
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -550,6 +603,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   const isMultiTouchingRef = useRef<boolean>(false);
   const lastMultiTouchTsRef = useRef<number>(0);
   const prevModeRef = useRef<StudioMode>(mode);
+  const prevEditFitKeyRef = useRef<string | null>(null);
 
   const cancelCameraAnimation = useCallback(() => {
     if (animFrameRef.current !== null) {
@@ -605,9 +659,18 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   useEffect(() => {
     const modeJustSwitchedToPlay =
       prevModeRef.current !== 'PLAY' && mode === 'PLAY';
+    const modeJustSwitchedToEdit =
+      prevModeRef.current !== 'EDIT' && mode === 'EDIT';
     prevModeRef.current = mode;
 
     if (mode === 'EDIT') {
+      const fitKey = `${levelKey}:${Math.round(boardSize.w)}x${Math.round(boardSize.h)}`;
+      if (!modeJustSwitchedToEdit && prevEditFitKeyRef.current === fitKey) {
+        // Не сбрасываем камеру при обычной установке/удалении плиток и авторасширении краёв
+        return;
+      }
+      prevEditFitKeyRef.current = fitKey;
+
       const availW = Math.max(40, boardSize.w - CAMERA_SAFE_PAD_X * 2);
       const availH = Math.max(40, boardSize.h - CAMERA_SAFE_PAD_Y * 2);
       const fitScaleX = availW / Math.max(1, dioramaBounds.worldW);
@@ -615,7 +678,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       const fitZoom = clamp(Math.min(fitScaleX, fitScaleY), MIN_ZOOM, 1.0);
       zoomRef.current = fitZoom;
       setZoom(fitZoom);
-      animateCameraTo(dioramaBounds.centerX, dioramaBounds.centerY);
+      animateCameraTo(dioramaBounds.centerX, dioramaBounds.centerY, true);
       return;
     }
 
@@ -646,6 +709,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     mode,
+    levelKey,
     dioramaBounds,
     boardSize.w,
     boardSize.h,
@@ -1410,13 +1474,16 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   const bridgeDepth = Math.max(3.4, slabDepth * 0.72);
 
   // Отрисовка пунктирных сигнальных линий в стиле монтажной схемы
-  // от каждой нажимной кнопки к привязанным заграждениям и EXIT того же канала
+  // от каждой нажимной кнопки к привязанным заграждениям и EXIT того же канала (ТОЛЬКО В EDIT)
   const signalWireLines = useMemo(() => {
+    if (mode !== 'EDIT') {
+      return [];
+    }
+
     const traces: {
       key: string;
       channel: SignalChannel;
       pointsStr: string;
-      active: boolean;
     }[] = [];
 
     for (const plate of sortedPressurePlates) {
@@ -1444,8 +1511,6 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
         });
       }
 
-      const isActive = mode === 'PLAY' && activeChannels[ch];
-
       for (const tgt of targets) {
         const pStart = gridToWorld(plate.pos.x, plate.pos.y, baseStepX);
         const pBend = gridToWorld(tgt.fx, plate.pos.y, baseStepX);
@@ -1468,20 +1533,18 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
           key: `wire-${plate.pos.x},${plate.pos.y}-${tgt.id}-${ch}`,
           channel: ch,
           pointsStr: pointsAttr(pts),
-          active: isActive,
         });
       }
     }
 
     return traces;
   }, [
+    mode,
     sortedPressurePlates,
     adjacentTilePairs,
     exitChannel,
     exitPos,
     tiles,
-    mode,
-    activeChannels,
     baseStepX,
   ]);
 
@@ -1502,19 +1565,10 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     const isOrangePortal = samePos(pos, portals.orange);
     const isBluePortal = samePos(pos, portals.blue);
     const hasJack = mode === 'PLAY' && hasCableJackAt(cableJacks, pos);
-    const isValidPortalTarget =
-      mode === 'PLAY' &&
-      selectedPortalColor !== null &&
-      validPortalTargets.some((t) => samePos(t, pos));
     const isEdgeSelected =
       mode === 'EDIT' &&
       activeEditorTool === 'EDGE' &&
       samePos(pos, selectedEdgeStart);
-
-    const targetStrokeColor =
-      selectedPortalColor === 'BLUE'
-        ? SWISS_COLORS.bluePortal
-        : SWISS_COLORS.orangePortal;
 
     const jackX = cx + hw * 0.34;
     const jackY = cy + hh * 0.14;
@@ -1706,8 +1760,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             <Ellipse
               cx={cx}
               cy={cy}
-              rx={hw * 0.5}
-              ry={hh * 0.5}
+              rx={hw * 0.62}
+              ry={hh * 0.62}
               fill={SWISS_COLORS.white}
               stroke={SWISS_COLORS.ink}
               strokeWidth={5.2}
@@ -1715,8 +1769,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             <Ellipse
               cx={cx}
               cy={cy}
-              rx={hw * 0.5}
-              ry={hh * 0.5}
+              rx={hw * 0.62}
+              ry={hh * 0.62}
               fill="none"
               stroke={SWISS_COLORS.orangePortal}
               strokeWidth={3}
@@ -1724,11 +1778,11 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             <Ellipse
               cx={cx}
               cy={cy}
-              rx={hw * 0.24}
-              ry={hh * 0.24}
+              rx={hw * 0.46}
+              ry={hh * 0.46}
               fill="none"
               stroke={SWISS_COLORS.orangePortal}
-              strokeWidth={1.4}
+              strokeWidth={1.3}
               strokeDasharray="3,2"
             />
           </G>
@@ -1739,8 +1793,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             <Ellipse
               cx={cx}
               cy={cy}
-              rx={hw * 0.5}
-              ry={hh * 0.5}
+              rx={hw * 0.62}
+              ry={hh * 0.62}
               fill={SWISS_COLORS.white}
               stroke={SWISS_COLORS.ink}
               strokeWidth={5.2}
@@ -1748,8 +1802,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             <Ellipse
               cx={cx}
               cy={cy}
-              rx={hw * 0.5}
-              ry={hh * 0.5}
+              rx={hw * 0.62}
+              ry={hh * 0.62}
               fill="none"
               stroke={SWISS_COLORS.bluePortal}
               strokeWidth={3}
@@ -1757,31 +1811,12 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             <Ellipse
               cx={cx}
               cy={cy}
-              rx={hw * 0.24}
-              ry={hh * 0.24}
+              rx={hw * 0.46}
+              ry={hh * 0.46}
               fill="none"
               stroke={SWISS_COLORS.bluePortal}
-              strokeWidth={1.4}
+              strokeWidth={1.3}
               strokeDasharray="3,2"
-            />
-          </G>
-        )}
-
-        {isValidPortalTarget && (
-          <G>
-            <Polygon
-              points={pointsAttr(diamondPoints(cx, cy, hw * 0.78, hh * 0.78))}
-              fill={targetStrokeColor}
-              fillOpacity={0.08}
-              stroke={targetStrokeColor}
-              strokeWidth={1.8}
-              strokeDasharray="4,3"
-            />
-            <Circle
-              cx={cx}
-              cy={cy}
-              r={Math.max(2.4, hw * 0.08)}
-              fill={targetStrokeColor}
             />
           </G>
         )}
@@ -1801,10 +1836,10 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     const chColor = CHANNEL_COLORS[plate.channel];
     const sideColor = CHANNEL_SIDE_COLORS[plate.channel];
 
-    const outerHw = hw * 0.58;
-    const outerHh = hh * 0.58;
-    const capHw = hw * 0.44;
-    const capHh = hh * 0.44;
+    const outerHw = hw * 0.46;
+    const outerHh = hh * 0.46;
+    const capHw = hw * 0.35;
+    const capHh = hh * 0.35;
 
     const maxLift = Math.max(3.4, hh * 0.24);
     const lift = maxLift * (1 - pressProgress);
@@ -2010,33 +2045,15 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
 
     const renderRecessedBarrierSlot = () => {
       if (!barrierCorners || !chanColor) return null;
-      const { c0, c1, c2, c3, capA, capB } = barrierCorners;
+      const { c0, c1, c2, c3 } = barrierCorners;
       return (
-        <G>
-          <Polygon
-            points={pointsAttr([c0, c1, c2, c3])}
-            fill={SWISS_COLORS.redRight}
-            stroke={SWISS_COLORS.ink}
-            strokeWidth={1.3}
-            strokeLinejoin="round"
-          />
-          <Circle
-            cx={capA[0]}
-            cy={capA[1]}
-            r={Math.max(2.6, baseStepX * 0.065)}
-            fill={chanColor}
-            stroke={SWISS_COLORS.ink}
-            strokeWidth={1.3}
-          />
-          <Circle
-            cx={capB[0]}
-            cy={capB[1]}
-            r={Math.max(2.6, baseStepX * 0.065)}
-            fill={chanColor}
-            stroke={SWISS_COLORS.ink}
-            strokeWidth={1.3}
-          />
-        </G>
+        <Polygon
+          points={pointsAttr([c0, c1, c2, c3])}
+          fill={chanColor}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.35}
+          strokeLinejoin="round"
+        />
       );
     };
 
@@ -2161,7 +2178,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     );
   };
 
-  // Низкая управляемая красная стенка-шлагбаум (BARRIER_WALL) с цветовым индикатором канала
+  // Низкая управляемая стенка-шлагбаум (BARRIER_WALL) цвета канала с чёрным контуром #111111
   const renderBarrierWall = (
     a: GridPos,
     axis: 'X' | 'Y',
@@ -2179,9 +2196,9 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     const t2: [number, number] = [c2[0], c2[1] - wallH];
     const t3: [number, number] = [c3[0], c3[1] - wallH];
 
-    const chanColor = CHANNEL_COLORS[channel];
-    const topMidX = (t0[0] + t1[0] + t2[0] + t3[0]) * 0.25;
-    const topMidY = (t0[1] + t1[1] + t2[1] + t3[1]) * 0.25;
+    const topColor = CHANNEL_COLORS[channel];
+    const leftColor = CHANNEL_LEFT_COLORS[channel];
+    const rightColor = CHANNEL_RIGHT_COLORS[channel];
 
     return (
       <G key={`barrier-wall-${edgeKey}`}>
@@ -2190,7 +2207,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             {/* Левая торцевая грань c0-c1 */}
             <Polygon
               points={pointsAttr([t0, t1, c1, c0])}
-              fill={SWISS_COLORS.redLeft}
+              fill={leftColor}
               stroke={SWISS_COLORS.ink}
               strokeWidth={1.5}
               strokeLinejoin="round"
@@ -2198,7 +2215,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             {/* Широкая передне-правая грань c1-c2 */}
             <Polygon
               points={pointsAttr([t1, t2, c2, c1])}
-              fill={SWISS_COLORS.redRight}
+              fill={rightColor}
               stroke={SWISS_COLORS.ink}
               strokeWidth={1.5}
               strokeLinejoin="round"
@@ -2209,7 +2226,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             {/* Широкая передне-левая грань c0-c1 */}
             <Polygon
               points={pointsAttr([t0, t1, c1, c0])}
-              fill={SWISS_COLORS.redLeft}
+              fill={leftColor}
               stroke={SWISS_COLORS.ink}
               strokeWidth={1.5}
               strokeLinejoin="round"
@@ -2217,7 +2234,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             {/* Правая торцевая грань c1-c2 */}
             <Polygon
               points={pointsAttr([t1, t2, c2, c1])}
-              fill={SWISS_COLORS.redRight}
+              fill={rightColor}
               stroke={SWISS_COLORS.ink}
               strokeWidth={1.5}
               strokeLinejoin="round"
@@ -2225,23 +2242,13 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
           </G>
         )}
 
-        {/* Верхняя грань шлагбаума */}
+        {/* Верхняя грань шлагбаума цвета канала */}
         <Polygon
           points={pointsAttr([t0, t1, t2, t3])}
-          fill={SWISS_COLORS.redTop}
+          fill={topColor}
           stroke={SWISS_COLORS.ink}
           strokeWidth={1.6}
           strokeLinejoin="round"
-        />
-
-        {/* Индикатор цветового канала на гребне заграждения */}
-        <Circle
-          cx={topMidX}
-          cy={topMidY}
-          r={Math.max(3.4, baseStepX * 0.085)}
-          fill={chanColor}
-          stroke={SWISS_COLORS.ink}
-          strokeWidth={1.3}
         />
       </G>
     );
@@ -2890,8 +2897,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                     ),
               )}
 
-              {/* 3. Пунктирные сигнальные линии в стиле монтажной схемы от кнопок к барьерам и EXIT */}
-              {signalWireLines.length > 0 && (
+              {/* 3. Пунктирные сигнальные линии в стиле монтажной схемы (ТОЛЬКО В EDIT) */}
+              {mode === 'EDIT' && signalWireLines.length > 0 && (
                 <G>
                   {signalWireLines.map((trace) => (
                     <G key={trace.key}>
@@ -2899,7 +2906,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                         points={trace.pointsStr}
                         fill="none"
                         stroke={SWISS_COLORS.white}
-                        strokeWidth={3.2}
+                        strokeWidth={3}
                         strokeOpacity={0.65}
                         strokeLinejoin="round"
                         strokeLinecap="round"
@@ -2908,9 +2915,9 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                         points={trace.pointsStr}
                         fill="none"
                         stroke={CHANNEL_COLORS[trace.channel]}
-                        strokeWidth={trace.active ? 2 : 1.5}
-                        strokeOpacity={trace.active ? 0.96 : 0.72}
-                        strokeDasharray={trace.active ? '5,2.5' : '3.5,3.5'}
+                        strokeWidth={1.6}
+                        strokeOpacity={0.85}
+                        strokeDasharray="4,3"
                         strokeLinejoin="round"
                         strokeLinecap="round"
                       />
@@ -2919,8 +2926,51 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 </G>
               )}
 
-              {/* 4. Нажимные плиты (кнопки PRESSURE_PLATE) поверх сигнальных линий */}
+              {/* 4. Нажимные плиты (кнопки PRESSURE_PLATE) поверх колец порталов и сигнальных линий */}
               {sortedPressurePlates.map((plate) => renderPressurePlate(plate))}
+
+              {/* 4b. Пунктирная подсветка доступных для выстрела клеток поверх плиток и нажимных кнопок */}
+              {mode === 'PLAY' &&
+                selectedPortalColor !== null &&
+                validPortalTargets.length > 0 && (
+                  <G>
+                    {validPortalTargets.map((tgt) => {
+                      const { wx: cx, wy: cy } = gridToWorld(
+                        tgt.x,
+                        tgt.y,
+                        baseStepX,
+                      );
+                      const targetStrokeColor =
+                        selectedPortalColor === 'BLUE'
+                          ? SWISS_COLORS.bluePortal
+                          : SWISS_COLORS.orangePortal;
+                      const hasPlateOnTarget =
+                        getPressurePlateAt(pressurePlates, tgt) !== null;
+                      return (
+                        <G key={`portal-target-${tgt.x}-${tgt.y}`}>
+                          <Polygon
+                            points={pointsAttr(
+                              diamondPoints(cx, cy, hw * 0.8, hh * 0.8),
+                            )}
+                            fill={targetStrokeColor}
+                            fillOpacity={0.09}
+                            stroke={targetStrokeColor}
+                            strokeWidth={2}
+                            strokeDasharray="4,3"
+                          />
+                          {!hasPlateOnTarget && (
+                            <Circle
+                              cx={cx}
+                              cy={cy}
+                              r={Math.max(2.4, hw * 0.08)}
+                              fill={targetStrokeColor}
+                            />
+                          )}
+                        </G>
+                      );
+                    })}
+                  </G>
+                )}
 
               {/* 5. Трасса проложенного оптоволоконного кабеля на поверхности */}
               {mode === 'PLAY' && cablePath.length > 0 && (
@@ -3208,8 +3258,8 @@ export const MiniLevelPreview: React.FC<{
               cx={sx}
               cy={sy}
               r={Math.max(1.3, hw * 0.28)}
-              fill={SWISS_COLORS.redTop}
-              stroke={CHANNEL_COLORS[br.channel]}
+              fill={CHANNEL_COLORS[br.channel]}
+              stroke={SWISS_COLORS.ink}
               strokeWidth={0.8}
             />
           );

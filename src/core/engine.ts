@@ -626,14 +626,14 @@ export function getValidPortalTargets(
         break;
       }
 
-      // Низкие заграждения (BARRIER) на мостиках НЕ блокируют луч портальной пушки —
-      // луч останавливается только о границы сетки, ящики и монстров.
+      // Низкие заграждения (BARRIER) и нажимные плиты (PRESSURE_PLATE) НЕ блокируют луч
+      // портальной пушки; устанавливать портал прямо на нажимную кнопку разрешено.
       if (hasTile(state.tiles, candidate)) {
+        const isPlayerStart =
+          state.playerStart !== null && samePos(candidate, state.playerStart);
         const isExit = samePos(candidate, state.exitPos);
         const isRepeater = hasRepeaterNodeAt(state.repeaters, candidate);
         const isSpoolStand = hasSpoolStandAt(state.spoolStands, candidate);
-        const isPressurePlate =
-          getPressurePlateAt(state.pressurePlates, candidate) !== null;
         const isPortalGunItem =
           state.portalGunPos !== null && samePos(candidate, state.portalGunPos);
         const isOtherPortal = samePos(candidate, otherColorPortal);
@@ -644,10 +644,10 @@ export function getValidPortalTargets(
         const hasJack = hasCableJackAt(state.cableJacks, candidate);
 
         if (
+          !isPlayerStart &&
           !isExit &&
           !isRepeater &&
           !isSpoolStand &&
-          !isPressurePlate &&
           !isPortalGunItem &&
           !isOtherPortal &&
           !isSamePortal &&
@@ -1268,7 +1268,127 @@ function removeEntitiesKeepPlate(level: LevelData, pos: GridPos): LevelData {
   };
 }
 
-export function applyEditorTileTap(
+function shiftPos(pos: GridPos, dx: number, dy: number): GridPos {
+  return { x: pos.x + dx, y: pos.y + dy };
+}
+
+function shiftEdgeKey(key: EdgeKey, dx: number, dy: number): EdgeKey {
+  const parsed = parseEdgeKey(key);
+  if (!parsed) return key;
+  return makeEdgeKey(
+    shiftPos(parsed[0], dx, dy),
+    shiftPos(parsed[1], dx, dy),
+  );
+}
+
+export function shiftLevelCoordinates(
+  level: LevelData,
+  dx: number,
+  dy: number,
+  nextWidth = level.width,
+  nextHeight = level.height,
+): LevelData {
+  if (dx === 0 && dy === 0) {
+    if (nextWidth === level.width && nextHeight === level.height) {
+      return level;
+    }
+    return {
+      ...level,
+      width: nextWidth,
+      height: nextHeight,
+    };
+  }
+
+  return {
+    ...level,
+    width: nextWidth,
+    height: nextHeight,
+    tiles: level.tiles.map((t) => shiftPos(t, dx, dy)),
+    edges: level.edges.map((k) => shiftEdgeKey(k, dx, dy)),
+    barriers: (level.barriers ?? []).map((br) => ({
+      key: shiftEdgeKey(br.key, dx, dy),
+      channel: br.channel,
+    })),
+    playerStart: level.playerStart
+      ? shiftPos(level.playerStart, dx, dy)
+      : null,
+    exitPos: level.exitPos ? shiftPos(level.exitPos, dx, dy) : null,
+    portalGunPos: level.portalGunPos
+      ? shiftPos(level.portalGunPos, dx, dy)
+      : null,
+    boxes: level.boxes.map((b) => ({
+      ...b,
+      pos: shiftPos(b.pos, dx, dy),
+    })),
+    monsters: level.monsters.map((m) => ({
+      ...m,
+      pos: shiftPos(m.pos, dx, dy),
+    })),
+    repeaters: (level.repeaters ?? []).map((r) => shiftPos(r, dx, dy)),
+    spoolStands: (level.spoolStands ?? []).map((s) => shiftPos(s, dx, dy)),
+    pressurePlates: (level.pressurePlates ?? []).map((p) => ({
+      ...p,
+      pos: shiftPos(p.pos, dx, dy),
+    })),
+  };
+}
+
+export interface EditorTileTapResult {
+  readonly level: LevelData;
+  readonly shiftX: number;
+  readonly shiftY: number;
+}
+
+function autoExpandGridAfterTilePlacement(
+  beforeLevel: LevelData,
+  nextLevel: LevelData,
+  placedPos: GridPos,
+): EditorTileTapResult {
+  const tileWasAdded =
+    !hasTile(beforeLevel.tiles, placedPos) &&
+    hasTile(nextLevel.tiles, placedPos);
+
+  if (!tileWasAdded) {
+    return { level: nextLevel, shiftX: 0, shiftY: 0 };
+  }
+
+  const origCols = beforeLevel.width;
+  const origRows = beforeLevel.height;
+  let nextCols = origCols;
+  let nextRows = origRows;
+  let shiftX = 0;
+  let shiftY = 0;
+
+  // Независимые проверки по оси X (правый и левый край)
+  if (placedPos.x === origCols - 1 && nextCols < MAX_GRID_SIZE) {
+    nextCols += 1;
+  }
+  if (placedPos.x === 0 && nextCols < MAX_GRID_SIZE) {
+    nextCols += 1;
+    shiftX += 1;
+  }
+
+  // Независимые проверки по оси Y (нижний и верхний край)
+  if (placedPos.y === origRows - 1 && nextRows < MAX_GRID_SIZE) {
+    nextRows += 1;
+  }
+  if (placedPos.y === 0 && nextRows < MAX_GRID_SIZE) {
+    nextRows += 1;
+    shiftY += 1;
+  }
+
+  if (nextCols === origCols && nextRows === origRows) {
+    return { level: nextLevel, shiftX: 0, shiftY: 0 };
+  }
+
+  return {
+    level: shiftLevelCoordinates(nextLevel, shiftX, shiftY, nextCols, nextRows),
+    shiftX,
+    shiftY,
+  };
+}
+
+function applyEditorTileTapCore(
   level: LevelData,
   tool: EditorTool,
   pos: GridPos,
@@ -1486,6 +1606,26 @@ export function applyEditorTileTap(
       };
     }
   }
+}
+
+export function applyEditorTileTapWithShift(
+  level: LevelData,
+  tool: EditorTool,
+  pos: GridPos,
+): EditorTileTapResult {
+  const nextLevel = applyEditorTileTapCore(level, tool, pos);
+  if (nextLevel === level) {
+    return { level, shiftX: 0, shiftY: 0 };
+  }
+  return autoExpandGridAfterTilePlacement(level, nextLevel, pos);
+}
+
+export function applyEditorTileTap(
+  level: LevelData,
+  tool: EditorTool,
+  pos: GridPos,
+): LevelData {
+  return applyEditorTileTapWithShift(level, tool, pos).level;
 }
 
 export function applyEditorEdgeToggle(

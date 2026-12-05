@@ -29,7 +29,7 @@ import {
 import {
   ALL_SIGNAL_CHANNELS,
   applyEditorEdgeToggle,
-  applyEditorTileTap,
+  applyEditorTileTapWithShift,
   canDropSpool,
   canPickUpSpool,
   cloneLevelData,
@@ -422,6 +422,11 @@ export const GameStudioScreen: React.FC = () => {
   );
 
   const [activeEditorTool, setActiveEditorTool] = useState<EditorTool>('TILE');
+  const [editOriginShift, setEditOriginShift] = useState<GridPos>({
+    x: 0,
+    y: 0,
+  });
+  const [manualResizeSeq, setManualResizeSeq] = useState<number>(0);
   const [selectedPortalColor, setSelectedPortalColor] =
     useState<PortalColor | null>(null);
   const [saveIndicator, setSaveIndicator] = useState<'IDLE' | 'SAVING' | 'SAVED'>(
@@ -603,17 +608,22 @@ export const GameStudioScreen: React.FC = () => {
         return;
       }
 
-      setEditorLevel((prev) => {
-        const updated = applyEditorTileTap(prev, activeEditorTool, pos);
-        if (updated !== prev) {
-          scheduleAutosave(updated);
-        } else if (activeEditorTool === 'PORTAL_GUN') {
-          showTemporaryBanner(
-            'Пушку можно ставить только на свободную плитку пола',
-          );
+      const prev = latestDraftRef.current.data;
+      const result = applyEditorTileTapWithShift(prev, activeEditorTool, pos);
+      if (result.level !== prev) {
+        setEditorLevel(result.level);
+        if (result.shiftX !== 0 || result.shiftY !== 0) {
+          setEditOriginShift((cur) => ({
+            x: cur.x + result.shiftX,
+            y: cur.y + result.shiftY,
+          }));
         }
-        return updated;
-      });
+        scheduleAutosave(result.level);
+      } else if (activeEditorTool === 'PORTAL_GUN') {
+        showTemporaryBanner(
+          'Пушку можно ставить только на свободную плитку пола',
+        );
+      }
     },
     [
       mode,
@@ -686,6 +696,7 @@ export const GameStudioScreen: React.FC = () => {
 
   const handleChangeGridDimension = useCallback(
     (nextCols: number, nextRows: number) => {
+      setManualResizeSeq((n) => n + 1);
       setEditorLevel((prev) => {
         const updated = resizeLevelGrid(prev, nextCols, nextRows);
         scheduleAutosave(updated);
@@ -1251,6 +1262,8 @@ export const GameStudioScreen: React.FC = () => {
       <View style={styles.boardWrapper}>
         <IsoBoard
           mode={mode}
+          levelKey={`${currentLevelId}:${manualResizeSeq}`}
+          editOriginShift={editOriginShift}
           width={boardData.width}
           height={boardData.height}
           tiles={boardData.tiles}
