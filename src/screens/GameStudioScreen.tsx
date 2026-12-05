@@ -22,23 +22,27 @@ import {
   LevelData,
   PortalColor,
   RepeaterNode,
+  SignalChannel,
   StoredLevel,
   StudioMode,
 } from '../types/game';
 import {
+  ALL_SIGNAL_CHANNELS,
   applyEditorEdgeToggle,
   applyEditorTileTap,
+  canDropSpool,
+  canPickUpSpool,
   cloneLevelData,
   countConnectedRepeaters,
   createGameStateFromLevel,
   createStarterLevel,
+  getActiveChannels,
   getValidPortalTargets,
   isHardcoreBudgetActive,
   movePlayer,
   placePortal,
   removeEntitiesAt,
   resizeLevelGrid,
-  samePos,
   toggleSpool,
   undoGame,
   validateLevelForPlay,
@@ -51,7 +55,12 @@ import {
   getAllLevels,
   saveLevel,
 } from '../storage/levelStorage';
-import { IsoBoard, MiniLevelPreview, SWISS_COLORS } from '../components/IsoBoard';
+import {
+  CHANNEL_COLORS,
+  IsoBoard,
+  MiniLevelPreview,
+  SWISS_COLORS,
+} from '../components/IsoBoard';
 
 interface ToolDescriptor {
   readonly id: EditorTool;
@@ -68,7 +77,7 @@ const EDITOR_TOOLS: readonly ToolDescriptor[] = [
   {
     id: 'EDGE',
     label: 'Bridge',
-    hint: 'ТАП МЕЖДУ СОСЕДНИМИ ПЛИТКАМИ: ВКЛ / ВЫКЛ МОСТИК',
+    hint: 'ТАП МЕЖДУ ПЛИТКАМИ: ПУСТО → МОСТИК → ЗАГРАЖДЕНИЕ A → B → C → ПУСТО',
   },
   {
     id: 'PLAYER',
@@ -84,6 +93,16 @@ const EDITOR_TOOLS: readonly ToolDescriptor[] = [
     id: 'REPEATER',
     label: 'Repeater',
     hint: 'ТАП ПО СВОБОДНОЙ ПЛИТКЕ: ПОСТАВИТЬ / УБРАТЬ УЗЕЛ-РЕПИТЕР',
+  },
+  {
+    id: 'SPOOL_STAND',
+    label: 'Spool Stand',
+    hint: 'ТАП ПО ПЛИТКЕ: ПОСТАВИТЬ / УБРАТЬ МОНТАЖНУЮ СТОЙКУ КАТУШКИ',
+  },
+  {
+    id: 'BUTTON',
+    label: 'Button',
+    hint: 'ТАП ПО ПЛИТКЕ: КНОПКА КАНАЛА A → B → C → УДАЛИТЬ',
   },
   {
     id: 'PORTAL_GUN',
@@ -188,6 +207,52 @@ const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
             strokeDasharray="3,2"
           />
           <Circle cx={9} cy={9} r={2.6} fill={SWISS_COLORS.orangePortal} />
+        </Svg>
+      );
+    case 'SPOOL_STAND':
+      return (
+        <Svg width={18} height={18} viewBox="0 0 18 18">
+          <Polygon
+            points="9,11 15,13.8 9,16.5 3,13.8"
+            fill={SWISS_COLORS.white}
+            stroke={stroke}
+            strokeWidth={1.5}
+          />
+          <Rect
+            x={7.5}
+            y={3}
+            width={3}
+            height={10.5}
+            fill={SWISS_COLORS.white}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.4}
+          />
+          <Line
+            x1={5}
+            y1={5}
+            x2={13}
+            y2={5}
+            stroke={stroke}
+            strokeWidth={1.8}
+            strokeLinecap="round"
+          />
+        </Svg>
+      );
+    case 'BUTTON':
+      return (
+        <Svg width={18} height={18} viewBox="0 0 18 18">
+          <Polygon
+            points="9,2.5 16,9 9,15.5 2,9"
+            fill={invFill}
+            stroke={CHANNEL_COLORS.A}
+            strokeWidth={1.8}
+          />
+          <Polygon
+            points="9,5.3 13,9 9,12.7 5,9"
+            fill={CHANNEL_COLORS.A}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.3}
+          />
         </Svg>
       );
     case 'PORTAL_GUN':
@@ -630,6 +695,20 @@ export const GameStudioScreen: React.FC = () => {
     [scheduleAutosave],
   );
 
+  const handleChangeExitChannel = useCallback(
+    (nextChannel: SignalChannel | null) => {
+      setEditorLevel((prev) => {
+        const updated: LevelData = {
+          ...prev,
+          exitChannel: nextChannel,
+        };
+        scheduleAutosave(updated);
+        return updated;
+      });
+    },
+    [scheduleAutosave],
+  );
+
   const handleToggleHardcoreMode = useCallback(
     (enabled: boolean) => {
       setEditorLevel((prev) => {
@@ -905,13 +984,25 @@ export const GameStudioScreen: React.FC = () => {
     hardcoreLimitActive &&
     gameState.cableLength >= (gameState.maxCableLength ?? Infinity);
 
-  const canPickUpSpool =
-    !gameState.hasSpool &&
-    gameState.spoolPos !== null &&
-    samePos(gameState.playerPos, gameState.spoolPos);
+  const dropSpoolReady = canDropSpool(gameState);
+  const pickupSpoolReady = canPickUpSpool(gameState);
+  const spoolButtonEnabled = dropSpoolReady || pickupSpoolReady;
 
-  const spoolButtonEnabled =
-    gameState.status === 'PLAYING' && (gameState.hasSpool || canPickUpSpool);
+  const activePlayChannels = useMemo(
+    () =>
+      getActiveChannels(
+        gameState.pressurePlates,
+        gameState.playerPos,
+        gameState.boxes,
+        gameState.monsters,
+      ),
+    [
+      gameState.pressurePlates,
+      gameState.playerPos,
+      gameState.boxes,
+      gameState.monsters,
+    ],
+  );
 
   const playHintText = useMemo(() => {
     if (selectedPortalColor && gameState.hasPortalGun) {
@@ -925,11 +1016,14 @@ export const GameStudioScreen: React.FC = () => {
     if (gameState.lastEvent === 'EXIT_LOCKED_REPEATERS') {
       return `ПОДКЛЮЧИТЕ ВСЕ УЗЛЫ (${connectedRepeaters}/${totalRepeaters})`;
     }
+    if (gameState.lastEvent === 'EXIT_LOCKED_CHANNEL') {
+      return `УДЕРЖИВАЙТЕ КАНАЛ ${gameState.exitChannel ?? ''} АКТИВНЫМ ДЛЯ ОТКРЫТИЯ EXIT`;
+    }
     if (gameState.lastEvent === 'EXIT_WITHOUT_SPOOL') {
       return 'ДЛЯ ПОБЕДЫ ВЕРНИТЕСЬ ЗА КАТУШКОЙ И ДОТЯНИТЕ КАБЕЛЬ ДО EXIT';
     }
     if (isAtCableLimit && gameState.hasSpool) {
-      return 'ЛИМИТ БУХТЫ ИСЧЕРПАН — ПОЛОЖИТЕ КАТУШКУ ИЛИ НАЖМИТЕ UNDO';
+      return 'ЛИМИТ БУХТЫ ИСЧЕРПАН — ОСТАВЬТЕ КАТУШКУ НА СТОЙКЕ ИЛИ НАЖМИТЕ UNDO';
     }
     return '1 ПАЛЕЦ: ХОД · 2 ПАЛЬЦА: ЗУМ / ОБЗОР · ДОВЕДИТЕ КАБЕЛЬ ДО EXIT';
   }, [
@@ -937,6 +1031,7 @@ export const GameStudioScreen: React.FC = () => {
     gameState.hasPortalGun,
     validPortalTargets.length,
     gameState.lastEvent,
+    gameState.exitChannel,
     connectedRepeaters,
     totalRepeaters,
     isAtCableLimit,
@@ -1058,12 +1153,36 @@ export const GameStudioScreen: React.FC = () => {
                   {' · '}УЗЛЫ: {connectedRepeaters}/{totalRepeaters}
                 </Text>
               )}
+              {gameState.exitChannel && (
+                <Text
+                  style={[
+                    styles.repeaterMeterText,
+                    {
+                      color: activePlayChannels[gameState.exitChannel]
+                        ? SWISS_COLORS.greenTop
+                        : CHANNEL_COLORS[gameState.exitChannel],
+                    },
+                  ]}
+                >
+                  {' · '}EXIT [{gameState.exitChannel}]:{' '}
+                  {activePlayChannels[gameState.exitChannel] ? 'ОТКРЫТ' : 'ЗАКР.'}
+                </Text>
+              )}
             </View>
           ) : (
             <Text style={styles.levelSubMetaText}>
               {boardData.width}×{boardData.height}
               {(editorLevel.repeaters?.length ?? 0) > 0
                 ? ` · УЗЛЫ: ${editorLevel.repeaters?.length}`
+                : ''}
+              {(editorLevel.spoolStands?.length ?? 0) > 0
+                ? ` · СТОЙКИ: ${editorLevel.spoolStands?.length}`
+                : ''}
+              {(editorLevel.pressurePlates?.length ?? 0) > 0
+                ? ` · КНОПКИ: ${editorLevel.pressurePlates?.length}`
+                : ''}
+              {editorLevel.exitChannel
+                ? ` · EXIT:${editorLevel.exitChannel}`
                 : ''}
               {editorLevel.portalGunPos ? ' · ПУШКА' : ''}
               {editorLevel.hardcoreMode && editorLevel.maxCableLength
@@ -1136,11 +1255,15 @@ export const GameStudioScreen: React.FC = () => {
           height={boardData.height}
           tiles={boardData.tiles}
           edges={boardData.edges}
+          barriers={boardData.barriers ?? []}
+          spoolStands={boardData.spoolStands ?? []}
+          pressurePlates={boardData.pressurePlates ?? []}
           playerStart={editorLevel.playerStart}
           playerPos={
             mode === 'PLAY' ? gameState.playerPos : editorLevel.playerStart
           }
           exitPos={boardData.exitPos}
+          exitChannel={boardData.exitChannel ?? null}
           boxes={boardData.boxes}
           monsters={boardData.monsters}
           repeaters={
@@ -1258,7 +1381,8 @@ export const GameStudioScreen: React.FC = () => {
             numberOfLines={1}
             style={[
               styles.deckHintText,
-              gameState.lastEvent === 'EXIT_LOCKED_REPEATERS' &&
+              (gameState.lastEvent === 'EXIT_LOCKED_REPEATERS' ||
+                gameState.lastEvent === 'EXIT_LOCKED_CHANNEL') &&
                 styles.deckHintWarning,
               gameState.lastEvent === 'PORTAL_GUN_PICKED' &&
                 styles.deckHintSuccess,
@@ -1272,30 +1396,34 @@ export const GameStudioScreen: React.FC = () => {
             onPress={handleToggleSpool}
             style={({ pressed }) => [
               styles.spoolControlBtn,
-              !gameState.hasSpool && canPickUpSpool && styles.spoolPickupReadyBtn,
+              !gameState.hasSpool &&
+                pickupSpoolReady &&
+                styles.spoolPickupReadyBtn,
               !spoolButtonEnabled && styles.spoolControlBtnDisabled,
               pressed && spoolButtonEnabled && styles.btnPressed,
             ]}
           >
             <SpoolIcon
               disabled={!spoolButtonEnabled}
-              inverted={!gameState.hasSpool && canPickUpSpool}
+              inverted={!gameState.hasSpool && pickupSpoolReady}
             />
             <Text
               style={[
                 styles.spoolControlText,
                 !gameState.hasSpool &&
-                  canPickUpSpool &&
+                  pickupSpoolReady &&
                   styles.spoolControlTextInverted,
                 !spoolButtonEnabled && styles.spoolControlTextDisabled,
               ]}
             >
               {gameState.hasSpool
-                ? 'ПОЛОЖИТЬ КАТУШКУ'
-                : canPickUpSpool
+                ? dropSpoolReady
+                  ? 'ПОЛОЖИТЬ КАТУШКУ'
+                  : 'ПОЛОЖИТЬ КАТУШКУ · НУЖНА СТОЙКА'
+                : pickupSpoolReady
                   ? 'ВЗЯТЬ КАТУШКУ'
                   : gameState.spoolPos
-                    ? `ВЗЯТЬ КАТУШКУ · НА (${gameState.spoolPos.x}, ${gameState.spoolPos.y})`
+                    ? `ВЗЯТЬ КАТУШКУ · НА СТОЙКЕ (${gameState.spoolPos.x}, ${gameState.spoolPos.y})`
                     : 'ВЗЯТЬ КАТУШКУ'}
             </Text>
           </Pressable>
@@ -1530,6 +1658,62 @@ export const GameStudioScreen: React.FC = () => {
                       </Text>
                     </Pressable>
                   ))}
+                </View>
+              </View>
+
+              <View style={styles.settingSection}>
+                <Text style={styles.settingLabel}>
+                  ПРИВЯЗКА ВЫХОДА К КАНАЛУ (EXIT CHANNEL):
+                </Text>
+                <Text style={styles.settingHint}>
+                  Если выбран канал, EXIT откроется только при активном канале кнопки
+                </Text>
+                <View style={styles.axisChipRow}>
+                  <Pressable
+                    onPress={() => handleChangeExitChannel(null)}
+                    style={[
+                      styles.channelChip,
+                      !editorLevel.exitChannel && styles.axisChipActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.axisChipText,
+                        !editorLevel.exitChannel && styles.axisChipTextActive,
+                      ]}
+                    >
+                      НЕТ
+                    </Text>
+                  </Pressable>
+
+                  {ALL_SIGNAL_CHANNELS.map((ch) => {
+                    const selected = editorLevel.exitChannel === ch;
+                    return (
+                      <Pressable
+                        key={`exit-ch-${ch}`}
+                        onPress={() => handleChangeExitChannel(ch)}
+                        style={[
+                          styles.channelChip,
+                          selected && styles.axisChipActive,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.channelColorDot,
+                            { backgroundColor: CHANNEL_COLORS[ch] },
+                          ]}
+                        />
+                        <Text
+                          style={[
+                            styles.axisChipText,
+                            selected && styles.axisChipTextActive,
+                          ]}
+                        >
+                          КАНАЛ {ch}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
               </View>
 
@@ -2256,29 +2440,30 @@ const styles = StyleSheet.create({
   paletteGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 5,
     justifyContent: 'center',
   },
   paletteBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     paddingVertical: 6,
-    paddingHorizontal: 8,
+    paddingHorizontal: 5,
     borderWidth: 2,
     borderColor: SWISS_COLORS.ink,
     backgroundColor: SWISS_COLORS.white,
-    width: '31.5%',
+    width: '23.8%',
     justifyContent: 'center',
   },
   paletteBtnActive: {
     backgroundColor: SWISS_COLORS.ink,
   },
   paletteBtnLabel: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '800',
     color: SWISS_COLORS.ink,
-    letterSpacing: 0.2,
+    letterSpacing: 0.1,
+    flexShrink: 1,
   },
   paletteBtnLabelActive: {
     color: SWISS_COLORS.white,
@@ -2335,6 +2520,22 @@ const styles = StyleSheet.create({
   },
   axisChipActive: {
     backgroundColor: SWISS_COLORS.ink,
+  },
+  channelChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1.8,
+    borderColor: SWISS_COLORS.ink,
+    backgroundColor: SWISS_COLORS.white,
+  },
+  channelColorDot: {
+    width: 10,
+    height: 10,
+    borderWidth: 1.4,
+    borderColor: SWISS_COLORS.ink,
   },
   axisChipText: {
     fontSize: 12,

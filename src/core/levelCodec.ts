@@ -1,4 +1,5 @@
 import {
+  BarrierEdge,
   BoxEntity,
   BoxKind,
   EdgeKey,
@@ -6,12 +7,16 @@ import {
   GridPos,
   LevelData,
   MonsterEntity,
+  PressurePlate,
+  SignalChannel,
 } from '../types/game';
 import {
   MAX_GRID_SIZE,
   MIN_GRID_SIZE,
   areOrthogonalNeighbors,
+  getPressurePlateAt,
   hasRepeaterPosAt,
+  hasSpoolStandAt,
   hasTile,
   isInBounds,
   makeEdgeKey,
@@ -31,14 +36,22 @@ interface CompactLevelPayloadV1 {
   h: number;
   t: [number, number][];
   e: string[];
+  br?: [string, SignalChannel][];
   p: [number, number] | null;
   x: [number, number] | null;
+  xc?: SignalChannel;
   pg?: [number, number] | null;
   b: [number, number, ShortBox][];
   m: [number, number, ShortDir][];
   r?: [number, number][];
+  ss?: [number, number][];
+  pp?: [number, number, SignalChannel][];
   mc?: number;
   hc?: boolean;
+}
+
+function isValidSignalChannel(val: unknown): val is SignalChannel {
+  return val === 'A' || val === 'B' || val === 'C';
 }
 
 export interface DecodedLevelResult {
@@ -197,15 +210,27 @@ export function decodeBase64ToUtf8(base64Input: string): string {
 
 export function encodeLevel(level: LevelData, title?: string): string {
   const repeaters = level.repeaters ?? [];
+  const barriers = level.barriers ?? [];
+  const spoolStands = level.spoolStands ?? [];
+  const pressurePlates = level.pressurePlates ?? [];
+  const edgeSet = new Set<EdgeKey>(level.edges);
+  for (const br of barriers) {
+    edgeSet.add(br.key);
+  }
+
   const payload: CompactLevelPayloadV1 = {
     v: 1,
     ...(title && title.trim() ? { n: title.trim() } : {}),
     w: level.width,
     h: level.height,
     t: level.tiles.map((t) => [t.x, t.y]),
-    e: [...level.edges],
+    e: Array.from(edgeSet),
+    ...(barriers.length > 0
+      ? { br: barriers.map((item) => [item.key, item.channel]) }
+      : {}),
     p: level.playerStart ? [level.playerStart.x, level.playerStart.y] : null,
     x: level.exitPos ? [level.exitPos.x, level.exitPos.y] : null,
+    ...(level.exitChannel ? { xc: level.exitChannel } : {}),
     ...(level.portalGunPos
       ? { pg: [level.portalGunPos.x, level.portalGunPos.y] }
       : {}),
@@ -221,6 +246,12 @@ export function encodeLevel(level: LevelData, title?: string): string {
     ]),
     ...(repeaters.length > 0
       ? { r: repeaters.map((rep) => [rep.x, rep.y]) }
+      : {}),
+    ...(spoolStands.length > 0
+      ? { ss: spoolStands.map((st) => [st.x, st.y]) }
+      : {}),
+    ...(pressurePlates.length > 0
+      ? { pp: pressurePlates.map((pl) => [pl.pos.x, pl.pos.y, pl.channel]) }
       : {}),
     ...(typeof level.maxCableLength === 'number' && level.maxCableLength > 0
       ? { mc: Math.floor(level.maxCableLength) }
@@ -263,6 +294,26 @@ function sanitizeLevelData(raw: LevelData): LevelData {
       hasTile(tiles, parsed[1])
     ) {
       edgeSet.add(makeEdgeKey(parsed[0], parsed[1]));
+    }
+  }
+
+  const seenBarriers = new Set<EdgeKey>();
+  const barriers: BarrierEdge[] = [];
+  for (const br of raw.barriers ?? []) {
+    if (!br || !isValidSignalChannel(br.channel)) continue;
+    const parsed = parseEdgeKey(String(br.key));
+    if (
+      parsed &&
+      areOrthogonalNeighbors(parsed[0], parsed[1]) &&
+      hasTile(tiles, parsed[0]) &&
+      hasTile(tiles, parsed[1])
+    ) {
+      const normKey = makeEdgeKey(parsed[0], parsed[1]);
+      edgeSet.add(normKey);
+      if (!seenBarriers.has(normKey)) {
+        seenBarriers.add(normKey);
+        barriers.push({ key: normKey, channel: br.channel });
+      }
     }
   }
 
@@ -329,6 +380,51 @@ function sanitizeLevelData(raw: LevelData): LevelData {
     }
   }
 
+  const seenStands = new Set<string>();
+  const spoolStands: GridPos[] = [];
+  for (const s of raw.spoolStands ?? []) {
+    const pos = { x: Math.floor(Number(s.x)), y: Math.floor(Number(s.y)) };
+    const key = `${pos.x},${pos.y}`;
+    const conflicts =
+      samePos(exitPos, pos) ||
+      hasRepeaterPosAt(repeaters, pos) ||
+      boxes.some((b) => samePos(b.pos, pos));
+    if (
+      isInBounds(pos, width, height) &&
+      hasTile(tiles, pos) &&
+      !conflicts &&
+      !seenStands.has(key)
+    ) {
+      seenStands.add(key);
+      spoolStands.push(pos);
+    }
+  }
+
+  const seenPlates = new Set<string>();
+  const pressurePlates: PressurePlate[] = [];
+  for (const p of raw.pressurePlates ?? []) {
+    if (!p || !p.pos || !isValidSignalChannel(p.channel)) continue;
+    const pos = {
+      x: Math.floor(Number(p.pos.x)),
+      y: Math.floor(Number(p.pos.y)),
+    };
+    const key = `${pos.x},${pos.y}`;
+    const conflicts =
+      samePos(exitPos, pos) ||
+      hasRepeaterPosAt(repeaters, pos) ||
+      hasSpoolStandAt(spoolStands, pos) ||
+      boxes.some((b) => b.kind === 'RED' && samePos(b.pos, pos));
+    if (
+      isInBounds(pos, width, height) &&
+      hasTile(tiles, pos) &&
+      !conflicts &&
+      !seenPlates.has(key)
+    ) {
+      seenPlates.add(key);
+      pressurePlates.push({ pos, channel: p.channel });
+    }
+  }
+
   let portalGunPos: GridPos | null = null;
   if (raw.portalGunPos) {
     const pgCandidate = {
@@ -340,7 +436,9 @@ function sanitizeLevelData(raw: LevelData): LevelData {
       samePos(exitPos, pgCandidate) ||
       boxes.some((b) => samePos(b.pos, pgCandidate)) ||
       monsters.some((m) => samePos(m.pos, pgCandidate)) ||
-      hasRepeaterPosAt(repeaters, pgCandidate);
+      hasRepeaterPosAt(repeaters, pgCandidate) ||
+      hasSpoolStandAt(spoolStands, pgCandidate) ||
+      getPressurePlateAt(pressurePlates, pgCandidate) !== null;
 
     if (
       isInBounds(pgCandidate, width, height) &&
@@ -350,6 +448,10 @@ function sanitizeLevelData(raw: LevelData): LevelData {
       portalGunPos = pgCandidate;
     }
   }
+
+  const exitChannel: SignalChannel | null = isValidSignalChannel(raw.exitChannel)
+    ? raw.exitChannel
+    : null;
 
   const parsedMaxCable = Number(raw.maxCableLength);
   const maxCableLength =
@@ -362,12 +464,16 @@ function sanitizeLevelData(raw: LevelData): LevelData {
     height,
     tiles,
     edges: Array.from(edgeSet),
+    barriers,
     playerStart,
     exitPos,
+    exitChannel,
     portalGunPos,
     boxes,
     monsters,
     repeaters,
+    spoolStands,
+    pressurePlates,
     ...(maxCableLength ? { maxCableLength } : {}),
     ...(typeof raw.hardcoreMode === 'boolean'
       ? { hardcoreMode: raw.hardcoreMode }
@@ -414,12 +520,16 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
       height: compact.h,
       tiles: (compact.t ?? []).map(([x, y]) => ({ x, y })),
       edges: Array.isArray(compact.e) ? compact.e : [],
+      barriers: Array.isArray(compact.br)
+        ? compact.br.map(([key, channel]) => ({ key, channel }))
+        : [],
       playerStart: Array.isArray(compact.p)
         ? { x: compact.p[0], y: compact.p[1] }
         : null,
       exitPos: Array.isArray(compact.x)
         ? { x: compact.x[0], y: compact.x[1] }
         : null,
+      exitChannel: isValidSignalChannel(compact.xc) ? compact.xc : null,
       portalGunPos: Array.isArray(compact.pg)
         ? { x: compact.pg[0], y: compact.pg[1] }
         : null,
@@ -434,6 +544,12 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
         dir: SHORT_TO_DIR[d] ?? 'UP_LEFT',
       })),
       repeaters: (compact.r ?? []).map(([x, y]) => ({ x, y })),
+      spoolStands: Array.isArray(compact.ss)
+        ? compact.ss.map(([x, y]) => ({ x, y }))
+        : [],
+      pressurePlates: Array.isArray(compact.pp)
+        ? compact.pp.map(([x, y, channel]) => ({ pos: { x, y }, channel }))
+        : [],
       maxCableLength: compact.mc,
       hardcoreMode: Boolean(compact.hc),
     };

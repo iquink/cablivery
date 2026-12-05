@@ -1,9 +1,11 @@
 import {
+  BarrierEdge,
   BoxEntity,
   BoxKind,
   CableSegment,
   DefeatReason,
   EdgeKey,
+  EdgeState,
   EditorTool,
   GameAction,
   GameSnapshot,
@@ -17,11 +19,15 @@ import {
   MonsterEntity,
   PortalColor,
   PortalPair,
+  PressurePlate,
   RepeaterNode,
+  SignalChannel,
 } from '../types/game';
 
 export const MIN_GRID_SIZE = 4;
 export const MAX_GRID_SIZE = 10;
+
+export const ALL_SIGNAL_CHANNELS: readonly SignalChannel[] = ['A', 'B', 'C'];
 
 export const DIRECTION_VECTORS: Readonly<Record<GridDirection, GridPos>> = {
   UP_LEFT: { x: -1, y: 0 },
@@ -143,6 +149,181 @@ export function hasRepeaterPosAt(
   return (repeaters ?? []).some((r) => samePos(r, pos));
 }
 
+export function hasSpoolStandAt(
+  spoolStands: readonly GridPos[] | undefined,
+  pos: GridPos,
+): boolean {
+  return (spoolStands ?? []).some((s) => samePos(s, pos));
+}
+
+export function getPressurePlateAt(
+  pressurePlates: readonly PressurePlate[] | undefined,
+  pos: GridPos,
+): PressurePlate | null {
+  return (pressurePlates ?? []).find((p) => samePos(p.pos, pos)) ?? null;
+}
+
+export function isPressurePlatePressed(
+  platePos: GridPos,
+  playerPos: GridPos | null,
+  boxes: readonly BoxEntity[],
+  monsters: readonly MonsterEntity[],
+): boolean {
+  if (playerPos && samePos(playerPos, platePos)) {
+    return true;
+  }
+  if (boxes.some((b) => b.kind === 'GREEN' && samePos(b.pos, platePos))) {
+    return true;
+  }
+  if (monsters.some((m) => samePos(m.pos, platePos))) {
+    return true;
+  }
+  return false;
+}
+
+export function isChannelActive(
+  channel: SignalChannel,
+  pressurePlates: readonly PressurePlate[] | undefined,
+  playerPos: GridPos | null,
+  boxes: readonly BoxEntity[],
+  monsters: readonly MonsterEntity[],
+): boolean {
+  const plates = (pressurePlates ?? []).filter((p) => p.channel === channel);
+  if (plates.length === 0) {
+    return false;
+  }
+  return plates.every((p) =>
+    isPressurePlatePressed(p.pos, playerPos, boxes, monsters),
+  );
+}
+
+export function getActiveChannels(
+  pressurePlates: readonly PressurePlate[] | undefined,
+  playerPos: GridPos | null,
+  boxes: readonly BoxEntity[],
+  monsters: readonly MonsterEntity[],
+): Record<SignalChannel, boolean> {
+  return {
+    A: isChannelActive('A', pressurePlates, playerPos, boxes, monsters),
+    B: isChannelActive('B', pressurePlates, playerPos, boxes, monsters),
+    C: isChannelActive('C', pressurePlates, playerPos, boxes, monsters),
+  };
+}
+
+export function isExitChannelSatisfied(
+  exitChannel: SignalChannel | null | undefined,
+  pressurePlates: readonly PressurePlate[] | undefined,
+  playerPos: GridPos | null,
+  boxes: readonly BoxEntity[],
+  monsters: readonly MonsterEntity[],
+): boolean {
+  if (!exitChannel) {
+    return true;
+  }
+  return isChannelActive(
+    exitChannel,
+    pressurePlates,
+    playerPos,
+    boxes,
+    monsters,
+  );
+}
+
+export function hasCableAcrossEdge(
+  cablePath: readonly CableSegment[],
+  a: GridPos,
+  b: GridPos,
+): boolean {
+  return cablePath.some(
+    (seg) =>
+      (samePos(seg.from, a) && samePos(seg.to, b)) ||
+      (samePos(seg.from, b) && samePos(seg.to, a)),
+  );
+}
+
+export function getEdgeState(
+  edges: readonly EdgeKey[],
+  barriers: readonly BarrierEdge[] | undefined,
+  a: GridPos,
+  b: GridPos,
+): EdgeState {
+  if (!areOrthogonalNeighbors(a, b)) {
+    return { kind: 'NONE' };
+  }
+  const key = makeEdgeKey(a, b);
+  const barrier = (barriers ?? []).find((br) => br.key === key);
+  if (barrier) {
+    return { kind: 'BARRIER', channel: barrier.channel };
+  }
+  if (edges.includes(key)) {
+    return { kind: 'BRIDGE' };
+  }
+  return { kind: 'NONE' };
+}
+
+export function isBarrierOpen(
+  channel: SignalChannel,
+  a: GridPos,
+  b: GridPos,
+  pressurePlates: readonly PressurePlate[] | undefined,
+  playerPos: GridPos | null,
+  boxes: readonly BoxEntity[],
+  monsters: readonly MonsterEntity[],
+  cablePath: readonly CableSegment[],
+): boolean {
+  return (
+    isChannelActive(channel, pressurePlates, playerPos, boxes, monsters) ||
+    hasCableAcrossEdge(cablePath, a, b)
+  );
+}
+
+export function isEdgePassable(
+  edges: readonly EdgeKey[],
+  barriers: readonly BarrierEdge[] | undefined,
+  a: GridPos,
+  b: GridPos,
+  pressurePlates: readonly PressurePlate[] | undefined,
+  playerPos: GridPos | null,
+  boxes: readonly BoxEntity[],
+  monsters: readonly MonsterEntity[],
+  cablePath: readonly CableSegment[],
+): boolean {
+  const edgeState = getEdgeState(edges, barriers, a, b);
+  if (edgeState.kind === 'NONE') {
+    return false;
+  }
+  if (edgeState.kind === 'BRIDGE') {
+    return true;
+  }
+  return isBarrierOpen(
+    edgeState.channel,
+    a,
+    b,
+    pressurePlates,
+    playerPos,
+    boxes,
+    monsters,
+    cablePath,
+  );
+}
+
+export function canDropSpool(state: GameState): boolean {
+  return (
+    state.status === 'PLAYING' &&
+    state.hasSpool &&
+    hasSpoolStandAt(state.spoolStands, state.playerPos)
+  );
+}
+
+export function canPickUpSpool(state: GameState): boolean {
+  return (
+    state.status === 'PLAYING' &&
+    !state.hasSpool &&
+    state.spoolPos !== null &&
+    samePos(state.playerPos, state.spoolPos)
+  );
+}
+
 export function countConnectedRepeaters(
   repeaters: readonly RepeaterNode[],
 ): number {
@@ -173,15 +354,23 @@ export function isHardcoreBudgetActive(
 }
 
 export function cloneLevelData(level: LevelData): LevelData {
+  const edgeSet = new Set<EdgeKey>(level.edges);
+  const barriers: BarrierEdge[] = (level.barriers ?? []).map((br) => {
+    edgeSet.add(br.key);
+    return { key: br.key, channel: br.channel };
+  });
+
   return {
     width: level.width,
     height: level.height,
     tiles: level.tiles.map((t) => ({ x: t.x, y: t.y })),
-    edges: [...level.edges],
+    edges: Array.from(edgeSet),
+    barriers,
     playerStart: level.playerStart
       ? { x: level.playerStart.x, y: level.playerStart.y }
       : null,
     exitPos: level.exitPos ? { x: level.exitPos.x, y: level.exitPos.y } : null,
+    exitChannel: level.exitChannel ?? null,
     portalGunPos: level.portalGunPos
       ? { x: level.portalGunPos.x, y: level.portalGunPos.y }
       : null,
@@ -196,6 +385,11 @@ export function cloneLevelData(level: LevelData): LevelData {
       pos: { x: m.pos.x, y: m.pos.y },
     })),
     repeaters: (level.repeaters ?? []).map((r) => ({ x: r.x, y: r.y })),
+    spoolStands: (level.spoolStands ?? []).map((s) => ({ x: s.x, y: s.y })),
+    pressurePlates: (level.pressurePlates ?? []).map((p) => ({
+      pos: { x: p.pos.x, y: p.pos.y },
+      channel: p.channel,
+    })),
     ...(typeof level.maxCableLength === 'number' && level.maxCableLength > 0
       ? { maxCableLength: Math.floor(level.maxCableLength) }
       : {}),
@@ -286,12 +480,21 @@ export function createGameStateFromLevel(level: LevelData): GameState {
       : null;
 
   const initialMonsters = cloned.monsters;
+  const initialPlates = cloned.pressurePlates ?? [];
+  const initialExitChannel = cloned.exitChannel ?? null;
   const caughtAtStart = initialMonsters.some((m) => samePos(m.pos, initialPlayer));
   const wonAtStart =
     !caughtAtStart &&
     cloned.exitPos !== null &&
     samePos(initialPlayer, cloned.exitPos) &&
-    areAllRepeatersConnected(initialRepeaters);
+    areAllRepeatersConnected(initialRepeaters) &&
+    isExitChannelSatisfied(
+      initialExitChannel,
+      initialPlates,
+      initialPlayer,
+      cloned.boxes,
+      initialMonsters,
+    );
 
   const initialStatus: GameStatus = caughtAtStart
     ? 'DEFEAT'
@@ -304,8 +507,12 @@ export function createGameStateFromLevel(level: LevelData): GameState {
     height: cloned.height,
     tiles: cloned.tiles,
     edges: cloned.edges,
+    barriers: cloned.barriers ?? [],
+    spoolStands: cloned.spoolStands ?? [],
+    pressurePlates: initialPlates,
     playerStart: cloned.playerStart,
     exitPos: cloned.exitPos,
+    exitChannel: initialExitChannel,
     maxCableLength: cloned.maxCableLength,
     hardcoreMode: Boolean(cloned.hardcoreMode),
     playerPos: initialPlayer,
@@ -334,6 +541,11 @@ export function toggleSpool(state: GameState): GameState {
   }
 
   if (state.hasSpool) {
+    // Оставить катушку можно только на плитке с монтажной стойкой (SPOOL_STAND)
+    if (!hasSpoolStandAt(state.spoolStands, state.playerPos)) {
+      return state;
+    }
+
     const snapshot = extractSnapshot(state);
     return {
       ...state,
@@ -355,7 +567,14 @@ export function toggleSpool(state: GameState): GameState {
   const wonNow =
     state.exitPos !== null &&
     samePos(state.playerPos, state.exitPos) &&
-    areAllRepeatersConnected(nextRepeaters);
+    areAllRepeatersConnected(nextRepeaters) &&
+    isExitChannelSatisfied(
+      state.exitChannel,
+      state.pressurePlates,
+      state.playerPos,
+      state.boxes,
+      state.monsters,
+    );
 
   return {
     ...state,
@@ -407,9 +626,14 @@ export function getValidPortalTargets(
         break;
       }
 
+      // Низкие заграждения (BARRIER) на мостиках НЕ блокируют луч портальной пушки —
+      // луч останавливается только о границы сетки, ящики и монстров.
       if (hasTile(state.tiles, candidate)) {
         const isExit = samePos(candidate, state.exitPos);
         const isRepeater = hasRepeaterNodeAt(state.repeaters, candidate);
+        const isSpoolStand = hasSpoolStandAt(state.spoolStands, candidate);
+        const isPressurePlate =
+          getPressurePlateAt(state.pressurePlates, candidate) !== null;
         const isPortalGunItem =
           state.portalGunPos !== null && samePos(candidate, state.portalGunPos);
         const isOtherPortal = samePos(candidate, otherColorPortal);
@@ -422,6 +646,8 @@ export function getValidPortalTargets(
         if (
           !isExit &&
           !isRepeater &&
+          !isSpoolStand &&
+          !isPressurePlate &&
           !isPortalGunItem &&
           !isOtherPortal &&
           !isSamePortal &&
@@ -489,7 +715,17 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
   if (
     !isInBounds(nextPos, state.width, state.height) ||
     !hasTile(state.tiles, nextPos) ||
-    !hasEdge(state.edges, state.playerPos, nextPos)
+    !isEdgePassable(
+      state.edges,
+      state.barriers,
+      state.playerPos,
+      nextPos,
+      state.pressurePlates,
+      state.playerPos,
+      state.boxes,
+      state.monsters,
+      state.cablePath,
+    )
   ) {
     return state;
   }
@@ -553,10 +789,21 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
     const canPush =
       isInBounds(beyondPos, state.width, state.height) &&
       hasTile(state.tiles, beyondPos) &&
-      hasEdge(state.edges, nextPos, beyondPos) &&
+      isEdgePassable(
+        state.edges,
+        state.barriers,
+        nextPos,
+        beyondPos,
+        state.pressurePlates,
+        state.playerPos,
+        nextBoxes,
+        nextMonsters,
+        nextCablePath,
+      ) &&
       !nextBoxes.some((b) => samePos(b.pos, beyondPos)) &&
       !nextMonsters.some((m) => samePos(m.pos, beyondPos)) &&
       !hasRepeaterNodeAt(nextRepeaters, beyondPos) &&
+      !hasSpoolStandAt(state.spoolStands, beyondPos) &&
       !hasSurfaceCableAt(nextCablePath, beyondPos) &&
       !(state.spoolPos && samePos(state.spoolPos, beyondPos)) &&
       !(nextPortalGunPos && samePos(nextPortalGunPos, beyondPos));
@@ -631,6 +878,7 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
           ) ||
           nextMonsters.some((m) => samePos(m.pos, boxExitPortal)) ||
           hasRepeaterNodeAt(nextRepeaters, boxExitPortal) ||
+          hasSpoolStandAt(state.spoolStands, boxExitPortal) ||
           hasSurfaceCableAt(nextCablePath, boxExitPortal) ||
           Boolean(state.spoolPos && samePos(state.spoolPos, boxExitPortal)) ||
           Boolean(nextPortalGunPos && samePos(nextPortalGunPos, boxExitPortal));
@@ -715,7 +963,18 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
       const isBlocked =
         !isInBounds(mTarget, state.width, state.height) ||
         !hasTile(state.tiles, mTarget) ||
-        !hasEdge(state.edges, monster.pos, mTarget) ||
+        !isEdgePassable(
+          state.edges,
+          state.barriers,
+          monster.pos,
+          mTarget,
+          state.pressurePlates,
+          nextPlayerPos,
+          nextBoxes,
+          nextMonsters,
+          nextCablePath,
+        ) ||
+        Boolean(state.spoolPos && samePos(state.spoolPos, mTarget)) ||
         nextBoxes.some((b) => samePos(b.pos, mTarget)) ||
         nextMonsters.some((other, idx) => idx !== i && samePos(other.pos, mTarget));
 
@@ -787,6 +1046,16 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
   ) {
     if (!areAllRepeatersConnected(nextRepeaters)) {
       stepEvent = 'EXIT_LOCKED_REPEATERS';
+    } else if (
+      !isExitChannelSatisfied(
+        state.exitChannel,
+        state.pressurePlates,
+        nextPlayerPos,
+        nextBoxes,
+        nextMonsters,
+      )
+    ) {
+      stepEvent = 'EXIT_LOCKED_CHANNEL';
     } else if (!state.hasSpool) {
       stepEvent = 'EXIT_WITHOUT_SPOOL';
     } else {
@@ -895,6 +1164,10 @@ export function resizeLevelGrid(
     if (!parsed) return false;
     return hasTile(tiles, parsed[0]) && hasTile(tiles, parsed[1]);
   });
+  const validEdgeSet = new Set<EdgeKey>(edges);
+  const barriers = (level.barriers ?? []).filter((br) =>
+    validEdgeSet.has(br.key),
+  );
 
   const playerStart =
     level.playerStart && hasTile(tiles, level.playerStart)
@@ -911,6 +1184,12 @@ export function resizeLevelGrid(
   const boxes = level.boxes.filter((b) => hasTile(tiles, b.pos));
   const monsters = level.monsters.filter((m) => hasTile(tiles, m.pos));
   const repeaters = (level.repeaters ?? []).filter((r) => hasTile(tiles, r));
+  const spoolStands = (level.spoolStands ?? []).filter((s) =>
+    hasTile(tiles, s),
+  );
+  const pressurePlates = (level.pressurePlates ?? []).filter((p) =>
+    hasTile(tiles, p.pos),
+  );
 
   return {
     ...level,
@@ -918,12 +1197,15 @@ export function resizeLevelGrid(
     height,
     tiles,
     edges,
+    barriers,
     playerStart,
     exitPos,
     portalGunPos,
     boxes,
     monsters,
     repeaters,
+    spoolStands,
+    pressurePlates,
   };
 }
 
@@ -964,6 +1246,25 @@ export function removeEntitiesAt(level: LevelData, pos: GridPos): LevelData {
     boxes: level.boxes.filter((b) => !samePos(b.pos, pos)),
     monsters: level.monsters.filter((m) => !samePos(m.pos, pos)),
     repeaters: (level.repeaters ?? []).filter((r) => !samePos(r, pos)),
+    spoolStands: (level.spoolStands ?? []).filter((s) => !samePos(s, pos)),
+    pressurePlates: (level.pressurePlates ?? []).filter(
+      (p) => !samePos(p.pos, pos),
+    ),
+  };
+}
+
+function removeEntitiesKeepPlate(level: LevelData, pos: GridPos): LevelData {
+  return {
+    ...level,
+    playerStart: samePos(level.playerStart, pos) ? null : level.playerStart,
+    exitPos: samePos(level.exitPos, pos) ? null : level.exitPos,
+    portalGunPos: samePos(level.portalGunPos, pos)
+      ? null
+      : (level.portalGunPos ?? null),
+    boxes: level.boxes.filter((b) => !samePos(b.pos, pos)),
+    monsters: level.monsters.filter((m) => !samePos(m.pos, pos)),
+    repeaters: (level.repeaters ?? []).filter((r) => !samePos(r, pos)),
+    spoolStands: (level.spoolStands ?? []).filter((s) => !samePos(s, pos)),
   };
 }
 
@@ -989,10 +1290,15 @@ export function applyEditorTileTap(
         if (!parsed) return false;
         return !samePos(parsed[0], pos) && !samePos(parsed[1], pos);
       });
+      const validEdgeSet = new Set<EdgeKey>(nextEdges);
+      const nextBarriers = (cleaned.barriers ?? []).filter((br) =>
+        validEdgeSet.has(br.key),
+      );
       return {
         ...cleaned,
         tiles: nextTiles,
         edges: nextEdges,
+        barriers: nextBarriers,
       };
     }
 
@@ -1017,7 +1323,9 @@ export function applyEditorTileTap(
       samePos(level.exitPos, pos) ||
       level.boxes.some((b) => samePos(b.pos, pos)) ||
       level.monsters.some((m) => samePos(m.pos, pos)) ||
-      hasRepeaterPosAt(level.repeaters, pos);
+      hasRepeaterPosAt(level.repeaters, pos) ||
+      hasSpoolStandAt(level.spoolStands, pos) ||
+      getPressurePlateAt(level.pressurePlates, pos) !== null;
 
     if (occupied) {
       return level;
@@ -1036,7 +1344,7 @@ export function applyEditorTileTap(
       if (samePos(withTile.playerStart, pos)) {
         return { ...withTile, playerStart: null };
       }
-      const cleared = removeEntitiesAt(withTile, pos);
+      const cleared = removeEntitiesKeepPlate(withTile, pos);
       return { ...cleared, playerStart: { x: pos.x, y: pos.y } };
     }
 
@@ -1062,6 +1370,73 @@ export function applyEditorTileTap(
       };
     }
 
+    case 'SPOOL_STAND': {
+      if (hasSpoolStandAt(withTile.spoolStands, pos)) {
+        return {
+          ...withTile,
+          spoolStands: (withTile.spoolStands ?? []).filter(
+            (s) => !samePos(s, pos),
+          ),
+        };
+      }
+      const cleared = removeEntitiesAt(withTile, pos);
+      return {
+        ...cleared,
+        spoolStands: [...(cleared.spoolStands ?? []), { x: pos.x, y: pos.y }],
+      };
+    }
+
+    case 'BUTTON': {
+      const existingPlate = getPressurePlateAt(withTile.pressurePlates, pos);
+      if (existingPlate) {
+        if (existingPlate.channel === 'A') {
+          return {
+            ...withTile,
+            pressurePlates: (withTile.pressurePlates ?? []).map((p) =>
+              samePos(p.pos, pos) ? { ...p, channel: 'B' } : p,
+            ),
+          };
+        }
+        if (existingPlate.channel === 'B') {
+          return {
+            ...withTile,
+            pressurePlates: (withTile.pressurePlates ?? []).map((p) =>
+              samePos(p.pos, pos) ? { ...p, channel: 'C' } : p,
+            ),
+          };
+        }
+        return {
+          ...withTile,
+          pressurePlates: (withTile.pressurePlates ?? []).filter(
+            (p) => !samePos(p.pos, pos),
+          ),
+        };
+      }
+
+      const clearedForPlate: LevelData = {
+        ...withTile,
+        exitPos: samePos(withTile.exitPos, pos) ? null : withTile.exitPos,
+        portalGunPos: samePos(withTile.portalGunPos, pos)
+          ? null
+          : (withTile.portalGunPos ?? null),
+        boxes: withTile.boxes.filter(
+          (b) => !(b.kind === 'RED' && samePos(b.pos, pos)),
+        ),
+        repeaters: (withTile.repeaters ?? []).filter((r) => !samePos(r, pos)),
+        spoolStands: (withTile.spoolStands ?? []).filter(
+          (s) => !samePos(s, pos),
+        ),
+      };
+
+      return {
+        ...clearedForPlate,
+        pressurePlates: [
+          ...(clearedForPlate.pressurePlates ?? []),
+          { pos: { x: pos.x, y: pos.y }, channel: 'A' },
+        ],
+      };
+    }
+
     case 'GREEN_BOX':
     case 'RED_BOX': {
       const targetKind: BoxKind = tool === 'GREEN_BOX' ? 'GREEN' : 'RED';
@@ -1072,7 +1447,10 @@ export function applyEditorTileTap(
           boxes: withTile.boxes.filter((b) => !samePos(b.pos, pos)),
         };
       }
-      const cleared = removeEntitiesAt(withTile, pos);
+      const cleared =
+        targetKind === 'GREEN'
+          ? removeEntitiesKeepPlate(withTile, pos)
+          : removeEntitiesAt(withTile, pos);
       const newBox: BoxEntity = {
         id: `box-${pos.x}-${pos.y}-${Date.now().toString(36)}`,
         pos: { x: pos.x, y: pos.y },
@@ -1096,7 +1474,7 @@ export function applyEditorTileTap(
           ),
         };
       }
-      const cleared = removeEntitiesAt(withTile, pos);
+      const cleared = removeEntitiesKeepPlate(withTile, pos);
       const newMonster: MonsterEntity = {
         id: `mon-${pos.x}-${pos.y}-${Date.now().toString(36)}`,
         pos: { x: pos.x, y: pos.y },
@@ -1123,12 +1501,53 @@ export function applyEditorEdgeToggle(
   }
 
   const key = makeEdgeKey(a, b);
-  const exists = level.edges.includes(key);
+  const currentState = getEdgeState(level.edges, level.barriers, a, b);
+  const curBarriers = level.barriers ?? [];
+
+  if (currentState.kind === 'NONE') {
+    return {
+      ...level,
+      edges: level.edges.includes(key) ? level.edges : [...level.edges, key],
+      barriers: curBarriers.filter((br) => br.key !== key),
+    };
+  }
+
+  if (currentState.kind === 'BRIDGE') {
+    return {
+      ...level,
+      edges: level.edges.includes(key) ? level.edges : [...level.edges, key],
+      barriers: [
+        ...curBarriers.filter((br) => br.key !== key),
+        { key, channel: 'A' },
+      ],
+    };
+  }
+
+  if (currentState.channel === 'A') {
+    return {
+      ...level,
+      edges: level.edges.includes(key) ? level.edges : [...level.edges, key],
+      barriers: curBarriers.map((br) =>
+        br.key === key ? { key, channel: 'B' } : br,
+      ),
+    };
+  }
+
+  if (currentState.channel === 'B') {
+    return {
+      ...level,
+      edges: level.edges.includes(key) ? level.edges : [...level.edges, key],
+      barriers: curBarriers.map((br) =>
+        br.key === key ? { key, channel: 'C' } : br,
+      ),
+    };
+  }
+
+  // BARRIER C -> NONE (Пусто)
   return {
     ...level,
-    edges: exists
-      ? level.edges.filter((k) => k !== key)
-      : [...level.edges, key],
+    edges: level.edges.filter((k) => k !== key),
+    barriers: curBarriers.filter((br) => br.key !== key),
   };
 }
 
@@ -1140,12 +1559,16 @@ export function createBlankLevel(width = 6, height = 6): LevelData {
     height: clampedH,
     tiles: [],
     edges: [],
+    barriers: [],
     playerStart: null,
     exitPos: null,
+    exitChannel: null,
     portalGunPos: null,
     boxes: [],
     monsters: [],
     repeaters: [],
+    spoolStands: [],
+    pressurePlates: [],
     hardcoreMode: false,
   };
 }

@@ -19,13 +19,16 @@ import Svg, {
   Line,
   Path,
   Polygon,
+  Polyline,
   Rect,
 } from 'react-native-svg';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import {
+  BarrierEdge,
   BoxEntity,
   CableSegment,
   EdgeKey,
+  EdgeState,
   EditorTool,
   GridDirection,
   GridPos,
@@ -33,16 +36,24 @@ import {
   MonsterEntity,
   PortalColor,
   PortalPair,
+  PressurePlate,
   RepeaterNode,
+  SignalChannel,
   StudioMode,
 } from '../types/game';
 import {
   areOrthogonalNeighbors,
+  getActiveChannels,
+  getEdgeState,
   hasCableJackAt,
-  hasEdge,
+  hasSpoolStandAt,
   hasTile,
+  isBarrierOpen,
   isInBounds,
+  isPressurePlatePressed,
   makeEdgeKey,
+  parseEdgeKey,
+  posKey,
   samePos,
 } from '../core/engine';
 
@@ -65,11 +76,26 @@ export const SWISS_COLORS = {
   lockedFill: '#EAEAE2',
 } as const;
 
+export const CHANNEL_COLORS: Readonly<Record<SignalChannel, string>> = {
+  A: '#FFB800',
+  B: '#00A3FF',
+  C: '#B833FF',
+};
+
+const CHANNEL_SIDE_COLORS: Readonly<Record<SignalChannel, string>> = {
+  A: '#C99000',
+  B: '#007CC4',
+  C: '#8B20C9',
+};
+
 const TILE_RATIO = 0.72;
 const BRIDGE_HALF_WIDTH = 0.23;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 1.25;
 const CAMERA_FOLLOW_DURATION_MS = 250;
+const MECHANISM_ANIM_DURATION_MS = 165;
+const CAMERA_SAFE_PAD_X = 18;
+const CAMERA_SAFE_PAD_Y = 22;
 
 export interface IsoBoardProps {
   readonly mode: StudioMode;
@@ -77,9 +103,13 @@ export interface IsoBoardProps {
   readonly height: number;
   readonly tiles: readonly GridPos[];
   readonly edges: readonly EdgeKey[];
+  readonly barriers?: readonly BarrierEdge[];
+  readonly spoolStands?: readonly GridPos[];
+  readonly pressurePlates?: readonly PressurePlate[];
   readonly playerStart?: GridPos | null;
   readonly playerPos: GridPos | null;
   readonly exitPos: GridPos | null;
+  readonly exitChannel?: SignalChannel | null;
   readonly boxes: readonly BoxEntity[];
   readonly monsters: readonly MonsterEntity[];
   readonly repeaters?: readonly RepeaterNode[];
@@ -97,6 +127,17 @@ export interface IsoBoardProps {
   readonly onTapCell?: (pos: GridPos) => void;
   readonly onLongPressCell?: (pos: GridPos) => void;
   readonly onToggleEdge?: (a: GridPos, b: GridPos) => void;
+}
+
+interface DioramaBounds {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
+  readonly worldW: number;
+  readonly worldH: number;
+  readonly centerX: number;
+  readonly centerY: number;
 }
 
 function clamp(val: number, min: number, max: number): number {
@@ -169,6 +210,111 @@ function diamondPoints(
   ];
 }
 
+function computeDioramaWorldBounds(
+  mode: StudioMode,
+  tiles: readonly GridPos[],
+  gridW: number,
+  gridH: number,
+  stepX: number,
+): DioramaBounds {
+  const stepY = stepX * 0.5;
+  const hw = stepX * TILE_RATIO;
+  const hh = stepY * TILE_RATIO;
+  const slabDepth = Math.max(4.5, hh * 0.3);
+  const topAllowance = hh + stepX * 0.24;
+  const bottomAllowance = hh + slabDepth;
+
+  const sampleCells: GridPos[] =
+    mode === 'PLAY' && tiles.length > 0
+      ? [...tiles]
+      : [
+          { x: 0, y: 0 },
+          { x: Math.max(0, gridW - 1), y: 0 },
+          { x: 0, y: Math.max(0, gridH - 1) },
+          { x: Math.max(0, gridW - 1), y: Math.max(0, gridH - 1) },
+        ];
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (const cell of sampleCells) {
+    const { wx, wy } = gridToWorld(cell.x, cell.y, stepX);
+    if (wx - hw < minX) minX = wx - hw;
+    if (wx + hw > maxX) maxX = wx + hw;
+    if (wy - topAllowance < minY) minY = wy - topAllowance;
+    if (wy + bottomAllowance > maxY) maxY = wy + bottomAllowance;
+  }
+
+  if (!Number.isFinite(minX)) {
+    minX = -hw;
+    maxX = hw;
+    minY = -topAllowance;
+    maxY = bottomAllowance;
+  }
+
+  return {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    worldW: maxX - minX,
+    worldH: maxY - minY,
+    centerX: (minX + maxX) * 0.5,
+    centerY: (minY + maxY) * 0.5,
+  };
+}
+
+function renderChannelGlyph(
+  cx: number,
+  cy: number,
+  halfSize: number,
+  channel: SignalChannel,
+  strokeColor: string,
+  strokeWidth = 1.4,
+): React.ReactElement {
+  const w = halfSize * 0.78;
+  const h = halfSize;
+  if (channel === 'A') {
+    const d = `M ${(cx - w).toFixed(2)} ${(cy + h).toFixed(2)} L ${cx.toFixed(2)} ${(cy - h).toFixed(2)} L ${(cx + w).toFixed(2)} ${(cy + h).toFixed(2)} M ${(cx - w * 0.58).toFixed(2)} ${(cy + h * 0.28).toFixed(2)} L ${(cx + w * 0.58).toFixed(2)} ${(cy + h * 0.28).toFixed(2)}`;
+    return (
+      <Path
+        d={d}
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    );
+  }
+  if (channel === 'B') {
+    const d = `M ${(cx - w * 0.75).toFixed(2)} ${(cy - h).toFixed(2)} L ${(cx + w * 0.35).toFixed(2)} ${(cy - h).toFixed(2)} L ${(cx + w * 0.72).toFixed(2)} ${(cy - h * 0.52).toFixed(2)} L ${(cx + w * 0.35).toFixed(2)} ${cy.toFixed(2)} L ${(cx - w * 0.75).toFixed(2)} ${cy.toFixed(2)} M ${(cx + w * 0.35).toFixed(2)} ${cy.toFixed(2)} L ${(cx + w * 0.78).toFixed(2)} ${(cy + h * 0.52).toFixed(2)} L ${(cx + w * 0.35).toFixed(2)} ${(cy + h).toFixed(2)} L ${(cx - w * 0.75).toFixed(2)} ${(cy + h).toFixed(2)} Z`;
+    return (
+      <Path
+        d={d}
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    );
+  }
+  const d = `M ${(cx + w * 0.72).toFixed(2)} ${(cy - h * 0.65).toFixed(2)} L ${(cx + w * 0.28).toFixed(2)} ${(cy - h).toFixed(2)} L ${(cx - w * 0.42).toFixed(2)} ${(cy - h).toFixed(2)} L ${(cx - w * 0.78).toFixed(2)} ${(cy - h * 0.45).toFixed(2)} L ${(cx - w * 0.78).toFixed(2)} ${(cy + h * 0.45).toFixed(2)} L ${(cx - w * 0.42).toFixed(2)} ${(cy + h).toFixed(2)} L ${(cx + w * 0.28).toFixed(2)} ${(cy + h).toFixed(2)} L ${(cx + w * 0.72).toFixed(2)} ${(cy + h * 0.65).toFixed(2)}`;
+  return (
+    <Path
+      d={d}
+      fill="none"
+      stroke={strokeColor}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  );
+}
+
 type GroundRenderItem =
   | {
       readonly kind: 'TILE';
@@ -183,9 +329,29 @@ type GroundRenderItem =
       readonly a: GridPos;
       readonly b: GridPos;
       readonly axis: 'X' | 'Y';
+      readonly edgeKey: EdgeKey;
+      readonly barrierChannel: SignalChannel | null;
     };
 
 type ElevatedRenderItem =
+  | {
+      readonly kind: 'BARRIER_WALL';
+      readonly depth: number;
+      readonly tie: number;
+      readonly a: GridPos;
+      readonly b: GridPos;
+      readonly axis: 'X' | 'Y';
+      readonly edgeKey: EdgeKey;
+      readonly channel: SignalChannel;
+      readonly openProgress: number;
+    }
+  | {
+      readonly kind: 'SPOOL_STAND';
+      readonly depth: number;
+      readonly tie: number;
+      readonly pos: GridPos;
+      readonly hasMountedSpool: boolean;
+    }
   | {
       readonly kind: 'PORTAL_GUN';
       readonly depth: number;
@@ -224,9 +390,13 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   height,
   tiles,
   edges,
+  barriers = [],
+  spoolStands = [],
+  pressurePlates = [],
   playerStart = null,
   playerPos,
   exitPos,
+  exitChannel = null,
   boxes,
   monsters,
   repeaters = [],
@@ -259,14 +429,9 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   );
   const baseStepY = baseStepX * 0.5;
 
-  const computeGridCenterWorld = useCallback(
-    (gridW: number, gridH: number, stepX: number) => {
-      const midX = (gridW - 1) * 0.5;
-      const midY = (gridH - 1) * 0.5;
-      const { wx, wy } = gridToWorld(midX, midY, stepX);
-      return { x: wx, y: wy - stepX * 0.14 };
-    },
-    [],
+  const dioramaBounds = useMemo(
+    () => computeDioramaWorldBounds(mode, tiles, width, height, baseStepX),
+    [mode, tiles, width, height, baseStepX],
   );
 
   const computePlayerFocusWorld = useCallback(
@@ -277,26 +442,114 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     [],
   );
 
-  const [zoom, setZoom] = useState<number>(1);
-  const [camWorld, setCamWorld] = useState<{ x: number; y: number }>(() =>
-    playerPos
-      ? computePlayerFocusWorld(playerPos, 42)
-      : computeGridCenterWorld(width, height, 42),
+  const clampCameraForPlay = useCallback(
+    (
+      desiredX: number,
+      desiredY: number,
+      curZoom: number,
+      bounds: DioramaBounds,
+      viewW: number,
+      viewH: number,
+    ): { x: number; y: number; fitsEntirely: boolean } => {
+      const availW = Math.max(40, viewW - CAMERA_SAFE_PAD_X * 2);
+      const availH = Math.max(40, viewH - CAMERA_SAFE_PAD_Y * 2);
+
+      const fitsX = bounds.worldW * curZoom <= availW;
+      const fitsY = bounds.worldH * curZoom <= availH;
+
+      let x: number;
+      if (fitsX) {
+        x = bounds.centerX;
+      } else {
+        const halfSpanX = (availW * 0.5) / curZoom;
+        const minCamX = bounds.minX + halfSpanX;
+        const maxCamX = bounds.maxX - halfSpanX;
+        x =
+          minCamX >= maxCamX
+            ? bounds.centerX
+            : clamp(desiredX, minCamX, maxCamX);
+      }
+
+      let y: number;
+      if (fitsY) {
+        y = bounds.centerY;
+      } else {
+        const halfSpanY = (availH * 0.5) / curZoom;
+        const minCamY = bounds.minY + halfSpanY;
+        const maxCamY = bounds.maxY - halfSpanY;
+        y =
+          minCamY >= maxCamY
+            ? bounds.centerY
+            : clamp(desiredY, minCamY, maxCamY);
+      }
+
+      return { x, y, fitsEntirely: fitsX && fitsY };
+    },
+    [],
   );
 
-  // Живые ссылки для точного обратного преобразования тапов без устаревших замыканий
+  const [zoom, setZoom] = useState<number>(1);
+  const [camWorld, setCamWorld] = useState<{ x: number; y: number }>(() => {
+    const initStepX = clamp(380 * 0.108, 40, 58);
+    const initBounds = computeDioramaWorldBounds(
+      mode,
+      tiles,
+      width,
+      height,
+      initStepX,
+    );
+    if (mode === 'PLAY' && playerPos) {
+      const focus = {
+        x: (playerPos.x - playerPos.y) * initStepX,
+        y: (playerPos.x + playerPos.y) * initStepX * 0.5 - initStepX * 0.2,
+      };
+      const availW = 380 - CAMERA_SAFE_PAD_X * 2;
+      const availH = 440 - CAMERA_SAFE_PAD_Y * 2;
+      if (initBounds.worldW <= availW && initBounds.worldH <= availH) {
+        return { x: initBounds.centerX, y: initBounds.centerY };
+      }
+      const minCamX = initBounds.minX + availW * 0.5;
+      const maxCamX = initBounds.maxX - availW * 0.5;
+      const minCamY = initBounds.minY + availH * 0.5;
+      const maxCamY = initBounds.maxY - availH * 0.5;
+      return {
+        x:
+          minCamX >= maxCamX
+            ? initBounds.centerX
+            : clamp(focus.x, minCamX, maxCamX),
+        y:
+          minCamY >= maxCamY
+            ? initBounds.centerY
+            : clamp(focus.y, minCamY, maxCamY),
+      };
+    }
+    return { x: initBounds.centerX, y: initBounds.centerY };
+  });
+
+  // Живые ссылки для точного обратного преобразования тапов и жестов без устаревших замыканий
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   const camWorldRef = useRef(camWorld);
   camWorldRef.current = camWorld;
-  const viewportRef = useRef({ w: boardSize.w, h: boardSize.h, baseStepX });
-  viewportRef.current = { w: boardSize.w, h: boardSize.h, baseStepX };
+  const viewportRef = useRef({
+    w: boardSize.w,
+    h: boardSize.h,
+    baseStepX,
+    dioramaBounds,
+  });
+  viewportRef.current = {
+    w: boardSize.w,
+    h: boardSize.h,
+    baseStepX,
+    dioramaBounds,
+  };
 
   const animFrameRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef<number>(1);
   const panStartCamRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const isMultiTouchingRef = useRef<boolean>(false);
   const lastMultiTouchTsRef = useRef<number>(0);
+  const prevModeRef = useRef<StudioMode>(mode);
 
   const cancelCameraAnimation = useCallback(() => {
     if (animFrameRef.current !== null) {
@@ -312,7 +565,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       const fromY = camWorldRef.current.y;
       const dist = Math.hypot(targetX - fromX, targetY - fromY);
 
-      if (immediate || dist < 1) {
+      if (immediate || dist < 0.75) {
         const next = { x: targetX, y: targetY };
         camWorldRef.current = next;
         setCamWorld(next);
@@ -348,56 +601,148 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   const playerX = playerPos?.x ?? null;
   const playerY = playerPos?.y ?? null;
 
+  // Переключение режима EDIT <-> PLAY и пересчёт границ диорамы / рабочей области
   useEffect(() => {
-    if (mode === 'PLAY' && playerX !== null && playerY !== null) {
-      const target = computePlayerFocusWorld(
-        { x: playerX, y: playerY },
-        baseStepX,
-      );
-      animateCameraTo(target.x, target.y);
-    }
-  }, [mode, playerX, playerY, baseStepX, computePlayerFocusWorld, animateCameraTo]);
+    const modeJustSwitchedToPlay =
+      prevModeRef.current !== 'PLAY' && mode === 'PLAY';
+    prevModeRef.current = mode;
 
-  useEffect(() => {
     if (mode === 'EDIT') {
-      const center = computeGridCenterWorld(width, height, baseStepX);
-      animateCameraTo(center.x, center.y);
-      const fitZoom = clamp(
-        (boardSize.w - 32) / (Math.max(4, width + height) * baseStepX),
-        MIN_ZOOM,
-        1.0,
-      );
+      const availW = Math.max(40, boardSize.w - CAMERA_SAFE_PAD_X * 2);
+      const availH = Math.max(40, boardSize.h - CAMERA_SAFE_PAD_Y * 2);
+      const fitScaleX = availW / Math.max(1, dioramaBounds.worldW);
+      const fitScaleY = availH / Math.max(1, dioramaBounds.worldH);
+      const fitZoom = clamp(Math.min(fitScaleX, fitScaleY), MIN_ZOOM, 1.0);
       zoomRef.current = fitZoom;
       setZoom(fitZoom);
+      animateCameraTo(dioramaBounds.centerX, dioramaBounds.centerY);
+      return;
     }
-  }, [mode, width, height, baseStepX, boardSize.w, computeGridCenterWorld, animateCameraTo]);
 
-  const handleResetCamera = useCallback(() => {
-    if (mode === 'PLAY' && playerPos) {
+    // В режиме PLAY: при входе из EDIT сбрасываем масштаб к 1.0,
+    // а при изменении габаритов уровня или экрана центрируем либо зажимаем камеру
+    const targetZoom = modeJustSwitchedToPlay ? 1 : zoomRef.current;
+    if (modeJustSwitchedToPlay && zoomRef.current !== 1) {
       zoomRef.current = 1;
       setZoom(1);
-      const target = computePlayerFocusWorld(playerPos, baseStepX);
-      animateCameraTo(target.x, target.y);
+    }
+
+    const desiredFocus =
+      playerX !== null && playerY !== null
+        ? computePlayerFocusWorld({ x: playerX, y: playerY }, baseStepX)
+        : { x: dioramaBounds.centerX, y: dioramaBounds.centerY };
+
+    const clamped = clampCameraForPlay(
+      desiredFocus.x,
+      desiredFocus.y,
+      targetZoom,
+      dioramaBounds,
+      boardSize.w,
+      boardSize.h,
+    );
+
+    animateCameraTo(clamped.x, clamped.y, !modeJustSwitchedToPlay);
+    // Намеренно не включаем playerX / playerY в этот эффект — шаг игрока обрабатывается ниже
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    mode,
+    dioramaBounds,
+    boardSize.w,
+    boardSize.h,
+    baseStepX,
+    clampCameraForPlay,
+    computePlayerFocusWorld,
+    animateCameraTo,
+  ]);
+
+  // Автоследование за игроком в режиме PLAY:
+  // ОТКЛЮЧЕНО, если весь уровень помещается в рабочую область (камера строго по центру уровня);
+  // ВКЛЮЧЕНО с clamp границ, если уровень превышает рабочую область по ширине или высоте.
+  useEffect(() => {
+    if (mode !== 'PLAY' || playerX === null || playerY === null) {
+      return;
+    }
+
+    const curZoom = zoomRef.current;
+    const rawFocus = computePlayerFocusWorld(
+      { x: playerX, y: playerY },
+      baseStepX,
+    );
+    const clamped = clampCameraForPlay(
+      rawFocus.x,
+      rawFocus.y,
+      curZoom,
+      dioramaBounds,
+      boardSize.w,
+      boardSize.h,
+    );
+
+    if (clamped.fitsEntirely) {
+      // Уровень целиком помещается — фиксируем строго по геометрическому центру без рывков за игроком
+      const drift = Math.hypot(
+        camWorldRef.current.x - dioramaBounds.centerX,
+        camWorldRef.current.y - dioramaBounds.centerY,
+      );
+      if (drift > 0.75) {
+        animateCameraTo(dioramaBounds.centerX, dioramaBounds.centerY, true);
+      }
+      return;
+    }
+
+    animateCameraTo(clamped.x, clamped.y);
+  }, [
+    mode,
+    playerX,
+    playerY,
+    baseStepX,
+    dioramaBounds,
+    boardSize.w,
+    boardSize.h,
+    computePlayerFocusWorld,
+    clampCameraForPlay,
+    animateCameraTo,
+  ]);
+
+  const handleResetCamera = useCallback(() => {
+    if (mode === 'PLAY') {
+      zoomRef.current = 1;
+      setZoom(1);
+      const focus = playerPos
+        ? computePlayerFocusWorld(playerPos, baseStepX)
+        : { x: dioramaBounds.centerX, y: dioramaBounds.centerY };
+      const clamped = clampCameraForPlay(
+        focus.x,
+        focus.y,
+        1,
+        dioramaBounds,
+        boardSize.w,
+        boardSize.h,
+      );
+      animateCameraTo(clamped.x, clamped.y);
     } else {
+      const availW = Math.max(40, boardSize.w - CAMERA_SAFE_PAD_X * 2);
+      const availH = Math.max(40, boardSize.h - CAMERA_SAFE_PAD_Y * 2);
       const fitZoom = clamp(
-        (boardSize.w - 32) / (Math.max(4, width + height) * baseStepX),
+        Math.min(
+          availW / Math.max(1, dioramaBounds.worldW),
+          availH / Math.max(1, dioramaBounds.worldH),
+        ),
         MIN_ZOOM,
         1.0,
       );
       zoomRef.current = fitZoom;
       setZoom(fitZoom);
-      const center = computeGridCenterWorld(width, height, baseStepX);
-      animateCameraTo(center.x, center.y);
+      animateCameraTo(dioramaBounds.centerX, dioramaBounds.centerY);
     }
   }, [
     mode,
     playerPos,
     baseStepX,
+    dioramaBounds,
     boardSize.w,
-    width,
-    height,
+    boardSize.h,
     computePlayerFocusWorld,
-    computeGridCenterWorld,
+    clampCameraForPlay,
     animateCameraTo,
   ]);
 
@@ -431,13 +776,22 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     );
   }, []);
 
+  // Вычисление активных каналов кнопок и целевых значений анимации кнопок/заграждений
+  const activeChannels = useMemo(
+    () =>
+      mode === 'PLAY'
+        ? getActiveChannels(pressurePlates, playerPos, boxes, monsters)
+        : { A: false, B: false, C: false },
+    [mode, pressurePlates, playerPos, boxes, monsters],
+  );
+
   const adjacentTilePairs = useMemo(() => {
     const pairs: {
       a: GridPos;
       b: GridPos;
       axis: 'X' | 'Y';
-      connected: boolean;
-      key: string;
+      edgeState: EdgeState;
+      key: EdgeKey;
     }[] = [];
 
     for (const t of tiles) {
@@ -447,7 +801,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
           a: t,
           b: right,
           axis: 'X',
-          connected: hasEdge(edges, t, right),
+          edgeState: getEdgeState(edges, barriers, t, right),
           key: makeEdgeKey(t, right),
         });
       }
@@ -457,13 +811,110 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
           a: t,
           b: down,
           axis: 'Y',
-          connected: hasEdge(edges, t, down),
+          edgeState: getEdgeState(edges, barriers, t, down),
           key: makeEdgeKey(t, down),
         });
       }
     }
     return pairs;
-  }, [tiles, edges]);
+  }, [tiles, edges, barriers]);
+
+  const mechanismTargets = useMemo<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    for (const plate of pressurePlates) {
+      const k = `plate:${posKey(plate.pos)}`;
+      const pressed =
+        mode === 'PLAY' &&
+        isPressurePlatePressed(plate.pos, playerPos, boxes, monsters);
+      map[k] = pressed ? 1 : 0;
+    }
+    for (const pair of adjacentTilePairs) {
+      if (pair.edgeState.kind === 'BARRIER') {
+        const k = `barrier:${pair.key}`;
+        const open =
+          mode === 'PLAY' &&
+          isBarrierOpen(
+            pair.edgeState.channel,
+            pair.a,
+            pair.b,
+            pressurePlates,
+            playerPos,
+            boxes,
+            monsters,
+            cablePath,
+          );
+        map[k] = open ? 1 : 0;
+      }
+    }
+    return map;
+  }, [
+    mode,
+    pressurePlates,
+    adjacentTilePairs,
+    playerPos,
+    boxes,
+    monsters,
+    cablePath,
+  ]);
+
+  const [mechanismAnim, setMechanismAnim] = useState<Record<string, number>>(
+    () => mechanismTargets,
+  );
+  const mechanismAnimRef = useRef<Record<string, number>>(mechanismAnim);
+  mechanismAnimRef.current = mechanismAnim;
+
+  useEffect(() => {
+    const fromSnapshot = { ...mechanismAnimRef.current };
+    let needsAnim = false;
+    const nextImmediate: Record<string, number> = {};
+
+    for (const [k, targetVal] of Object.entries(mechanismTargets)) {
+      const curVal = fromSnapshot[k];
+      if (curVal === undefined) {
+        nextImmediate[k] = targetVal;
+      } else {
+        nextImmediate[k] = curVal;
+        if (Math.abs(curVal - targetVal) > 0.01) {
+          needsAnim = true;
+        }
+      }
+    }
+
+    if (!needsAnim) {
+      mechanismAnimRef.current = mechanismTargets;
+      setMechanismAnim(mechanismTargets);
+      return;
+    }
+
+    let rafId: number | null = null;
+    const startTs = Date.now();
+
+    const stepAnim = () => {
+      const elapsed = Date.now() - startTs;
+      const t = clamp(elapsed / MECHANISM_ANIM_DURATION_MS, 0, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const frameValues: Record<string, number> = {};
+
+      for (const [k, targetVal] of Object.entries(mechanismTargets)) {
+        const startVal = nextImmediate[k] ?? targetVal;
+        frameValues[k] = startVal + (targetVal - startVal) * eased;
+      }
+
+      mechanismAnimRef.current = frameValues;
+      setMechanismAnim(frameValues);
+
+      if (t < 1) {
+        rafId = requestAnimationFrame(stepAnim);
+      }
+    };
+
+    rafId = requestAnimationFrame(stepAnim);
+    return () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [mechanismTargets]);
 
   const groundItems = useMemo<GroundRenderItem[]>(() => {
     const items: GroundRenderItem[] = [];
@@ -478,7 +929,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     }
 
     for (const pair of adjacentTilePairs) {
-      if (pair.connected) {
+      if (pair.edgeState.kind !== 'NONE') {
         items.push({
           kind: 'BRIDGE',
           depth: pair.a.x + pair.a.y + 0.5,
@@ -486,6 +937,9 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
           a: pair.a,
           b: pair.b,
           axis: pair.axis,
+          edgeKey: pair.key,
+          barrierChannel:
+            pair.edgeState.kind === 'BARRIER' ? pair.edgeState.channel : null,
         });
       }
     }
@@ -527,13 +981,62 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     [repeaters, tiles],
   );
 
-  const isExitLocked = useMemo(
-    () => mode === 'PLAY' && repeaters.some((r) => !r.isConnected),
-    [mode, repeaters],
+  const sortedPressurePlates = useMemo(
+    () =>
+      pressurePlates
+        .filter((p) => hasTile(tiles, p.pos))
+        .slice()
+        .sort((a, b) =>
+          a.pos.x + a.pos.y !== b.pos.x + b.pos.y
+            ? a.pos.x + a.pos.y - (b.pos.x + b.pos.y)
+            : a.pos.x - b.pos.x,
+        ),
+    [pressurePlates, tiles],
   );
+
+  const isExitLocked = useMemo(() => {
+    if (mode !== 'PLAY') return false;
+    if (repeaters.some((r) => !r.isConnected)) return true;
+    if (exitChannel && !activeChannels[exitChannel]) return true;
+    return false;
+  }, [mode, repeaters, exitChannel, activeChannels]);
 
   const elevatedItems = useMemo<ElevatedRenderItem[]>(() => {
     const items: ElevatedRenderItem[] = [];
+
+    for (const pair of adjacentTilePairs) {
+      if (pair.edgeState.kind === 'BARRIER') {
+        const k = `barrier:${pair.key}`;
+        const openProgress = mechanismAnim[k] ?? mechanismTargets[k] ?? 0;
+        if (openProgress < 0.98) {
+          items.push({
+            kind: 'BARRIER_WALL',
+            depth: pair.a.x + pair.a.y + 0.5,
+            tie: pair.a.x + (pair.axis === 'X' ? 0.26 : -0.24),
+            a: pair.a,
+            b: pair.b,
+            axis: pair.axis,
+            edgeKey: pair.key,
+            channel: pair.edgeState.channel,
+            openProgress,
+          });
+        }
+      }
+    }
+
+    for (const standPos of spoolStands) {
+      if (hasTile(tiles, standPos)) {
+        const hasMountedSpool =
+          mode === 'PLAY' && !hasSpool && samePos(spoolPos, standPos);
+        items.push({
+          kind: 'SPOOL_STAND',
+          depth: standPos.x + standPos.y,
+          tie: standPos.x + 0.006,
+          pos: standPos,
+          hasMountedSpool,
+        });
+      }
+    }
 
     const showGunOnFloor =
       portalGunPos !== null &&
@@ -549,7 +1052,14 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       });
     }
 
-    if (mode === 'PLAY' && !hasSpool && spoolPos && hasTile(tiles, spoolPos)) {
+    // Резервная отрисовка катушки на полу только если на клетке нет монтажной стойки
+    if (
+      mode === 'PLAY' &&
+      !hasSpool &&
+      spoolPos &&
+      hasTile(tiles, spoolPos) &&
+      !hasSpoolStandAt(spoolStands, spoolPos)
+    ) {
       const besidePlayer = samePos(playerPos, spoolPos);
       items.push({
         kind: 'SPOOL',
@@ -596,6 +1106,10 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     );
     return items;
   }, [
+    adjacentTilePairs,
+    mechanismAnim,
+    mechanismTargets,
+    spoolStands,
     mode,
     hasPortalGun,
     portalGunPos,
@@ -759,6 +1273,21 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
         );
         zoomRef.current = nextZ;
         setZoom(nextZ);
+
+        if (mode === 'PLAY') {
+          const { w, h, dioramaBounds: bounds } = viewportRef.current;
+          const clamped = clampCameraForPlay(
+            camWorldRef.current.x,
+            camWorldRef.current.y,
+            nextZ,
+            bounds,
+            w,
+            h,
+          );
+          const nextCam = { x: clamped.x, y: clamped.y };
+          camWorldRef.current = nextCam;
+          setCamWorld(nextCam);
+        }
       })
       .onEnd(() => {
         isMultiTouchingRef.current = false;
@@ -784,12 +1313,20 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       .onUpdate((e) => {
         lastMultiTouchTsRef.current = Date.now();
         const curZ = zoomRef.current;
-        const nextCam = {
-          x: panStartCamRef.current.x - e.translationX / curZ,
-          y: panStartCamRef.current.y - e.translationY / curZ,
-        };
-        camWorldRef.current = nextCam;
-        setCamWorld(nextCam);
+        const rawX = panStartCamRef.current.x - e.translationX / curZ;
+        const rawY = panStartCamRef.current.y - e.translationY / curZ;
+
+        if (mode === 'PLAY') {
+          const { w, h, dioramaBounds: bounds } = viewportRef.current;
+          const clamped = clampCameraForPlay(rawX, rawY, curZ, bounds, w, h);
+          const nextCam = { x: clamped.x, y: clamped.y };
+          camWorldRef.current = nextCam;
+          setCamWorld(nextCam);
+        } else {
+          const nextCam = { x: rawX, y: rawY };
+          camWorldRef.current = nextCam;
+          setCamWorld(nextCam);
+        }
       })
       .onEnd(() => {
         isMultiTouchingRef.current = false;
@@ -861,6 +1398,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   }, [
     mode,
     cancelCameraAnimation,
+    clampCameraForPlay,
     handleTapPoint,
     handleSwipe,
     handleLongPressPoint,
@@ -870,6 +1408,82 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   const hh = baseStepY * TILE_RATIO;
   const slabDepth = Math.max(4.5, hh * 0.3);
   const bridgeDepth = Math.max(3.4, slabDepth * 0.72);
+
+  // Отрисовка пунктирных сигнальных линий в стиле монтажной схемы
+  // от каждой нажимной кнопки к привязанным заграждениям и EXIT того же канала
+  const signalWireLines = useMemo(() => {
+    const traces: {
+      key: string;
+      channel: SignalChannel;
+      pointsStr: string;
+      active: boolean;
+    }[] = [];
+
+    for (const plate of sortedPressurePlates) {
+      const ch = plate.channel;
+      const targets: { id: string; fx: number; fy: number }[] = [];
+
+      for (const pair of adjacentTilePairs) {
+        if (
+          pair.edgeState.kind === 'BARRIER' &&
+          pair.edgeState.channel === ch
+        ) {
+          targets.push({
+            id: `br-${pair.key}`,
+            fx: (pair.a.x + pair.b.x) * 0.5,
+            fy: (pair.a.y + pair.b.y) * 0.5,
+          });
+        }
+      }
+
+      if (exitChannel === ch && exitPos && hasTile(tiles, exitPos)) {
+        targets.push({
+          id: 'exit',
+          fx: exitPos.x,
+          fy: exitPos.y,
+        });
+      }
+
+      const isActive = mode === 'PLAY' && activeChannels[ch];
+
+      for (const tgt of targets) {
+        const pStart = gridToWorld(plate.pos.x, plate.pos.y, baseStepX);
+        const pBend = gridToWorld(tgt.fx, plate.pos.y, baseStepX);
+        const pEnd = gridToWorld(tgt.fx, tgt.fy, baseStepX);
+
+        const pts: [number, number][] =
+          Math.abs(tgt.fx - plate.pos.x) < 0.01 ||
+          Math.abs(tgt.fy - plate.pos.y) < 0.01
+            ? [
+                [pStart.wx, pStart.wy],
+                [pEnd.wx, pEnd.wy],
+              ]
+            : [
+                [pStart.wx, pStart.wy],
+                [pBend.wx, pBend.wy],
+                [pEnd.wx, pEnd.wy],
+              ];
+
+        traces.push({
+          key: `wire-${plate.pos.x},${plate.pos.y}-${tgt.id}-${ch}`,
+          channel: ch,
+          pointsStr: pointsAttr(pts),
+          active: isActive,
+        });
+      }
+    }
+
+    return traces;
+  }, [
+    sortedPressurePlates,
+    adjacentTilePairs,
+    exitChannel,
+    exitPos,
+    tiles,
+    mode,
+    activeChannels,
+    baseStepX,
+  ]);
 
   const renderTileNode = (pos: GridPos) => {
     const { wx: cx, wy: cy } = gridToWorld(pos.x, pos.y, baseStepX);
@@ -905,6 +1519,10 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     const jackX = cx + hw * 0.34;
     const jackY = cy + hh * 0.14;
     const jackHalf = Math.max(4, hw * 0.13);
+
+    const exitChanColor = exitChannel ? CHANNEL_COLORS[exitChannel] : null;
+    const exitChanActive =
+      exitChannel !== null && (mode === 'EDIT' || activeChannels[exitChannel]);
 
     return (
       <G key={`tile-${pos.x}-${pos.y}`}>
@@ -944,66 +1562,114 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
           />
         )}
 
-        {/* Выход EXIT: LOCKED (серый пунктир + крест/замок) либо UNLOCKED (контрастная чёрная мишень) */}
-        {isExit &&
-          (isExitLocked ? (
-            <G>
-              <Polygon
-                points={pointsAttr(diamondPoints(cx, cy, hw * 0.62, hh * 0.62))}
-                fill={SWISS_COLORS.lockedFill}
-                stroke={SWISS_COLORS.lockedStroke}
-                strokeWidth={1.8}
-                strokeDasharray="4,3"
-                strokeLinejoin="miter"
-              />
-              <Polygon
-                points={pointsAttr(diamondPoints(cx, cy, hw * 0.36, hh * 0.36))}
-                fill="none"
-                stroke={SWISS_COLORS.lockedStroke}
-                strokeWidth={1.4}
-                strokeDasharray="3,2"
-              />
-              <Line
-                x1={cx - hw * 0.19}
-                y1={cy - hh * 0.19}
-                x2={cx + hw * 0.19}
-                y2={cy + hh * 0.19}
-                stroke="#64645C"
-                strokeWidth={2}
-                strokeLinecap="round"
-              />
-              <Line
-                x1={cx + hw * 0.19}
-                y1={cy - hh * 0.19}
-                x2={cx - hw * 0.19}
-                y2={cy + hh * 0.19}
-                stroke="#64645C"
-                strokeWidth={2}
-                strokeLinecap="round"
-              />
-            </G>
-          ) : (
-            <G>
-              <Polygon
-                points={pointsAttr(diamondPoints(cx, cy, hw * 0.62, hh * 0.62))}
-                fill="none"
-                stroke={SWISS_COLORS.ink}
-                strokeWidth={2.2}
-                strokeLinejoin="miter"
-              />
-              <Polygon
-                points={pointsAttr(diamondPoints(cx, cy, hw * 0.38, hh * 0.38))}
-                fill="none"
-                stroke={SWISS_COLORS.ink}
-                strokeWidth={1.7}
-                strokeLinejoin="miter"
-              />
-              <Polygon
-                points={pointsAttr(diamondPoints(cx, cy, hw * 0.19, hh * 0.19))}
-                fill={SWISS_COLORS.ink}
-              />
-            </G>
-          ))}
+        {/* Выход EXIT: с опциональным цветовым контуром канала кнопки */}
+        {isExit && (
+          <G>
+            {exitChanColor && (
+              <G>
+                <Polygon
+                  points={pointsAttr(
+                    diamondPoints(cx, cy, hw * 0.78, hh * 0.78),
+                  )}
+                  fill={exitChanColor}
+                  fillOpacity={exitChanActive ? 0.16 : 0.06}
+                  stroke={exitChanColor}
+                  strokeWidth={2.2}
+                  strokeDasharray={exitChanActive ? undefined : '4,2.5'}
+                  strokeLinejoin="miter"
+                />
+                <Circle
+                  cx={cx}
+                  cy={cy - hh * 0.78}
+                  r={Math.max(4.2, hw * 0.14)}
+                  fill={exitChanColor}
+                  stroke={SWISS_COLORS.ink}
+                  strokeWidth={1.4}
+                />
+                {exitChannel &&
+                  renderChannelGlyph(
+                    cx,
+                    cy - hh * 0.78,
+                    Math.max(2.2, hw * 0.075),
+                    exitChannel,
+                    SWISS_COLORS.ink,
+                    1.2,
+                  )}
+              </G>
+            )}
+
+            {isExitLocked ? (
+              <G>
+                <Polygon
+                  points={pointsAttr(
+                    diamondPoints(cx, cy, hw * 0.6, hh * 0.6),
+                  )}
+                  fill={SWISS_COLORS.lockedFill}
+                  stroke={SWISS_COLORS.lockedStroke}
+                  strokeWidth={1.8}
+                  strokeDasharray="4,3"
+                  strokeLinejoin="miter"
+                />
+                <Polygon
+                  points={pointsAttr(
+                    diamondPoints(cx, cy, hw * 0.35, hh * 0.35),
+                  )}
+                  fill="none"
+                  stroke={SWISS_COLORS.lockedStroke}
+                  strokeWidth={1.4}
+                  strokeDasharray="3,2"
+                />
+                <Line
+                  x1={cx - hw * 0.18}
+                  y1={cy - hh * 0.18}
+                  x2={cx + hw * 0.18}
+                  y2={cy + hh * 0.18}
+                  stroke="#64645C"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                />
+                <Line
+                  x1={cx + hw * 0.18}
+                  y1={cy - hh * 0.18}
+                  x2={cx - hw * 0.18}
+                  y2={cy + hh * 0.18}
+                  stroke="#64645C"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                />
+              </G>
+            ) : (
+              <G>
+                <Polygon
+                  points={pointsAttr(
+                    diamondPoints(cx, cy, hw * 0.6, hh * 0.6),
+                  )}
+                  fill="none"
+                  stroke={SWISS_COLORS.ink}
+                  strokeWidth={2.2}
+                  strokeLinejoin="miter"
+                />
+                <Polygon
+                  points={pointsAttr(
+                    diamondPoints(cx, cy, hw * 0.36, hh * 0.36),
+                  )}
+                  fill="none"
+                  stroke={SWISS_COLORS.ink}
+                  strokeWidth={1.7}
+                  strokeLinejoin="miter"
+                />
+                <Polygon
+                  points={pointsAttr(
+                    diamondPoints(cx, cy, hw * 0.18, hh * 0.18),
+                  )}
+                  fill={exitChanColor ?? SWISS_COLORS.ink}
+                  stroke={SWISS_COLORS.ink}
+                  strokeWidth={exitChanColor ? 1.2 : 0}
+                />
+              </G>
+            )}
+          </G>
+        )}
 
         {hasJack && (
           <G>
@@ -1123,6 +1789,110 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     );
   };
 
+  // Квадратная нажимная платформа (PRESSURE_PLATE) с рамкой цвета канала и анимацией утапливания
+  const renderPressurePlate = (plate: PressurePlate) => {
+    const { wx: cx, wy: cy } = gridToWorld(
+      plate.pos.x,
+      plate.pos.y,
+      baseStepX,
+    );
+    const k = `plate:${posKey(plate.pos)}`;
+    const pressProgress = mechanismAnim[k] ?? mechanismTargets[k] ?? 0;
+    const chColor = CHANNEL_COLORS[plate.channel];
+    const sideColor = CHANNEL_SIDE_COLORS[plate.channel];
+
+    const outerHw = hw * 0.58;
+    const outerHh = hh * 0.58;
+    const capHw = hw * 0.44;
+    const capHh = hh * 0.44;
+
+    const maxLift = Math.max(3.4, hh * 0.24);
+    const lift = maxLift * (1 - pressProgress);
+    const capCy = cy - lift;
+
+    const capTop = diamondPoints(cx, capCy, capHw, capHh);
+    const leftSkirt: [number, number][] = [
+      [cx - capHw, capCy],
+      [cx, capCy + capHh],
+      [cx, cy + capHh],
+      [cx - capHw, cy],
+    ];
+    const rightSkirt: [number, number][] = [
+      [cx, capCy + capHh],
+      [cx + capHw, capCy],
+      [cx + capHw, cy],
+      [cx, cy + capHh],
+    ];
+
+    const isFullyDown = pressProgress > 0.75;
+
+    return (
+      <G key={`plate-${plate.pos.x}-${plate.pos.y}`}>
+        {/* Внешнее посадочное гнездо в плитке */}
+        <Polygon
+          points={pointsAttr(diamondPoints(cx, cy, outerHw, outerHh))}
+          fill={SWISS_COLORS.subtleSide}
+          stroke={chColor}
+          strokeWidth={2.2}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(
+            diamondPoints(cx, cy, outerHw * 0.84, outerHh * 0.84),
+          )}
+          fill={SWISS_COLORS.ink}
+          fillOpacity={0.18}
+        />
+
+        {/* Боковые грани нажимной платформы (плавно утапливаются до 0 при нажатии) */}
+        {lift > 0.35 && (
+          <G>
+            <Polygon
+              points={pointsAttr(leftSkirt)}
+              fill={sideColor}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.4}
+              strokeLinejoin="round"
+            />
+            <Polygon
+              points={pointsAttr(rightSkirt)}
+              fill={SWISS_COLORS.ink}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.4}
+              strokeLinejoin="round"
+            />
+          </G>
+        )}
+
+        {/* Верхняя площадка кнопки */}
+        <Polygon
+          points={pointsAttr(capTop)}
+          fill={isFullyDown ? chColor : SWISS_COLORS.white}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.7}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(
+            diamondPoints(cx, capCy, capHw * 0.72, capHh * 0.72),
+          )}
+          fill="none"
+          stroke={isFullyDown ? SWISS_COLORS.ink : chColor}
+          strokeWidth={1.6}
+          strokeLinejoin="round"
+        />
+        {renderChannelGlyph(
+          cx,
+          capCy,
+          Math.max(2.6, capHh * 0.32),
+          plate.channel,
+          SWISS_COLORS.ink,
+          1.35,
+        )}
+      </G>
+    );
+  };
+
   // Визуал промежуточного узла (Репитера) в стиле Swiss
   const renderRepeaterNode = (rep: RepeaterNode) => {
     const { wx: cx, wy: cy } = gridToWorld(rep.pos.x, rep.pos.y, baseStepX);
@@ -1172,11 +1942,103 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     );
   };
 
-  const renderBridge = (a: GridPos, b: GridPos, axis: 'X' | 'Y') => {
+  // Вспомогательная геометрия паза заграждения на мостике
+  const getBarrierBaseCorners = (
+    a: GridPos,
+    axis: 'X' | 'Y',
+  ): {
+    c0: [number, number];
+    c1: [number, number];
+    c2: [number, number];
+    c3: [number, number];
+    capA: [number, number];
+    capB: [number, number];
+  } => {
+    const bw = BRIDGE_HALF_WIDTH * 0.94;
+    const bt = 0.065;
+
+    if (axis === 'X') {
+      // Мостик вдоль X: от (a.x, a.y) к (a.x + 1, a.y). Середина (a.x + 0.5, a.y)
+      const p0 = gridToWorld(a.x + 0.5 - bt, a.y + bw, baseStepX); // левый-нижний
+      const p1 = gridToWorld(a.x + 0.5 + bt, a.y + bw, baseStepX); // передний-нижний
+      const p2 = gridToWorld(a.x + 0.5 + bt, a.y - bw, baseStepX); // правый-передний
+      const p3 = gridToWorld(a.x + 0.5 - bt, a.y - bw, baseStepX); // задний-верхний
+      const endA = gridToWorld(a.x + 0.5, a.y + bw * 1.04, baseStepX);
+      const endB = gridToWorld(a.x + 0.5, a.y - bw * 1.04, baseStepX);
+      return {
+        c0: [p0.wx, p0.wy],
+        c1: [p1.wx, p1.wy],
+        c2: [p2.wx, p2.wy],
+        c3: [p3.wx, p3.wy],
+        capA: [endA.wx, endA.wy],
+        capB: [endB.wx, endB.wy],
+      };
+    }
+
+    // Мостик вдоль Y: от (a.x, a.y) к (a.x, a.y + 1). Середина (a.x, a.y + 0.5)
+    const q0 = gridToWorld(a.x - bw, a.y + 0.5 + bt, baseStepX); // левый-передний
+    const q1 = gridToWorld(a.x + bw, a.y + 0.5 + bt, baseStepX); // нижний-передний
+    const q2 = gridToWorld(a.x + bw, a.y + 0.5 - bt, baseStepX); // правый-задний
+    const q3 = gridToWorld(a.x - bw, a.y + 0.5 - bt, baseStepX); // верхний-задний
+    const endA = gridToWorld(a.x - bw * 1.04, a.y + 0.5, baseStepX);
+    const endB = gridToWorld(a.x + bw * 1.04, a.y + 0.5, baseStepX);
+    return {
+      c0: [q0.wx, q0.wy],
+      c1: [q1.wx, q1.wy],
+      c2: [q2.wx, q2.wy],
+      c3: [q3.wx, q3.wy],
+      capA: [endA.wx, endA.wy],
+      capB: [endB.wx, endB.wy],
+    };
+  };
+
+  const renderBridge = (
+    a: GridPos,
+    b: GridPos,
+    axis: 'X' | 'Y',
+    barrierChannel: SignalChannel | null,
+  ) => {
     const { wx: ax, wy: ay } = gridToWorld(a.x, a.y, baseStepX);
     const t0 = TILE_RATIO * 0.5;
     const t1 = 1 - TILE_RATIO * 0.5;
     const bw = BRIDGE_HALF_WIDTH;
+
+    const barrierCorners = barrierChannel
+      ? getBarrierBaseCorners(a, axis)
+      : null;
+    const chanColor = barrierChannel ? CHANNEL_COLORS[barrierChannel] : null;
+
+    const renderRecessedBarrierSlot = () => {
+      if (!barrierCorners || !chanColor) return null;
+      const { c0, c1, c2, c3, capA, capB } = barrierCorners;
+      return (
+        <G>
+          <Polygon
+            points={pointsAttr([c0, c1, c2, c3])}
+            fill={SWISS_COLORS.redRight}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.3}
+            strokeLinejoin="round"
+          />
+          <Circle
+            cx={capA[0]}
+            cy={capA[1]}
+            r={Math.max(2.6, baseStepX * 0.065)}
+            fill={chanColor}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.3}
+          />
+          <Circle
+            cx={capB[0]}
+            cy={capB[1]}
+            r={Math.max(2.6, baseStepX * 0.065)}
+            fill={chanColor}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.3}
+          />
+        </G>
+      );
+    };
 
     if (axis === 'X') {
       const pA1: [number, number] = [
@@ -1234,6 +2096,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             strokeWidth={2}
             strokeLinecap="round"
           />
+          {renderRecessedBarrierSlot()}
         </G>
       );
     }
@@ -1292,6 +2155,220 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
           stroke={SWISS_COLORS.ink}
           strokeWidth={2}
           strokeLinecap="round"
+        />
+        {renderRecessedBarrierSlot()}
+      </G>
+    );
+  };
+
+  // Низкая управляемая красная стенка-шлагбаум (BARRIER_WALL) с цветовым индикатором канала
+  const renderBarrierWall = (
+    a: GridPos,
+    axis: 'X' | 'Y',
+    edgeKey: EdgeKey,
+    channel: SignalChannel,
+    openProgress: number,
+  ) => {
+    const maxWallH = Math.max(7.5, baseStepX * 0.22);
+    const wallH = maxWallH * (1 - openProgress);
+    if (wallH <= 0.4) return null;
+
+    const { c0, c1, c2, c3 } = getBarrierBaseCorners(a, axis);
+    const t0: [number, number] = [c0[0], c0[1] - wallH];
+    const t1: [number, number] = [c1[0], c1[1] - wallH];
+    const t2: [number, number] = [c2[0], c2[1] - wallH];
+    const t3: [number, number] = [c3[0], c3[1] - wallH];
+
+    const chanColor = CHANNEL_COLORS[channel];
+    const topMidX = (t0[0] + t1[0] + t2[0] + t3[0]) * 0.25;
+    const topMidY = (t0[1] + t1[1] + t2[1] + t3[1]) * 0.25;
+
+    return (
+      <G key={`barrier-wall-${edgeKey}`}>
+        {axis === 'X' ? (
+          <G>
+            {/* Левая торцевая грань c0-c1 */}
+            <Polygon
+              points={pointsAttr([t0, t1, c1, c0])}
+              fill={SWISS_COLORS.redLeft}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.5}
+              strokeLinejoin="round"
+            />
+            {/* Широкая передне-правая грань c1-c2 */}
+            <Polygon
+              points={pointsAttr([t1, t2, c2, c1])}
+              fill={SWISS_COLORS.redRight}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.5}
+              strokeLinejoin="round"
+            />
+          </G>
+        ) : (
+          <G>
+            {/* Широкая передне-левая грань c0-c1 */}
+            <Polygon
+              points={pointsAttr([t0, t1, c1, c0])}
+              fill={SWISS_COLORS.redLeft}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.5}
+              strokeLinejoin="round"
+            />
+            {/* Правая торцевая грань c1-c2 */}
+            <Polygon
+              points={pointsAttr([t1, t2, c2, c1])}
+              fill={SWISS_COLORS.redRight}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.5}
+              strokeLinejoin="round"
+            />
+          </G>
+        )}
+
+        {/* Верхняя грань шлагбаума */}
+        <Polygon
+          points={pointsAttr([t0, t1, t2, t3])}
+          fill={SWISS_COLORS.redTop}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.6}
+          strokeLinejoin="round"
+        />
+
+        {/* Индикатор цветового канала на гребне заграждения */}
+        <Circle
+          cx={topMidX}
+          cy={topMidY}
+          r={Math.max(3.4, baseStepX * 0.085)}
+          fill={chanColor}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.3}
+        />
+      </G>
+    );
+  };
+
+  // Монтажная стойка для катушки (SPOOL_STAND): вертикальный технический штырь с фиксатором,
+  // а когда катушка оставлена на стойке — катушка надета на ось штыря
+  const renderSpoolStand = (pos: GridPos, hasMountedSpool: boolean) => {
+    const { wx: sx, wy: sy } = gridToWorld(pos.x, pos.y, baseStepX);
+    const flangeHw = hw * 0.34;
+    const flangeHh = hh * 0.34;
+    const rodHalfW = Math.max(2.1, hw * 0.075);
+    const pinH = Math.max(15, hw * 0.64);
+    const pinTopY = sy - pinH;
+    const latchHalfW = Math.max(4.4, hw * 0.16);
+
+    const rx = hw * 0.38;
+    const ry = hh * 0.38;
+    const cylH = rx * 0.82;
+    const spoolBotY = sy - 1.5;
+    const spoolTopY = spoolBotY - cylH;
+
+    return (
+      <G key={`spool-stand-${pos.x}-${pos.y}`}>
+        {/* Напольный фланец монтажной стойки */}
+        <Polygon
+          points={pointsAttr(diamondPoints(sx, sy, flangeHw, flangeHh))}
+          fill={SWISS_COLORS.white}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.8}
+          strokeLinejoin="round"
+        />
+        <Ellipse
+          cx={sx}
+          cy={sy}
+          rx={flangeHw * 0.45}
+          ry={flangeHh * 0.45}
+          fill={SWISS_COLORS.subtleSide}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.3}
+        />
+
+        {hasMountedSpool ? (
+          <G>
+            {/* Катушка, сидящая на оси штыря */}
+            <Ellipse
+              cx={sx}
+              cy={spoolBotY}
+              rx={rx}
+              ry={ry}
+              fill={SWISS_COLORS.white}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={2}
+            />
+            <Rect
+              x={sx - rx * 0.78}
+              y={spoolTopY}
+              width={rx * 1.56}
+              height={cylH}
+              fill={SWISS_COLORS.ink}
+            />
+            <Ellipse
+              cx={sx}
+              cy={spoolBotY - cylH * 0.15}
+              rx={rx * 0.78}
+              ry={ry * 0.78}
+              fill={SWISS_COLORS.ink}
+            />
+            <Ellipse
+              cx={sx}
+              cy={spoolTopY}
+              rx={rx}
+              ry={ry}
+              fill={SWISS_COLORS.white}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={2}
+            />
+            <Ellipse
+              cx={sx}
+              cy={spoolTopY}
+              rx={rx * 0.46}
+              ry={ry * 0.46}
+              fill={SWISS_COLORS.orangePortal}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.5}
+            />
+            {/* Верхушка штыря с фиксатором, выступающая из центра надетой катушки */}
+            <Rect
+              x={sx - rodHalfW}
+              y={pinTopY}
+              width={rodHalfW * 2}
+              height={Math.max(4, spoolTopY - pinTopY)}
+              fill={SWISS_COLORS.white}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.6}
+            />
+          </G>
+        ) : (
+          /* Открытый вертикальный штырь свободной стойки */
+          <Rect
+            x={sx - rodHalfW}
+            y={pinTopY}
+            width={rodHalfW * 2}
+            height={pinH}
+            fill={SWISS_COLORS.white}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.7}
+          />
+        )}
+
+        {/* Горизонтальный шплинт-фиксатор и оголовок стойки */}
+        <Line
+          x1={sx - latchHalfW}
+          y1={pinTopY + 3}
+          x2={sx + latchHalfW}
+          y2={pinTopY + 3}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={2.2}
+          strokeLinecap="round"
+        />
+        <Circle
+          cx={sx}
+          cy={pinTopY}
+          r={rodHalfW * 1.25}
+          fill={SWISS_COLORS.white}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.6}
         />
       </G>
     );
@@ -1801,14 +2878,51 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                   );
                 })}
 
-              {/* 2. Z-отсортированные плитки пола, мостики, муфты и порталы */}
+              {/* 2. Z-отсортированные плитки пола, мостики, пазы шлагбаумов, муфты и порталы */}
               {groundItems.map((item) =>
                 item.kind === 'TILE'
                   ? renderTileNode(item.pos)
-                  : renderBridge(item.a, item.b, item.axis),
+                  : renderBridge(
+                      item.a,
+                      item.b,
+                      item.axis,
+                      item.barrierChannel,
+                    ),
               )}
 
-              {/* 3. Трасса проложенного оптоволоконного кабеля на поверхности */}
+              {/* 3. Пунктирные сигнальные линии в стиле монтажной схемы от кнопок к барьерам и EXIT */}
+              {signalWireLines.length > 0 && (
+                <G>
+                  {signalWireLines.map((trace) => (
+                    <G key={trace.key}>
+                      <Polyline
+                        points={trace.pointsStr}
+                        fill="none"
+                        stroke={SWISS_COLORS.white}
+                        strokeWidth={3.2}
+                        strokeOpacity={0.65}
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      />
+                      <Polyline
+                        points={trace.pointsStr}
+                        fill="none"
+                        stroke={CHANNEL_COLORS[trace.channel]}
+                        strokeWidth={trace.active ? 2 : 1.5}
+                        strokeOpacity={trace.active ? 0.96 : 0.72}
+                        strokeDasharray={trace.active ? '5,2.5' : '3.5,3.5'}
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      />
+                    </G>
+                  ))}
+                </G>
+              )}
+
+              {/* 4. Нажимные плиты (кнопки PRESSURE_PLATE) поверх сигнальных линий */}
+              {sortedPressurePlates.map((plate) => renderPressurePlate(plate))}
+
+              {/* 5. Трасса проложенного оптоволоконного кабеля на поверхности */}
               {mode === 'PLAY' && cablePath.length > 0 && (
                 <G>
                   {cablePath.map((seg, idx) => {
@@ -1849,26 +2963,50 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 </G>
               )}
 
-              {/* 4. Промежуточные коммутационные узлы (Репитеры) поверх трассы кабеля */}
+              {/* 6. Промежуточные коммутационные узлы (Репитеры) поверх трассы кабеля */}
               {sortedRepeaters.map((rep) => renderRepeaterNode(rep))}
 
-              {/* 5. Интерактивные переключатели мостиков в режиме EDGE */}
+              {/* 7. Интерактивные переключатели мостиков / барьеров в режиме EDGE */}
               {mode === 'EDIT' &&
                 activeEditorTool === 'EDGE' &&
                 adjacentTilePairs.map((pair) => {
                   const mx = (pair.a.x + pair.b.x) * 0.5;
                   const my = (pair.a.y + pair.b.y) * 0.5;
                   const { wx, wy } = gridToWorld(mx, my, baseStepX);
-                  const r = Math.max(6.5, baseStepX * 0.16);
+                  const r = Math.max(7, baseStepX * 0.17);
+                  const st = pair.edgeState;
+
+                  if (st.kind === 'BARRIER') {
+                    return (
+                      <G key={`edge-toggle-${pair.key}`}>
+                        <Circle
+                          cx={wx}
+                          cy={wy}
+                          r={r}
+                          fill={CHANNEL_COLORS[st.channel]}
+                          stroke={SWISS_COLORS.ink}
+                          strokeWidth={1.8}
+                        />
+                        {renderChannelGlyph(
+                          wx,
+                          wy,
+                          r * 0.44,
+                          st.channel,
+                          SWISS_COLORS.ink,
+                          1.6,
+                        )}
+                      </G>
+                    );
+                  }
+
+                  const isBridge = st.kind === 'BRIDGE';
                   return (
                     <G key={`edge-toggle-${pair.key}`}>
                       <Circle
                         cx={wx}
                         cy={wy}
                         r={r}
-                        fill={
-                          pair.connected ? SWISS_COLORS.ink : SWISS_COLORS.white
-                        }
+                        fill={isBridge ? SWISS_COLORS.ink : SWISS_COLORS.white}
                         stroke={SWISS_COLORS.ink}
                         strokeWidth={1.8}
                       />
@@ -1878,12 +3016,12 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                         x2={wx + r * 0.46}
                         y2={wy}
                         stroke={
-                          pair.connected ? SWISS_COLORS.white : SWISS_COLORS.ink
+                          isBridge ? SWISS_COLORS.white : SWISS_COLORS.ink
                         }
                         strokeWidth={1.8}
                         strokeLinecap="round"
                       />
-                      {!pair.connected && (
+                      {!isBridge && (
                         <Line
                           x1={wx}
                           y1={wy - r * 0.46}
@@ -1898,9 +3036,19 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                   );
                 })}
 
-              {/* 6. Z-отсортированные объёмные объекты (катушка на полу, игрок, ящики, монстры) */}
+              {/* 8. Z-отсортированные объёмные объекты (заграждения, стойки, пушка, игрок, ящики, монстры) */}
               {elevatedItems.map((item) => {
                 switch (item.kind) {
+                  case 'BARRIER_WALL':
+                    return renderBarrierWall(
+                      item.a,
+                      item.axis,
+                      item.edgeKey,
+                      item.channel,
+                      item.openProgress,
+                    );
+                  case 'SPOOL_STAND':
+                    return renderSpoolStand(item.pos, item.hasMountedSpool);
                   case 'PORTAL_GUN':
                     return renderPortalGunItem(item.pos);
                   case 'SPOOL':
@@ -1963,6 +3111,10 @@ export const MiniLevelPreview: React.FC<{
           const isExit = samePos(t, level.exitPos);
           const isPortalGun = samePos(t, level.portalGunPos);
           const isRepeater = (level.repeaters ?? []).some((r) => samePos(r, t));
+          const isStand = (level.spoolStands ?? []).some((s) => samePos(s, t));
+          const plate = (level.pressurePlates ?? []).find((p) =>
+            samePos(p.pos, t),
+          );
           const box = level.boxes.find((b) => samePos(b.pos, t));
           const hasMonster = level.monsters.some((m) => samePos(m.pos, t));
 
@@ -1979,10 +3131,28 @@ export const MiniLevelPreview: React.FC<{
                 stroke={SWISS_COLORS.ink}
                 strokeWidth={0.9}
               />
+              {plate && (
+                <Polygon
+                  points={pointsAttr(
+                    diamondPoints(sx, sy, hw * 0.52, hh * 0.52),
+                  )}
+                  fill={CHANNEL_COLORS[plate.channel]}
+                />
+              )}
               {isRepeater && (
                 <Polygon
                   points={pointsAttr(diamondPoints(sx, sy, hw * 0.5, hh * 0.5))}
                   fill={SWISS_COLORS.orangePortal}
+                />
+              )}
+              {isStand && (
+                <Line
+                  x1={sx}
+                  y1={sy + hh * 0.2}
+                  x2={sx}
+                  y2={sy - hh * 0.85}
+                  stroke={SWISS_COLORS.ink}
+                  strokeWidth={1.3}
                 />
               )}
               {isPortalGun && (
@@ -2014,10 +3184,34 @@ export const MiniLevelPreview: React.FC<{
                   cx={sx}
                   cy={sy}
                   r={Math.max(1.4, hw * 0.34)}
-                  fill={SWISS_COLORS.bluePortal}
+                  fill={
+                    level.exitChannel
+                      ? CHANNEL_COLORS[level.exitChannel]
+                      : SWISS_COLORS.bluePortal
+                  }
                 />
               )}
             </G>
+          );
+        })}
+
+        {(level.barriers ?? []).map((br) => {
+          const parsed = parseEdgeKey(br.key);
+          if (!parsed) return null;
+          const mx = (parsed[0].x + parsed[1].x) * 0.5;
+          const my = (parsed[0].y + parsed[1].y) * 0.5;
+          const sx = originX + (mx - my) * stepX;
+          const sy = originY + (mx + my) * stepY;
+          return (
+            <Circle
+              key={`mini-br-${br.key}`}
+              cx={sx}
+              cy={sy}
+              r={Math.max(1.3, hw * 0.28)}
+              fill={SWISS_COLORS.redTop}
+              stroke={CHANNEL_COLORS[br.channel]}
+              strokeWidth={0.8}
+            />
           );
         })}
       </Svg>

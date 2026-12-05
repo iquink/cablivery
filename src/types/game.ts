@@ -9,6 +9,25 @@ export interface GridPos {
 
 export type EdgeKey = string;
 
+export type SignalChannel = 'A' | 'B' | 'C';
+
+export type EdgeKind = 'NONE' | 'BRIDGE' | 'BARRIER';
+
+export type EdgeState =
+  | { readonly kind: 'NONE' }
+  | { readonly kind: 'BRIDGE' }
+  | { readonly kind: 'BARRIER'; readonly channel: SignalChannel };
+
+export interface BarrierEdge {
+  readonly key: EdgeKey;
+  readonly channel: SignalChannel;
+}
+
+export interface PressurePlate {
+  readonly pos: GridPos;
+  readonly channel: SignalChannel;
+}
+
 export type BoxKind = 'GREEN' | 'RED';
 
 export interface BoxEntity {
@@ -46,12 +65,16 @@ export interface LevelData {
   readonly height: number;
   readonly tiles: GridPos[];
   readonly edges: EdgeKey[];
+  readonly barriers?: BarrierEdge[];
   readonly playerStart: GridPos | null;
   readonly exitPos: GridPos | null;
+  readonly exitChannel?: SignalChannel | null;
   readonly portalGunPos?: GridPos | null;
   readonly boxes: BoxEntity[];
   readonly monsters: MonsterEntity[];
   readonly repeaters?: GridPos[];
+  readonly spoolStands?: GridPos[];
+  readonly pressurePlates?: PressurePlate[];
   readonly maxCableLength?: number;
   readonly hardcoreMode?: boolean;
 }
@@ -72,6 +95,7 @@ export type GameStepEvent =
   | 'SPOOL_PICKED'
   | 'CABLE_LIMIT_REACHED'
   | 'EXIT_LOCKED_REPEATERS'
+  | 'EXIT_LOCKED_CHANNEL'
   | 'EXIT_WITHOUT_SPOOL'
   | 'UNDO';
 
@@ -99,8 +123,12 @@ export interface GameState extends GameSnapshot {
   readonly height: number;
   readonly tiles: GridPos[];
   readonly edges: EdgeKey[];
+  readonly barriers: BarrierEdge[];
+  readonly spoolStands: GridPos[];
+  readonly pressurePlates: PressurePlate[];
   readonly playerStart: GridPos | null;
   readonly exitPos: GridPos | null;
+  readonly exitChannel: SignalChannel | null;
   readonly maxCableLength?: number;
   readonly hardcoreMode: boolean;
   readonly history: GameSnapshot[];
@@ -119,6 +147,8 @@ export type EditorTool =
   | 'PLAYER'
   | 'EXIT'
   | 'REPEATER'
+  | 'SPOOL_STAND'
+  | 'BUTTON'
   | 'PORTAL_GUN'
   | 'GREEN_BOX'
   | 'RED_BOX'
