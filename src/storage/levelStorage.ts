@@ -4,9 +4,11 @@ import {
   cloneLevelData,
   createBlankLevel,
   createStarterLevel,
-} from '../core/engine';
+  sanitizeLevelData,
+} from '../core';
 
-export const LEVELS_STORAGE_KEY = '@swiss_puzzle_levels';
+/** Ключ локальной коллекции уровней в `AsyncStorage`. */
+export const LEVELS_STORAGE_KEY = '@cablivery_levels';
 
 export interface SaveLevelInput {
   readonly id?: string;
@@ -16,6 +18,14 @@ export interface SaveLevelInput {
   readonly data: LevelData;
 }
 
+/**
+ * Последовательная очередь операций чтения-модификации-записи `AsyncStorage`.
+ *
+ * Зачем она нужна: все уровни хранятся единым JSON-массивом по ключу `@cablivery_levels`.
+ * В режиме `EDIT` отложенное автосохранение может пересечься с переключением в `PLAY`,
+ * переименованием или созданием нового уровня. Прогон каждой транзакции через `storageQueue`
+ * исключает гонку вида `read A -> read B -> write A -> write B` и потерю правок.
+ */
 let storageQueue: Promise<unknown> = Promise.resolve();
 
 function runSerialized<T>(operation: () => Promise<T>): Promise<T> {
@@ -51,11 +61,13 @@ async function readRawLevels(): Promise<StoredLevel[] | null> {
   if (raw === null) {
     return null;
   }
+
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
       return [];
     }
+
     return parsed
       .filter(
         (item): item is StoredLevel =>
@@ -68,42 +80,13 @@ async function readRawLevels(): Promise<StoredLevel[] | null> {
               (item as StoredLevel).data !== null,
           ),
       )
-      .map((item) => {
-        // Автоматическая миграция встроенного стартового уровня из прошлых итераций
-        if (
-          item.id === 'starter-level-1' &&
-          item.data.portalGunPos === undefined
-        ) {
-          const defaultGunSpot = { x: 1, y: 3 };
-          const hasSpotTile = item.data.tiles.some(
-            (t) => t.x === defaultGunSpot.x && t.y === defaultGunSpot.y,
-          );
-          const spotBusy =
-            (item.data.playerStart?.x === defaultGunSpot.x &&
-              item.data.playerStart?.y === defaultGunSpot.y) ||
-            (item.data.exitPos?.x === defaultGunSpot.x &&
-              item.data.exitPos?.y === defaultGunSpot.y) ||
-            item.data.boxes.some(
-              (b) => b.pos.x === defaultGunSpot.x && b.pos.y === defaultGunSpot.y,
-            ) ||
-            item.data.monsters.some(
-              (m) => m.pos.x === defaultGunSpot.x && m.pos.y === defaultGunSpot.y,
-            ) ||
-            (item.data.repeaters ?? []).some(
-              (r) => r.x === defaultGunSpot.x && r.y === defaultGunSpot.y,
-            );
-          if (hasSpotTile && !spotBusy) {
-            return {
-              ...item,
-              data: {
-                ...item.data,
-                portalGunPos: defaultGunSpot,
-              },
-            };
-          }
-        }
-        return item;
-      });
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        createdAt: Number(item.createdAt) || Date.now(),
+        updatedAt: Number(item.updatedAt) || Date.now(),
+        data: sanitizeLevelData(item.data),
+      }));
   } catch {
     return [];
   }
@@ -114,8 +97,8 @@ async function writeRawLevels(levels: readonly StoredLevel[]): Promise<void> {
 }
 
 /**
- * Возвращает список всех сохранённых уровней пользователя.
- * При самом первом запуске приложения инициализирует хранилище встроенным стартовым уровнем.
+ * Возвращает список всех локальных уровней пользователя.
+ * При первом запуске (когда ключ в `AsyncStorage` отсутствует) создаёт стартовый демо-уровень.
  */
 export async function getAllLevels(): Promise<StoredLevel[]> {
   return runSerialized(async () => {
@@ -141,9 +124,7 @@ export async function getAllLevels(): Promise<StoredLevel[]> {
   });
 }
 
-/**
- * Сохраняет новый или обновляет существующий уровень в локальном хранилище.
- */
+/** Сохраняет новый или обновляет существующий уровень в локальном хранилище. */
 export async function saveLevel(input: SaveLevelInput): Promise<StoredLevel> {
   return runSerialized(async () => {
     const current = (await readRawLevels()) ?? [];
@@ -190,9 +171,7 @@ export async function saveLevel(input: SaveLevelInput): Promise<StoredLevel> {
   });
 }
 
-/**
- * Удаляет уровень по id и возвращает обновлённый список.
- */
+/** Удаляет уровень по `id` и возвращает актуальный список оставшихся уровней. */
 export async function deleteLevel(id: string): Promise<StoredLevel[]> {
   return runSerialized(async () => {
     const current = (await readRawLevels()) ?? [];
@@ -202,17 +181,16 @@ export async function deleteLevel(id: string): Promise<StoredLevel[]> {
   });
 }
 
-/**
- * Дублирует существующий уровень по id с глубоким клонированием сетки и сущностей.
- */
+/** Создаёт копию уровня сразу после оригинала с независимым глубоким клоном данных. */
 export async function duplicateLevel(id: string): Promise<StoredLevel | null> {
   return runSerialized(async () => {
     const current = (await readRawLevels()) ?? [];
-    const source = current.find((item) => item.id === id);
-    if (!source) {
+    const sourceIndex = current.findIndex((item) => item.id === id);
+    if (sourceIndex < 0) {
       return null;
     }
 
+    const source = current[sourceIndex];
     const now = Date.now();
     const copy: StoredLevel = {
       id: generateLevelId(),
@@ -222,7 +200,6 @@ export async function duplicateLevel(id: string): Promise<StoredLevel | null> {
       data: cloneLevelData(source.data),
     };
 
-    const sourceIndex = current.findIndex((item) => item.id === id);
     const nextList = [...current];
     nextList.splice(sourceIndex + 1, 0, copy);
     await writeRawLevels(nextList);
@@ -230,9 +207,7 @@ export async function duplicateLevel(id: string): Promise<StoredLevel | null> {
   });
 }
 
-/**
- * Создаёт и сохраняет новый пустой уровень для редактора ("+ Новый уровень").
- */
+/** Создаёт и сохраняет новый пустой уровень заданного размера для конструктора `EDIT`. */
 export async function createNewBlankStoredLevel(
   width = 6,
   height = 6,
@@ -241,4 +216,3 @@ export async function createNewBlankStoredLevel(
     data: createBlankLevel(width, height),
   });
 }
-

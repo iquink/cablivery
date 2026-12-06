@@ -1,0 +1,370 @@
+import React, { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { G } from 'react-native-svg';
+import { GestureDetector } from 'react-native-gesture-handler';
+import {
+  BarrierEdge,
+  CableSegment,
+  CrateEntity,
+  EdgeKey,
+  EditorTool,
+  GridDirection,
+  GridPos,
+  MonsterEntity,
+  PortalColor,
+  PortalPair,
+  PressurePlate,
+  RepeaterNode,
+  SignalChannel,
+  StudioMode,
+} from '../../types/game';
+import { SWISS_COLORS } from '../../theme/swissTheme';
+import { getActiveChannels, hasTile } from '../../core';
+import { ElevatedLayerSvg } from './ElevatedLayerSvg';
+import { GroundLayerSvg } from './GroundLayerSvg';
+import { TILE_RATIO } from './isoMath';
+import {
+  buildAdjacentTilePairs,
+  buildCabledNodePositions,
+  buildElevatedRenderItems,
+  buildEmptyEditSlots,
+  buildGroundRenderItems,
+  buildSignalWireTraces,
+} from './sceneGraph';
+import { useIsoCamera } from './useIsoCamera';
+import { useMechanismAnim } from './useMechanismAnim';
+
+export interface IsoBoardProps {
+  readonly mode: StudioMode;
+  readonly levelKey?: string;
+  readonly editOriginShift?: GridPos;
+  readonly width: number;
+  readonly height: number;
+  readonly tiles: readonly GridPos[];
+  readonly edges: readonly EdgeKey[];
+  readonly barriers?: readonly BarrierEdge[];
+  readonly spoolStands?: readonly GridPos[];
+  readonly pressurePlates?: readonly PressurePlate[];
+  readonly playerStart?: GridPos | null;
+  readonly playerPos: GridPos | null;
+  readonly exitPos: GridPos | null;
+  readonly exitChannel?: SignalChannel | null;
+  readonly crates: readonly CrateEntity[];
+  readonly walls: readonly GridPos[];
+  readonly monsters: readonly MonsterEntity[];
+  readonly repeaters?: readonly RepeaterNode[];
+  readonly portals: PortalPair;
+  readonly hasPortalGun?: boolean;
+  readonly portalGunPos?: GridPos | null;
+  readonly hasSpool?: boolean;
+  readonly spoolPos?: GridPos | null;
+  readonly cablePath?: readonly CableSegment[];
+  readonly cableJacks?: readonly GridPos[];
+  readonly selectedPortalColor: PortalColor | null;
+  readonly validPortalTargets: readonly GridPos[];
+  readonly activeEditorTool: EditorTool;
+  readonly onSwipeDirection?: (direction: GridDirection) => void;
+  readonly onTapCell?: (pos: GridPos) => void;
+  readonly onLongPressCell?: (pos: GridPos) => void;
+  readonly onToggleEdge?: (a: GridPos, b: GridPos) => void;
+}
+
+const DEFAULT_ORIGIN_SHIFT: GridPos = { x: 0, y: 0 };
+
+/**
+ * Центральный интерактивный холст изометрической сцены Cablivery.
+ * Объединяет мультитач-камеру (`useIsoCamera`), плавную анимацию кнопок/шлагбаумов (`useMechanismAnim`),
+ * Z-сортированный граф сцены (`sceneGraph`) и двухуровневый векторный рендер (`GroundLayerSvg` + `ElevatedLayerSvg`).
+ */
+export const IsoBoard: React.FC<IsoBoardProps> = ({
+  mode,
+  levelKey = 'default',
+  editOriginShift = DEFAULT_ORIGIN_SHIFT,
+  width,
+  height,
+  tiles,
+  edges,
+  barriers = [],
+  spoolStands = [],
+  pressurePlates = [],
+  playerStart = null,
+  playerPos,
+  exitPos,
+  exitChannel = null,
+  crates,
+  walls,
+  monsters,
+  repeaters = [],
+  portals,
+  hasPortalGun = false,
+  portalGunPos = null,
+  hasSpool = true,
+  spoolPos = null,
+  cablePath = [],
+  cableJacks = [],
+  selectedPortalColor,
+  validPortalTargets,
+  activeEditorTool,
+  onSwipeDirection,
+  onTapCell,
+  onLongPressCell,
+  onToggleEdge,
+}) => {
+  const adjacentTilePairs = useMemo(
+    () => buildAdjacentTilePairs(tiles, edges, barriers),
+    [tiles, edges, barriers],
+  );
+
+  const {
+    boardSize,
+    baseStepX,
+    baseStepY,
+    zoom,
+    zoomPercent,
+    translateX,
+    translateY,
+    selectedEdgeStart,
+    composedGesture,
+    handleLayout,
+    handleResetCamera,
+  } = useIsoCamera({
+    mode,
+    levelKey,
+    editOriginShift,
+    width,
+    height,
+    tiles,
+    playerPos,
+    activeEditorTool,
+    adjacentTilePairs,
+    onSwipeDirection,
+    onTapCell,
+    onLongPressCell,
+    onToggleEdge,
+  });
+
+  const activeChannels = useMemo(
+    () =>
+      mode === 'PLAY'
+        ? getActiveChannels(pressurePlates, playerPos, crates, monsters)
+        : { A: false, B: false, C: false },
+    [mode, pressurePlates, playerPos, crates, monsters],
+  );
+
+  const { mechanismTargets, mechanismAnim } = useMechanismAnim({
+    mode,
+    pressurePlates,
+    adjacentTilePairs,
+    playerPos,
+    crates,
+    monsters,
+    cablePath,
+  });
+
+  const groundItems = useMemo(
+    () => buildGroundRenderItems(tiles, adjacentTilePairs),
+    [tiles, adjacentTilePairs],
+  );
+
+  const cabledNodePositions = useMemo(
+    () => buildCabledNodePositions(cablePath),
+    [cablePath],
+  );
+
+  const sortedRepeaters = useMemo(
+    () =>
+      repeaters
+        .filter((r) => hasTile(tiles, r.pos))
+        .slice()
+        .sort((a, b) =>
+          a.pos.x + a.pos.y !== b.pos.x + b.pos.y
+            ? a.pos.x + a.pos.y - (b.pos.x + b.pos.y)
+            : a.pos.x - b.pos.x,
+        ),
+    [repeaters, tiles],
+  );
+
+  const sortedPressurePlates = useMemo(
+    () =>
+      pressurePlates
+        .filter((p) => hasTile(tiles, p.pos))
+        .slice()
+        .sort((a, b) =>
+          a.pos.x + a.pos.y !== b.pos.x + b.pos.y
+            ? a.pos.x + a.pos.y - (b.pos.x + b.pos.y)
+            : a.pos.x - b.pos.x,
+        ),
+    [pressurePlates, tiles],
+  );
+
+  const isExitLocked = useMemo(() => {
+    if (mode !== 'PLAY') return false;
+    if (repeaters.some((r) => !r.isConnected)) return true;
+    if (exitChannel && !activeChannels[exitChannel]) return true;
+    return false;
+  }, [mode, repeaters, exitChannel, activeChannels]);
+
+  const elevatedItems = useMemo(
+    () =>
+      buildElevatedRenderItems({
+        mode,
+        width,
+        height,
+        tiles,
+        adjacentTilePairs,
+        mechanismAnim,
+        mechanismTargets,
+        spoolStands,
+        hasSpool,
+        spoolPos,
+        hasPortalGun,
+        portalGunPos,
+        playerPos,
+        crates,
+        walls,
+        monsters,
+      }),
+    [
+      mode,
+      width,
+      height,
+      tiles,
+      adjacentTilePairs,
+      mechanismAnim,
+      mechanismTargets,
+      spoolStands,
+      hasSpool,
+      spoolPos,
+      hasPortalGun,
+      portalGunPos,
+      playerPos,
+      crates,
+      walls,
+      monsters,
+    ],
+  );
+
+  const emptyEditSlots = useMemo(
+    () => buildEmptyEditSlots(mode, width, height, tiles),
+    [mode, width, height, tiles],
+  );
+
+  const signalWireLines = useMemo(
+    () =>
+      buildSignalWireTraces({
+        mode,
+        sortedPressurePlates,
+        adjacentTilePairs,
+        exitChannel,
+        exitPos,
+        tiles,
+        baseStepX,
+      }),
+    [
+      mode,
+      sortedPressurePlates,
+      adjacentTilePairs,
+      exitChannel,
+      exitPos,
+      tiles,
+      baseStepX,
+    ],
+  );
+
+  const hw = baseStepX * TILE_RATIO;
+  const hh = baseStepY * TILE_RATIO;
+  const slabDepth = Math.max(4.5, hh * 0.3);
+  const bridgeDepth = Math.max(3.4, slabDepth * 0.72);
+
+  return (
+    <View style={styles.outerWrap} onLayout={handleLayout}>
+      <GestureDetector gesture={composedGesture}>
+        <View style={styles.container}>
+          <Svg width={boardSize.w} height={boardSize.h}>
+            <G
+              transform={`translate(${translateX.toFixed(2)}, ${translateY.toFixed(2)}) scale(${zoom.toFixed(4)})`}
+            >
+              <GroundLayerSvg
+                mode={mode}
+                activeEditorTool={activeEditorTool}
+                baseStepX={baseStepX}
+                baseStepY={baseStepY}
+                hw={hw}
+                hh={hh}
+                slabDepth={slabDepth}
+                bridgeDepth={bridgeDepth}
+                tiles={tiles}
+                emptyEditSlots={emptyEditSlots}
+                groundItems={groundItems}
+                adjacentTilePairs={adjacentTilePairs}
+                signalWireLines={signalWireLines}
+                sortedPressurePlates={sortedPressurePlates}
+                pressurePlates={pressurePlates}
+                sortedRepeaters={sortedRepeaters}
+                activeChannels={activeChannels}
+                mechanismAnim={mechanismAnim}
+                mechanismTargets={mechanismTargets}
+                playerStart={playerStart}
+                exitPos={exitPos}
+                exitChannel={exitChannel}
+                isExitLocked={isExitLocked}
+                portals={portals}
+                selectedPortalColor={selectedPortalColor}
+                validPortalTargets={validPortalTargets}
+                selectedEdgeStart={selectedEdgeStart}
+                cablePath={cablePath}
+                cableJacks={cableJacks}
+                cabledNodePositions={cabledNodePositions}
+              />
+
+              <ElevatedLayerSvg
+                mode={mode}
+                baseStepX={baseStepX}
+                hw={hw}
+                hh={hh}
+                hasSpool={hasSpool}
+                hasPortalGun={hasPortalGun}
+                elevatedItems={elevatedItems}
+              />
+            </G>
+          </Svg>
+        </View>
+      </GestureDetector>
+
+      <Pressable onPress={handleResetCamera} style={styles.cameraPill}>
+        <Text style={styles.cameraPillText}>{zoomPercent}% · ⌖</Text>
+      </Pressable>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  outerWrap: {
+    flex: 1,
+    width: '100%',
+    backgroundColor: SWISS_COLORS.paper,
+    position: 'relative',
+  },
+  container: {
+    flex: 1,
+    width: '100%',
+    backgroundColor: SWISS_COLORS.paper,
+  },
+  cameraPill: {
+    position: 'absolute',
+    top: 8,
+    right: 12,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderWidth: 1.5,
+    borderColor: SWISS_COLORS.ink,
+    backgroundColor: SWISS_COLORS.white,
+  },
+  cameraPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: SWISS_COLORS.ink,
+    letterSpacing: 0.4,
+  },
+});
+

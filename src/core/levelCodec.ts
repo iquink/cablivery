@@ -1,7 +1,6 @@
 import {
   BarrierEdge,
-  BoxEntity,
-  BoxKind,
+  CrateEntity,
   EdgeKey,
   GridDirection,
   GridPos,
@@ -14,22 +13,33 @@ import {
   MAX_GRID_SIZE,
   MIN_GRID_SIZE,
   areOrthogonalNeighbors,
-  getPressurePlateAt,
-  hasRepeaterPosAt,
-  hasSpoolStandAt,
-  hasTile,
   isInBounds,
   makeEdgeKey,
   parseEdgeKey,
+  posKey,
   samePos,
-} from './engine';
+} from './grid';
+import {
+  getPressurePlateAt,
+  hasCrateAt,
+  hasMonsterAt,
+  hasRepeaterPosAt,
+  hasSpoolStandAt,
+  hasTile,
+  hasWallAt,
+} from './rules';
 
+/** Префикс текстового кода для быстрого обмена уровнями в мессенджерах. */
 export const LEVEL_CODE_PREFIX = 'CABLIVERY:';
 
 type ShortDir = 'UL' | 'UR' | 'DR' | 'DL';
-type ShortBox = 'G' | 'R';
 
-interface CompactLevelPayloadV1 {
+/**
+ * Компактное JSON-представление уровня перед кодированием в Base64.
+ * Однобуквенные/двухбуквенные ключи и кортежи координат минимизируют длину строки `CABLIVERY:...`,
+ * а пустые коллекции опускаются при сериализации.
+ */
+interface CompactLevelPayload {
   v: 1;
   n?: string;
   w: number;
@@ -40,18 +50,15 @@ interface CompactLevelPayloadV1 {
   p: [number, number] | null;
   x: [number, number] | null;
   xc?: SignalChannel;
-  pg?: [number, number] | null;
-  b: [number, number, ShortBox][];
-  m: [number, number, ShortDir][];
+  pg?: [number, number];
+  c?: [number, number][];
+  wl?: [number, number][];
+  m?: [number, number, ShortDir][];
   r?: [number, number][];
   ss?: [number, number][];
   pp?: [number, number, SignalChannel][];
   mc?: number;
   hc?: boolean;
-}
-
-function isValidSignalChannel(val: unknown): val is SignalChannel {
-  return val === 'A' || val === 'B' || val === 'C';
 }
 
 export interface DecodedLevelResult {
@@ -73,9 +80,25 @@ const SHORT_TO_DIR: Readonly<Record<ShortDir, GridDirection>> = {
   DL: 'DOWN_LEFT',
 };
 
+const VALID_DIRS: readonly GridDirection[] = [
+  'UP_LEFT',
+  'UP_RIGHT',
+  'DOWN_RIGHT',
+  'DOWN_LEFT',
+];
+
 const BASE64_CHARS =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
+function isValidSignalChannel(val: unknown): val is SignalChannel {
+  return val === 'A' || val === 'B' || val === 'C';
+}
+
+/**
+ * Автономное кодирование UTF-8 -> Base64 (с поддержкой суррогатных пар и кириллицы в названиях уровней).
+ * Реализовано явно без `btoa` и `Buffer`, так как в среде React Native / Hermes `btoa` падает
+ * на символах за пределами Latin-1, а глобальный `Buffer` по умолчанию отсутствует.
+ */
 export function encodeUtf8ToBase64(input: string): string {
   const bytes: number[] = [];
   for (let i = 0; i < input.length; i += 1) {
@@ -126,6 +149,9 @@ export function encodeUtf8ToBase64(input: string): string {
   return output;
 }
 
+/**
+ * Обратное декодирование Base64 (включая URL-safe варианты `-`/`_` и переносы строк из чатов) в UTF-8.
+ */
 export function decodeBase64ToUtf8(base64Input: string): string {
   const normalized = base64Input
     .replace(/\s+/g, '')
@@ -172,14 +198,16 @@ export function decodeBase64ToUtf8(base64Input: string): string {
       result += String.fromCharCode(b0);
       i += 1;
     } else if ((b0 & 0xe0) === 0xc0) {
-      if (i + 1 >= bytes.length)
+      if (i + 1 >= bytes.length) {
         throw new Error('Обрезанная UTF-8 последовательность');
+      }
       const codePoint = ((b0 & 0x1f) << 6) | (bytes[i + 1] & 0x3f);
       result += String.fromCharCode(codePoint);
       i += 2;
     } else if ((b0 & 0xf0) === 0xe0) {
-      if (i + 2 >= bytes.length)
+      if (i + 2 >= bytes.length) {
         throw new Error('Обрезанная UTF-8 последовательность');
+      }
       const codePoint =
         ((b0 & 0x0f) << 12) |
         ((bytes[i + 1] & 0x3f) << 6) |
@@ -187,8 +215,9 @@ export function decodeBase64ToUtf8(base64Input: string): string {
       result += String.fromCharCode(codePoint);
       i += 3;
     } else if ((b0 & 0xf8) === 0xf0) {
-      if (i + 3 >= bytes.length)
+      if (i + 3 >= bytes.length) {
         throw new Error('Обрезанная UTF-8 последовательность');
+      }
       const codePoint =
         ((b0 & 0x07) << 18) |
         ((bytes[i + 1] & 0x3f) << 12) |
@@ -208,62 +237,16 @@ export function decodeBase64ToUtf8(base64Input: string): string {
   return result;
 }
 
-export function encodeLevel(level: LevelData, title?: string): string {
-  const repeaters = level.repeaters ?? [];
-  const barriers = level.barriers ?? [];
-  const spoolStands = level.spoolStands ?? [];
-  const pressurePlates = level.pressurePlates ?? [];
-  const edgeSet = new Set<EdgeKey>(level.edges);
-  for (const br of barriers) {
-    edgeSet.add(br.key);
-  }
-
-  const payload: CompactLevelPayloadV1 = {
-    v: 1,
-    ...(title && title.trim() ? { n: title.trim() } : {}),
-    w: level.width,
-    h: level.height,
-    t: level.tiles.map((t) => [t.x, t.y]),
-    e: Array.from(edgeSet),
-    ...(barriers.length > 0
-      ? { br: barriers.map((item) => [item.key, item.channel]) }
-      : {}),
-    p: level.playerStart ? [level.playerStart.x, level.playerStart.y] : null,
-    x: level.exitPos ? [level.exitPos.x, level.exitPos.y] : null,
-    ...(level.exitChannel ? { xc: level.exitChannel } : {}),
-    ...(level.portalGunPos
-      ? { pg: [level.portalGunPos.x, level.portalGunPos.y] }
-      : {}),
-    b: level.boxes.map((b) => [
-      b.pos.x,
-      b.pos.y,
-      b.kind === 'GREEN' ? 'G' : 'R',
-    ]),
-    m: level.monsters.map((m) => [
-      m.pos.x,
-      m.pos.y,
-      DIR_TO_SHORT[m.dir],
-    ]),
-    ...(repeaters.length > 0
-      ? { r: repeaters.map((rep) => [rep.x, rep.y]) }
-      : {}),
-    ...(spoolStands.length > 0
-      ? { ss: spoolStands.map((st) => [st.x, st.y]) }
-      : {}),
-    ...(pressurePlates.length > 0
-      ? { pp: pressurePlates.map((pl) => [pl.pos.x, pl.pos.y, pl.channel]) }
-      : {}),
-    ...(typeof level.maxCableLength === 'number' && level.maxCableLength > 0
-      ? { mc: Math.floor(level.maxCableLength) }
-      : {}),
-    ...(level.hardcoreMode ? { hc: true } : {}),
-  };
-
-  const json = JSON.stringify(payload);
-  return `${LEVEL_CODE_PREFIX}${encodeUtf8ToBase64(json)}`;
-}
-
-function sanitizeLevelData(raw: LevelData): LevelData {
+/**
+ * Приводит произвольные входные данные (из импортированного кода или из `AsyncStorage`)
+ * к гарантированно валидному `LevelData`:
+ * - зажимает сетку в пределах `4..10`;
+ * - оставляет только целочисленные плитки без дубликатов и рёбра между существующими соседями;
+ * - гарантирует инвариант `barriers ⊆ edges`;
+ * - разрешает возможные наложения объектов в порядке приоритета, чтобы движок никогда
+ *   не сталкивался с битыми инвариантами (например, стеной и кнопкой на одной клетке).
+ */
+export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
   const width = Math.max(
     MIN_GRID_SIZE,
     Math.min(MAX_GRID_SIZE, Math.floor(Number(raw.width) || 6)),
@@ -276,8 +259,9 @@ function sanitizeLevelData(raw: LevelData): LevelData {
   const seenTiles = new Set<string>();
   const tiles: GridPos[] = [];
   for (const t of raw.tiles ?? []) {
+    if (!t) continue;
     const pos = { x: Math.floor(Number(t.x)), y: Math.floor(Number(t.y)) };
-    const key = `${pos.x},${pos.y}`;
+    const key = posKey(pos);
     if (isInBounds(pos, width, height) && !seenTiles.has(key)) {
       seenTiles.add(key);
       tiles.push(pos);
@@ -327,36 +311,68 @@ function sanitizeLevelData(raw: LevelData): LevelData {
   const exitPos =
     raw.exitPos &&
     isInBounds(raw.exitPos, width, height) &&
-    hasTile(tiles, raw.exitPos)
+    hasTile(tiles, raw.exitPos) &&
+    !samePos(raw.exitPos, playerStart)
       ? { x: Math.floor(raw.exitPos.x), y: Math.floor(raw.exitPos.y) }
       : null;
 
-  const boxes: BoxEntity[] = [];
-  for (let i = 0; i < (raw.boxes ?? []).length; i += 1) {
-    const b = raw.boxes[i];
-    const kind: BoxKind = b.kind === 'RED' ? 'RED' : 'GREEN';
-    const pos = { x: Math.floor(Number(b.pos.x)), y: Math.floor(Number(b.pos.y)) };
-    if (isInBounds(pos, width, height) && hasTile(tiles, pos)) {
-      boxes.push({
-        id: b.id || `imp-box-${i}-${pos.x}-${pos.y}`,
+  const seenWalls = new Set<string>();
+  const walls: GridPos[] = [];
+  for (const w of raw.walls ?? []) {
+    if (!w) continue;
+    const pos = { x: Math.floor(Number(w.x)), y: Math.floor(Number(w.y)) };
+    const key = posKey(pos);
+    if (
+      isInBounds(pos, width, height) &&
+      hasTile(tiles, pos) &&
+      !samePos(pos, playerStart) &&
+      !samePos(pos, exitPos) &&
+      !seenWalls.has(key)
+    ) {
+      seenWalls.add(key);
+      walls.push(pos);
+    }
+  }
+
+  const seenCrates = new Set<string>();
+  const crates: CrateEntity[] = [];
+  for (let i = 0; i < (raw.crates ?? []).length; i += 1) {
+    const c = raw.crates![i];
+    if (!c || !c.pos) continue;
+    const pos = { x: Math.floor(Number(c.pos.x)), y: Math.floor(Number(c.pos.y)) };
+    const key = posKey(pos);
+    if (
+      isInBounds(pos, width, height) &&
+      hasTile(tiles, pos) &&
+      !hasWallAt(walls, pos) &&
+      !samePos(pos, playerStart) &&
+      !samePos(pos, exitPos) &&
+      !seenCrates.has(key)
+    ) {
+      seenCrates.add(key);
+      crates.push({
+        id: c.id || `imp-crate-${i}-${pos.x}-${pos.y}`,
         pos,
-        kind,
       });
     }
   }
 
-  const validDirs: GridDirection[] = [
-    'UP_LEFT',
-    'UP_RIGHT',
-    'DOWN_RIGHT',
-    'DOWN_LEFT',
-  ];
+  const seenMonsters = new Set<string>();
   const monsters: MonsterEntity[] = [];
   for (let i = 0; i < (raw.monsters ?? []).length; i += 1) {
-    const m = raw.monsters[i];
+    const m = raw.monsters![i];
+    if (!m || !m.pos) continue;
     const pos = { x: Math.floor(Number(m.pos.x)), y: Math.floor(Number(m.pos.y)) };
-    const dir: GridDirection = validDirs.includes(m.dir) ? m.dir : 'UP_LEFT';
-    if (isInBounds(pos, width, height) && hasTile(tiles, pos)) {
+    const key = posKey(pos);
+    const dir: GridDirection = VALID_DIRS.includes(m.dir) ? m.dir : 'UP_LEFT';
+    if (
+      isInBounds(pos, width, height) &&
+      hasTile(tiles, pos) &&
+      !hasWallAt(walls, pos) &&
+      !hasCrateAt(crates, pos) &&
+      !seenMonsters.has(key)
+    ) {
+      seenMonsters.add(key);
       monsters.push({
         id: m.id || `imp-mon-${i}-${pos.x}-${pos.y}`,
         pos,
@@ -368,11 +384,15 @@ function sanitizeLevelData(raw: LevelData): LevelData {
   const seenRepeaters = new Set<string>();
   const repeaters: GridPos[] = [];
   for (const r of raw.repeaters ?? []) {
+    if (!r) continue;
     const pos = { x: Math.floor(Number(r.x)), y: Math.floor(Number(r.y)) };
-    const key = `${pos.x},${pos.y}`;
+    const key = posKey(pos);
     if (
       isInBounds(pos, width, height) &&
       hasTile(tiles, pos) &&
+      !hasWallAt(walls, pos) &&
+      !hasCrateAt(crates, pos) &&
+      !samePos(exitPos, pos) &&
       !seenRepeaters.has(key)
     ) {
       seenRepeaters.add(key);
@@ -383,12 +403,14 @@ function sanitizeLevelData(raw: LevelData): LevelData {
   const seenStands = new Set<string>();
   const spoolStands: GridPos[] = [];
   for (const s of raw.spoolStands ?? []) {
+    if (!s) continue;
     const pos = { x: Math.floor(Number(s.x)), y: Math.floor(Number(s.y)) };
-    const key = `${pos.x},${pos.y}`;
+    const key = posKey(pos);
     const conflicts =
       samePos(exitPos, pos) ||
-      hasRepeaterPosAt(repeaters, pos) ||
-      boxes.some((b) => samePos(b.pos, pos));
+      hasWallAt(walls, pos) ||
+      hasCrateAt(crates, pos) ||
+      hasRepeaterPosAt(repeaters, pos);
     if (
       isInBounds(pos, width, height) &&
       hasTile(tiles, pos) &&
@@ -408,12 +430,12 @@ function sanitizeLevelData(raw: LevelData): LevelData {
       x: Math.floor(Number(p.pos.x)),
       y: Math.floor(Number(p.pos.y)),
     };
-    const key = `${pos.x},${pos.y}`;
+    const key = posKey(pos);
     const conflicts =
       samePos(exitPos, pos) ||
+      hasWallAt(walls, pos) ||
       hasRepeaterPosAt(repeaters, pos) ||
-      hasSpoolStandAt(spoolStands, pos) ||
-      boxes.some((b) => b.kind === 'RED' && samePos(b.pos, pos));
+      hasSpoolStandAt(spoolStands, pos);
     if (
       isInBounds(pos, width, height) &&
       hasTile(tiles, pos) &&
@@ -434,8 +456,9 @@ function sanitizeLevelData(raw: LevelData): LevelData {
     const overlapsEntity =
       samePos(playerStart, pgCandidate) ||
       samePos(exitPos, pgCandidate) ||
-      boxes.some((b) => samePos(b.pos, pgCandidate)) ||
-      monsters.some((m) => samePos(m.pos, pgCandidate)) ||
+      hasWallAt(walls, pgCandidate) ||
+      hasCrateAt(crates, pgCandidate) ||
+      hasMonsterAt(monsters, pgCandidate) ||
       hasRepeaterPosAt(repeaters, pgCandidate) ||
       hasSpoolStandAt(spoolStands, pgCandidate) ||
       getPressurePlateAt(pressurePlates, pgCandidate) !== null;
@@ -457,7 +480,7 @@ function sanitizeLevelData(raw: LevelData): LevelData {
   const maxCableLength =
     Number.isFinite(parsedMaxCable) && parsedMaxCable > 0
       ? Math.min(999, Math.floor(parsedMaxCable))
-      : undefined;
+      : null;
 
   return {
     width,
@@ -469,34 +492,93 @@ function sanitizeLevelData(raw: LevelData): LevelData {
     exitPos,
     exitChannel,
     portalGunPos,
-    boxes,
+    crates,
+    walls,
     monsters,
     repeaters,
     spoolStands,
     pressurePlates,
-    ...(maxCableLength ? { maxCableLength } : {}),
-    ...(typeof raw.hardcoreMode === 'boolean'
-      ? { hardcoreMode: raw.hardcoreMode }
-      : {}),
+    maxCableLength,
+    hardcoreMode: Boolean(raw.hardcoreMode),
   };
 }
 
+/** Кодирует уровень и его название в компактную строку `CABLIVERY:<Base64>`. */
+export function encodeLevel(level: LevelData, title?: string): string {
+  const edgeSet = new Set<EdgeKey>(level.edges);
+  for (const br of level.barriers) {
+    edgeSet.add(br.key);
+  }
+
+  const payload: CompactLevelPayload = {
+    v: 1,
+    ...(title && title.trim() ? { n: title.trim() } : {}),
+    w: level.width,
+    h: level.height,
+    t: level.tiles.map((t) => [t.x, t.y]),
+    e: Array.from(edgeSet),
+    ...(level.barriers.length > 0
+      ? { br: level.barriers.map((item) => [item.key, item.channel]) }
+      : {}),
+    p: level.playerStart ? [level.playerStart.x, level.playerStart.y] : null,
+    x: level.exitPos ? [level.exitPos.x, level.exitPos.y] : null,
+    ...(level.exitChannel ? { xc: level.exitChannel } : {}),
+    ...(level.portalGunPos
+      ? { pg: [level.portalGunPos.x, level.portalGunPos.y] }
+      : {}),
+    ...(level.crates.length > 0
+      ? { c: level.crates.map((c) => [c.pos.x, c.pos.y]) }
+      : {}),
+    ...(level.walls.length > 0
+      ? { wl: level.walls.map((w) => [w.x, w.y]) }
+      : {}),
+    ...(level.monsters.length > 0
+      ? {
+          m: level.monsters.map((m) => [
+            m.pos.x,
+            m.pos.y,
+            DIR_TO_SHORT[m.dir],
+          ]),
+        }
+      : {}),
+    ...(level.repeaters.length > 0
+      ? { r: level.repeaters.map((rep) => [rep.x, rep.y]) }
+      : {}),
+    ...(level.spoolStands.length > 0
+      ? { ss: level.spoolStands.map((st) => [st.x, st.y]) }
+      : {}),
+    ...(level.pressurePlates.length > 0
+      ? {
+          pp: level.pressurePlates.map((pl) => [
+            pl.pos.x,
+            pl.pos.y,
+            pl.channel,
+          ]),
+        }
+      : {}),
+    ...(typeof level.maxCableLength === 'number' && level.maxCableLength > 0
+      ? { mc: Math.floor(level.maxCableLength) }
+      : {}),
+    ...(level.hardcoreMode ? { hc: true } : {}),
+  };
+
+  const json = JSON.stringify(payload);
+  return `${LEVEL_CODE_PREFIX}${encodeUtf8ToBase64(json)}`;
+}
+
+/**
+ * Декодирует строку `CABLIVERY:...` (в том числе вставленную вместе с сопроводительным текстом
+ * из сообщения) обратно в санитизированный `LevelData`.
+ */
 export function decodeLevel(rawInput: string): DecodedLevelResult {
   const trimmed = rawInput.trim();
   if (!trimmed) {
     throw new Error('Введите код уровня (формат CABLIVERY:...)');
   }
 
-  let jsonStr: string;
-
   const prefixMatch = trimmed.match(/CABLIVERY:([A-Za-z0-9+/=_-]+)/);
-  if (prefixMatch) {
-    jsonStr = decodeBase64ToUtf8(prefixMatch[1]);
-  } else if (trimmed.startsWith('{')) {
-    jsonStr = trimmed;
-  } else {
-    jsonStr = decodeBase64ToUtf8(trimmed);
-  }
+  const base64Body = prefixMatch ? prefixMatch[1] : trimmed;
+  const jsonStr = decodeBase64ToUtf8(base64Body);
 
   let parsed: unknown;
   try {
@@ -512,67 +594,63 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
   }
 
   const obj = parsed as Record<string, unknown>;
-
-  if (obj.v === 1 && Array.isArray(obj.t)) {
-    const compact = obj as unknown as CompactLevelPayloadV1;
-    const rawLevel: LevelData = {
-      width: compact.w,
-      height: compact.h,
-      tiles: (compact.t ?? []).map(([x, y]) => ({ x, y })),
-      edges: Array.isArray(compact.e) ? compact.e : [],
-      barriers: Array.isArray(compact.br)
-        ? compact.br.map(([key, channel]) => ({ key, channel }))
-        : [],
-      playerStart: Array.isArray(compact.p)
-        ? { x: compact.p[0], y: compact.p[1] }
-        : null,
-      exitPos: Array.isArray(compact.x)
-        ? { x: compact.x[0], y: compact.x[1] }
-        : null,
-      exitChannel: isValidSignalChannel(compact.xc) ? compact.xc : null,
-      portalGunPos: Array.isArray(compact.pg)
-        ? { x: compact.pg[0], y: compact.pg[1] }
-        : null,
-      boxes: (compact.b ?? []).map(([x, y, k], idx) => ({
-        id: `box-${idx}-${x}-${y}`,
-        pos: { x, y },
-        kind: k === 'R' ? 'RED' : 'GREEN',
-      })),
-      monsters: (compact.m ?? []).map(([x, y, d], idx) => ({
-        id: `mon-${idx}-${x}-${y}`,
-        pos: { x, y },
-        dir: SHORT_TO_DIR[d] ?? 'UP_LEFT',
-      })),
-      repeaters: (compact.r ?? []).map(([x, y]) => ({ x, y })),
-      spoolStands: Array.isArray(compact.ss)
-        ? compact.ss.map(([x, y]) => ({ x, y }))
-        : [],
-      pressurePlates: Array.isArray(compact.pp)
-        ? compact.pp.map(([x, y, channel]) => ({ pos: { x, y }, channel }))
-        : [],
-      maxCableLength: compact.mc,
-      hardcoreMode: Boolean(compact.hc),
-    };
-
-    return {
-      title:
-        typeof compact.n === 'string' && compact.n.trim()
-          ? compact.n.trim()
-          : undefined,
-      data: sanitizeLevelData(rawLevel),
-    };
+  if (obj.v !== 1 || !Array.isArray(obj.t)) {
+    throw new Error('Неподдерживаемая структура кода уровня CABLIVERY');
   }
 
-  if (Array.isArray(obj.tiles)) {
-    const title =
-      typeof obj.title === 'string' && obj.title.trim()
-        ? obj.title.trim()
-        : undefined;
-    return {
-      title,
-      data: sanitizeLevelData(obj as unknown as LevelData),
-    };
-  }
+  const compact = obj as unknown as CompactLevelPayload;
+  const rawLevel: Partial<LevelData> = {
+    width: compact.w,
+    height: compact.h,
+    tiles: compact.t.map(([x, y]) => ({ x, y })),
+    edges: Array.isArray(compact.e) ? compact.e : [],
+    barriers: Array.isArray(compact.br)
+      ? compact.br.map(([key, channel]) => ({ key, channel }))
+      : [],
+    playerStart: Array.isArray(compact.p)
+      ? { x: compact.p[0], y: compact.p[1] }
+      : null,
+    exitPos: Array.isArray(compact.x)
+      ? { x: compact.x[0], y: compact.x[1] }
+      : null,
+    exitChannel: isValidSignalChannel(compact.xc) ? compact.xc : null,
+    portalGunPos: Array.isArray(compact.pg)
+      ? { x: compact.pg[0], y: compact.pg[1] }
+      : null,
+    crates: Array.isArray(compact.c)
+      ? compact.c.map(([x, y], idx) => ({
+          id: `crate-${idx}-${x}-${y}`,
+          pos: { x, y },
+        }))
+      : [],
+    walls: Array.isArray(compact.wl)
+      ? compact.wl.map(([x, y]) => ({ x, y }))
+      : [],
+    monsters: Array.isArray(compact.m)
+      ? compact.m.map(([x, y, d], idx) => ({
+          id: `mon-${idx}-${x}-${y}`,
+          pos: { x, y },
+          dir: SHORT_TO_DIR[d] ?? 'UP_LEFT',
+        }))
+      : [],
+    repeaters: Array.isArray(compact.r)
+      ? compact.r.map(([x, y]) => ({ x, y }))
+      : [],
+    spoolStands: Array.isArray(compact.ss)
+      ? compact.ss.map(([x, y]) => ({ x, y }))
+      : [],
+    pressurePlates: Array.isArray(compact.pp)
+      ? compact.pp.map(([x, y, channel]) => ({ pos: { x, y }, channel }))
+      : [],
+    maxCableLength: compact.mc ?? null,
+    hardcoreMode: Boolean(compact.hc),
+  };
 
-  throw new Error('Неизвестная структура уровня в коде импорта');
+  return {
+    title:
+      typeof compact.n === 'string' && compact.n.trim()
+        ? compact.n.trim()
+        : undefined,
+    data: sanitizeLevelData(rawLevel),
+  };
 }

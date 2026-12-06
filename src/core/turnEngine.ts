@@ -1,0 +1,776 @@
+import {
+  BarrierEdge,
+  CableSegment,
+  CrateEntity,
+  DefeatReason,
+  EdgeKey,
+  GameAction,
+  GameSnapshot,
+  GameState,
+  GameStatus,
+  GameStepEvent,
+  GridDirection,
+  GridPos,
+  LevelData,
+  MonsterEntity,
+  PortalColor,
+  PortalPair,
+  RepeaterNode,
+} from '../types/game';
+import {
+  DIRECTION_VECTORS,
+  addUniquePos,
+  isInBounds,
+  oppositeDirection,
+  samePos,
+} from './grid';
+import {
+  areAllRepeatersConnected,
+  findCrateAt,
+  getValidPortalTargets,
+  hasCableJackAt,
+  hasCrateAt,
+  hasMonsterAt,
+  hasSpoolStandAt,
+  hasSurfaceCableAt,
+  hasTile,
+  hasWallAt,
+  isCellBlockedForCrate,
+  isEdgePassable,
+  isExitChannelSatisfied,
+  isHardcoreBudgetActive,
+} from './rules';
+
+/**
+ * Глубокое клонирование описания уровня с поддержанием инварианта `barriers ⊆ edges`:
+ * любой управляемый барьер обязан опираться на мостик между соседними плитками.
+ */
+export function cloneLevelData(level: LevelData): LevelData {
+  const edgeSet = new Set<EdgeKey>(level.edges);
+  const barriers: BarrierEdge[] = level.barriers.map((br) => {
+    edgeSet.add(br.key);
+    return { key: br.key, channel: br.channel };
+  });
+
+  return {
+    width: level.width,
+    height: level.height,
+    tiles: level.tiles.map((t) => ({ x: t.x, y: t.y })),
+    edges: Array.from(edgeSet),
+    barriers,
+    playerStart: level.playerStart
+      ? { x: level.playerStart.x, y: level.playerStart.y }
+      : null,
+    exitPos: level.exitPos ? { x: level.exitPos.x, y: level.exitPos.y } : null,
+    exitChannel: level.exitChannel,
+    portalGunPos: level.portalGunPos
+      ? { x: level.portalGunPos.x, y: level.portalGunPos.y }
+      : null,
+    crates: level.crates.map((c) => ({
+      id: c.id,
+      pos: { x: c.pos.x, y: c.pos.y },
+    })),
+    walls: level.walls.map((w) => ({ x: w.x, y: w.y })),
+    monsters: level.monsters.map((m) => ({
+      id: m.id,
+      dir: m.dir,
+      pos: { x: m.pos.x, y: m.pos.y },
+    })),
+    repeaters: level.repeaters.map((r) => ({ x: r.x, y: r.y })),
+    spoolStands: level.spoolStands.map((s) => ({ x: s.x, y: s.y })),
+    pressurePlates: level.pressurePlates.map((p) => ({
+      pos: { x: p.pos.x, y: p.pos.y },
+      channel: p.channel,
+    })),
+    maxCableLength:
+      typeof level.maxCableLength === 'number' && level.maxCableLength > 0
+        ? Math.floor(level.maxCableLength)
+        : null,
+    hardcoreMode: level.hardcoreMode,
+  };
+}
+
+/**
+ * Снимает глубокую копию изменяемой части игрового состояния для записи в стек `history`.
+ * Благодаря полной изоляции ссылок последующие мутации локальных копий в `movePlayer`
+ * никогда не портят прошлые снимки `Undo`.
+ */
+function extractSnapshot(state: GameState): GameSnapshot {
+  return {
+    playerPos: { x: state.playerPos.x, y: state.playerPos.y },
+    crates: state.crates.map((c) => ({
+      id: c.id,
+      pos: { x: c.pos.x, y: c.pos.y },
+    })),
+    monsters: state.monsters.map((m) => ({
+      id: m.id,
+      dir: m.dir,
+      pos: { x: m.pos.x, y: m.pos.y },
+    })),
+    repeaters: state.repeaters.map((r) => ({
+      id: r.id,
+      pos: { x: r.pos.x, y: r.pos.y },
+      isConnected: r.isConnected,
+    })),
+    portals: {
+      orange: state.portals.orange ? { ...state.portals.orange } : null,
+      blue: state.portals.blue ? { ...state.portals.blue } : null,
+    },
+    hasPortalGun: state.hasPortalGun,
+    portalGunPos: state.portalGunPos ? { ...state.portalGunPos } : null,
+    hasSpool: state.hasSpool,
+    spoolPos: state.spoolPos ? { ...state.spoolPos } : null,
+    cablePath: state.cablePath.map((seg) => ({
+      from: { x: seg.from.x, y: seg.from.y },
+      to: { x: seg.to.x, y: seg.to.y },
+    })),
+    cableJacks: state.cableJacks.map((j) => ({ x: j.x, y: j.y })),
+    cableLength: state.cableLength,
+    status: state.status,
+    defeatReason: state.defeatReason,
+    turnCount: state.turnCount,
+    lastEvent: state.lastEvent,
+  };
+}
+
+/** Подключает репитер на клетке `pos`, если игрок пришёл на неё с катушкой в руках. */
+function connectRepeaterAt(
+  repeaters: RepeaterNode[],
+  pos: GridPos,
+): void {
+  for (let i = 0; i < repeaters.length; i += 1) {
+    if (samePos(repeaters[i].pos, pos) && !repeaters[i].isConnected) {
+      repeaters[i] = { ...repeaters[i], isConnected: true };
+    }
+  }
+}
+
+/** Создаёт начальное состояние раунда `PLAY` из описания уровня `LevelData`. */
+export function createGameStateFromLevel(level: LevelData): GameState {
+  const cloned = cloneLevelData(level);
+  const fallbackPos: GridPos = cloned.tiles[0] ?? { x: 0, y: 0 };
+  const initialPlayer: GridPos = cloned.playerStart ?? fallbackPos;
+
+  const initialRepeaters: RepeaterNode[] = cloned.repeaters.map((pos, idx) => ({
+    id: `rep-${idx}-${pos.x}-${pos.y}`,
+    pos: { x: pos.x, y: pos.y },
+    isConnected: samePos(pos, initialPlayer),
+  }));
+
+  const playerStartsOnGun =
+    cloned.portalGunPos !== null &&
+    hasTile(cloned.tiles, cloned.portalGunPos) &&
+    samePos(cloned.portalGunPos, initialPlayer);
+
+  const initialPortalGunPos: GridPos | null =
+    cloned.portalGunPos &&
+    hasTile(cloned.tiles, cloned.portalGunPos) &&
+    !playerStartsOnGun
+      ? { x: cloned.portalGunPos.x, y: cloned.portalGunPos.y }
+      : null;
+
+  const caughtAtStart = hasMonsterAt(cloned.monsters, initialPlayer);
+  const wonAtStart =
+    !caughtAtStart &&
+    cloned.exitPos !== null &&
+    samePos(initialPlayer, cloned.exitPos) &&
+    areAllRepeatersConnected(initialRepeaters) &&
+    isExitChannelSatisfied(
+      cloned.exitChannel,
+      cloned.pressurePlates,
+      initialPlayer,
+      cloned.crates,
+      cloned.monsters,
+    );
+
+  const initialStatus: GameStatus = caughtAtStart
+    ? 'DEFEAT'
+    : wonAtStart
+      ? 'VICTORY'
+      : 'PLAYING';
+
+  return {
+    width: cloned.width,
+    height: cloned.height,
+    tiles: cloned.tiles,
+    edges: cloned.edges,
+    barriers: cloned.barriers,
+    walls: cloned.walls,
+    spoolStands: cloned.spoolStands,
+    pressurePlates: cloned.pressurePlates,
+    playerStart: cloned.playerStart,
+    exitPos: cloned.exitPos,
+    exitChannel: cloned.exitChannel,
+    maxCableLength: cloned.maxCableLength,
+    hardcoreMode: cloned.hardcoreMode,
+    playerPos: initialPlayer,
+    crates: cloned.crates,
+    monsters: cloned.monsters,
+    repeaters: initialRepeaters,
+    portals: { orange: null, blue: null },
+    hasPortalGun: playerStartsOnGun,
+    portalGunPos: initialPortalGunPos,
+    hasSpool: true,
+    spoolPos: null,
+    cablePath: [],
+    cableJacks: [],
+    cableLength: 0,
+    status: initialStatus,
+    defeatReason: caughtAtStart ? 'MONSTER_CAUGHT' : null,
+    turnCount: 0,
+    lastEvent: 'INIT',
+    history: [],
+  };
+}
+
+/**
+ * Устанавливает катушку на монтажную стойку (`SPOOL_STAND`) или забирает её обратно в руки.
+ * Операция не тратит ход монстров (`turnCount` не увеличивается), но записывается в `history`,
+ * чтобы игрок мог отменить случайную установку/снятие кнопкой `Undo`.
+ */
+export function toggleSpool(state: GameState): GameState {
+  if (state.status !== 'PLAYING') {
+    return state;
+  }
+
+  if (state.hasSpool) {
+    if (!hasSpoolStandAt(state.spoolStands, state.playerPos)) {
+      return state;
+    }
+
+    const snapshot = extractSnapshot(state);
+    return {
+      ...state,
+      hasSpool: false,
+      spoolPos: { x: state.playerPos.x, y: state.playerPos.y },
+      lastEvent: 'SPOOL_DROPPED',
+      history: [...state.history, snapshot],
+    };
+  }
+
+  if (!state.spoolPos || !samePos(state.playerPos, state.spoolPos)) {
+    return state;
+  }
+
+  const snapshot = extractSnapshot(state);
+  const nextRepeaters = state.repeaters.map((r) =>
+    samePos(r.pos, state.playerPos) ? { ...r, isConnected: true } : r,
+  );
+  const wonNow =
+    state.exitPos !== null &&
+    samePos(state.playerPos, state.exitPos) &&
+    areAllRepeatersConnected(nextRepeaters) &&
+    isExitChannelSatisfied(
+      state.exitChannel,
+      state.pressurePlates,
+      state.playerPos,
+      state.crates,
+      state.monsters,
+    );
+
+  return {
+    ...state,
+    hasSpool: true,
+    spoolPos: null,
+    repeaters: nextRepeaters,
+    status: wonNow ? 'VICTORY' : 'PLAYING',
+    lastEvent: 'SPOOL_PICKED',
+    history: [...state.history, snapshot],
+  };
+}
+
+/**
+ * Выстрел оранжевым или синим порталом на клетку прямой видимости.
+ * Сам выстрел не продвигает время для монстров, но сохраняется в `history` для `Undo`.
+ */
+export function placePortal(
+  state: GameState,
+  color: PortalColor,
+  target: GridPos,
+): GameState {
+  if (state.status !== 'PLAYING' || !state.hasPortalGun) {
+    return state;
+  }
+
+  const validTargets = getValidPortalTargets(state, color);
+  if (!validTargets.some((t) => samePos(t, target))) {
+    return state;
+  }
+
+  const snapshot = extractSnapshot(state);
+  const nextPortals: PortalPair =
+    color === 'ORANGE'
+      ? { orange: { x: target.x, y: target.y }, blue: state.portals.blue }
+      : { orange: state.portals.orange, blue: { x: target.x, y: target.y } };
+
+  return {
+    ...state,
+    portals: nextPortals,
+    lastEvent: 'PORTAL_PLACED',
+    history: [...state.history, snapshot],
+  };
+}
+
+/** Возвращает парный выходной портал, если `pos` совпадает с одним из активных порталов. */
+function getPairedPortalExit(
+  portals: PortalPair,
+  pos: GridPos,
+): { entry: GridPos; exit: GridPos } | null {
+  if (!portals.orange || !portals.blue) {
+    return null;
+  }
+  if (samePos(pos, portals.orange)) {
+    return { entry: portals.orange, exit: portals.blue };
+  }
+  if (samePos(pos, portals.blue)) {
+    return { entry: portals.blue, exit: portals.orange };
+  }
+  return null;
+}
+
+/**
+ * Выполняет полный детерминированный цикл одного хода игрока (`MOVE`):
+ *
+ * Фаза 1 — Шаг игрока и толкание ящика:
+ *   проверяются границы, мостик/барьер, запрет пересечения собственного наземного кабеля
+ *   с катушкой в руках, лимит сметы (Hardcore) и возможность сдвинуть деревянный ящик.
+ *   Если катушка в руках — укладывается сегмент кабеля (+1 м) и запитывается репитер.
+ *   При входе на клетку с портальной пушкой она автоматически подбирается.
+ *
+ * Фаза 2 — Одноразовая пара порталов:
+ *   сначала проверяется телепортация только что толкнутого ящика; если порталы не схлопнулись,
+ *   проверяется телепортация самого игрока. При прыжке игрока с катушкой кабель уходит под
+ *   фальшпол между двумя муфтами (`cableJacks`), расходуя +1 м бухты (с проверкой лимита сметы).
+ *   После любого успешного переноса пара порталов закрывается (пушка остаётся многоразовой).
+ *
+ * Фаза 3 — Ход монстров-багов и проверка аварий:
+ *   монстры ходят последовательно по своим векторам; упёршись в стену, ящик, закрытый барьер,
+ *   стойку с катушкой, край плитки или другого монстра, баг разворачивается на 180° на месте.
+ *   Затем проверяется перехват игрока (`MONSTER_CAUGHT`) и наезд бага на кабель/муфту/катушку (`CABLE_CUT`).
+ *
+ * Фаза 4 — Проверка терминала `EXIT`:
+ *   победа засчитывается, только если все репитеры подключены, сигнальный канал выхода активен,
+ *   а катушка находится в руках у игрока на клетке `EXIT`.
+ */
+export function movePlayer(state: GameState, direction: GridDirection): GameState {
+  if (state.status !== 'PLAYING') {
+    return state;
+  }
+
+  const vec = DIRECTION_VECTORS[direction];
+  const nextPos: GridPos = {
+    x: state.playerPos.x + vec.x,
+    y: state.playerPos.y + vec.y,
+  };
+
+  if (
+    !isInBounds(nextPos, state.width, state.height) ||
+    !hasTile(state.tiles, nextPos) ||
+    !isEdgePassable(
+      state.edges,
+      state.barriers,
+      state.playerPos,
+      nextPos,
+      state.pressurePlates,
+      state.playerPos,
+      state.crates,
+      state.monsters,
+      state.cablePath,
+    )
+  ) {
+    return state;
+  }
+
+  // С катушкой в руках нельзя наступать на уже уложенный открытый кабель (петли запрещены);
+  // без катушки (оставленной на стойке) перешагивать через кабель разрешено.
+  if (state.hasSpool && hasSurfaceCableAt(state.cablePath, nextPos)) {
+    return state;
+  }
+
+  const budgetActive = isHardcoreBudgetActive(state);
+  const budgetMax = state.maxCableLength ?? Infinity;
+  if (state.hasSpool && budgetActive && state.cableLength + 1 > budgetMax) {
+    return state;
+  }
+
+  if (hasWallAt(state.walls, nextPos)) {
+    return state;
+  }
+
+  // Рабочие копии изменяемых коллекций для расчёта фаз текущего хода
+  const nextCrates: CrateEntity[] = state.crates.map((c) => ({
+    id: c.id,
+    pos: { x: c.pos.x, y: c.pos.y },
+  }));
+  const nextMonsters: MonsterEntity[] = state.monsters.map((m) => ({
+    id: m.id,
+    dir: m.dir,
+    pos: { x: m.pos.x, y: m.pos.y },
+  }));
+  const nextRepeaters: RepeaterNode[] = state.repeaters.map((r) => ({
+    id: r.id,
+    pos: { x: r.pos.x, y: r.pos.y },
+    isConnected: r.isConnected,
+  }));
+  let nextPortals: PortalPair = {
+    orange: state.portals.orange ? { ...state.portals.orange } : null,
+    blue: state.portals.blue ? { ...state.portals.blue } : null,
+  };
+  let nextHasPortalGun = state.hasPortalGun;
+  let nextPortalGunPos: GridPos | null = state.portalGunPos
+    ? { x: state.portalGunPos.x, y: state.portalGunPos.y }
+    : null;
+  const nextCablePath: CableSegment[] = state.cablePath.map((seg) => ({
+    from: { x: seg.from.x, y: seg.from.y },
+    to: { x: seg.to.x, y: seg.to.y },
+  }));
+  let nextCableJacks: GridPos[] = state.cableJacks.map((j) => ({
+    x: j.x,
+    y: j.y,
+  }));
+  let nextCableLength = state.cableLength;
+
+  let pushedCrateId: string | null = null;
+  let stepEvent: GameStepEvent = 'MOVED';
+
+  // --- Фаза 1: перемещение игрока и толкание деревянного ящика ---
+  const crateAtNext = findCrateAt(nextCrates, nextPos);
+  if (crateAtNext) {
+    const beyondPos: GridPos = {
+      x: nextPos.x + vec.x,
+      y: nextPos.y + vec.y,
+    };
+
+    const canPush =
+      isInBounds(beyondPos, state.width, state.height) &&
+      hasTile(state.tiles, beyondPos) &&
+      isEdgePassable(
+        state.edges,
+        state.barriers,
+        nextPos,
+        beyondPos,
+        state.pressurePlates,
+        state.playerPos,
+        nextCrates,
+        nextMonsters,
+        nextCablePath,
+      ) &&
+      !isCellBlockedForCrate(
+        beyondPos,
+        state.walls,
+        nextCrates,
+        nextMonsters,
+        nextRepeaters,
+        state.spoolStands,
+        nextCablePath,
+        state.spoolPos,
+        nextPortalGunPos,
+      );
+
+    if (!canPush) {
+      return state;
+    }
+
+    const idx = nextCrates.findIndex((c) => c.id === crateAtNext.id);
+    nextCrates[idx] = { ...nextCrates[idx], pos: beyondPos };
+    pushedCrateId = crateAtNext.id;
+    stepEvent = 'PUSHED_CRATE';
+  }
+
+  let nextPlayerPos: GridPos = nextPos;
+  let nextStatus: GameStatus = 'PLAYING';
+  let nextDefeatReason: DefeatReason | null = null;
+
+  if (state.hasSpool) {
+    nextCablePath.push({
+      from: { x: state.playerPos.x, y: state.playerPos.y },
+      to: { x: nextPos.x, y: nextPos.y },
+    });
+    nextCableLength += 1;
+    connectRepeaterAt(nextRepeaters, nextPlayerPos);
+  }
+
+  if (
+    !nextHasPortalGun &&
+    nextPortalGunPos !== null &&
+    samePos(nextPlayerPos, nextPortalGunPos)
+  ) {
+    nextHasPortalGun = true;
+    nextPortalGunPos = null;
+    stepEvent = 'PORTAL_GUN_PICKED';
+  }
+
+  if (hasMonsterAt(nextMonsters, nextPlayerPos)) {
+    nextStatus = 'DEFEAT';
+    nextDefeatReason = 'MONSTER_CAUGHT';
+  }
+
+  // --- Фаза 2: срабатывание одноразовой пары порталов ---
+  if (nextStatus === 'PLAYING') {
+    if (pushedCrateId !== null) {
+      const crateIdx = nextCrates.findIndex((c) => c.id === pushedCrateId);
+      const pushedCrate = nextCrates[crateIdx];
+      const crateJump = getPairedPortalExit(nextPortals, pushedCrate.pos);
+
+      if (crateJump) {
+        const exitOccupied =
+          samePos(nextPlayerPos, crateJump.exit) ||
+          isCellBlockedForCrate(
+            crateJump.exit,
+            state.walls,
+            nextCrates,
+            nextMonsters,
+            nextRepeaters,
+            state.spoolStands,
+            nextCablePath,
+            state.spoolPos,
+            nextPortalGunPos,
+            pushedCrate.id,
+          );
+
+        if (!exitOccupied) {
+          nextCrates[crateIdx] = {
+            ...pushedCrate,
+            pos: { x: crateJump.exit.x, y: crateJump.exit.y },
+          };
+          nextPortals = { orange: null, blue: null };
+          stepEvent = 'TELEPORTED_CRATE';
+        }
+      }
+    }
+
+    const playerJump = getPairedPortalExit(nextPortals, nextPlayerPos);
+    if (playerJump) {
+      const exitOccupied =
+        hasWallAt(state.walls, playerJump.exit) ||
+        hasCrateAt(nextCrates, playerJump.exit) ||
+        hasMonsterAt(nextMonsters, playerJump.exit) ||
+        (state.hasSpool && hasSurfaceCableAt(nextCablePath, playerJump.exit));
+
+      if (!exitOccupied) {
+        if (state.hasSpool) {
+          // Нырок кабеля под фальшпол между входной и выходной муфтами расходует ещё 1 м бухты.
+          // Если смета не покрывает этот метр, весь ход отклоняется целиком.
+          if (budgetActive && nextCableLength + 1 > budgetMax) {
+            return state;
+          }
+          nextCableJacks = addUniquePos(
+            addUniquePos(nextCableJacks, playerJump.entry),
+            playerJump.exit,
+          );
+          nextCableLength += 1;
+        }
+
+        nextPlayerPos = { x: playerJump.exit.x, y: playerJump.exit.y };
+        nextPortals = { orange: null, blue: null };
+        stepEvent = 'TELEPORTED_PLAYER';
+
+        if (state.hasSpool) {
+          connectRepeaterAt(nextRepeaters, nextPlayerPos);
+        }
+
+        if (
+          !nextHasPortalGun &&
+          nextPortalGunPos !== null &&
+          samePos(nextPlayerPos, nextPortalGunPos)
+        ) {
+          nextHasPortalGun = true;
+          nextPortalGunPos = null;
+          stepEvent = 'PORTAL_GUN_PICKED';
+        }
+      }
+    }
+  }
+
+  // --- Фаза 3: патрулирование монстров-багов и проверка обрыва линии ---
+  if (nextStatus === 'PLAYING') {
+    for (let i = 0; i < nextMonsters.length; i += 1) {
+      const monster = nextMonsters[i];
+      const mVec = DIRECTION_VECTORS[monster.dir];
+      const mTarget: GridPos = {
+        x: monster.pos.x + mVec.x,
+        y: monster.pos.y + mVec.y,
+      };
+
+      const isBlocked =
+        !isInBounds(mTarget, state.width, state.height) ||
+        !hasTile(state.tiles, mTarget) ||
+        !isEdgePassable(
+          state.edges,
+          state.barriers,
+          monster.pos,
+          mTarget,
+          state.pressurePlates,
+          nextPlayerPos,
+          nextCrates,
+          nextMonsters,
+          nextCablePath,
+        ) ||
+        samePos(state.spoolPos, mTarget) ||
+        hasWallAt(state.walls, mTarget) ||
+        hasCrateAt(nextCrates, mTarget) ||
+        nextMonsters.some((other, idx) => idx !== i && samePos(other.pos, mTarget));
+
+      if (isBlocked) {
+        nextMonsters[i] = {
+          ...monster,
+          dir: oppositeDirection(monster.dir),
+        };
+      } else {
+        let finalMonsterPos: GridPos = mTarget;
+        const monsterJump = getPairedPortalExit(nextPortals, mTarget);
+
+        if (monsterJump) {
+          const exitBusy =
+            samePos(nextPlayerPos, monsterJump.exit) ||
+            hasWallAt(state.walls, monsterJump.exit) ||
+            hasCrateAt(nextCrates, monsterJump.exit) ||
+            nextMonsters.some(
+              (other, idx) => idx !== i && samePos(other.pos, monsterJump.exit),
+            );
+
+          if (!exitBusy) {
+            finalMonsterPos = {
+              x: monsterJump.exit.x,
+              y: monsterJump.exit.y,
+            };
+            nextPortals = { orange: null, blue: null };
+          }
+        }
+
+        nextMonsters[i] = {
+          ...monster,
+          pos: finalMonsterPos,
+        };
+      }
+    }
+
+    if (hasMonsterAt(nextMonsters, nextPlayerPos)) {
+      nextStatus = 'DEFEAT';
+      nextDefeatReason = 'MONSTER_CAUGHT';
+    } else {
+      const cableDamaged = nextMonsters.some(
+        (m) =>
+          hasSurfaceCableAt(nextCablePath, m.pos) ||
+          hasCableJackAt(nextCableJacks, m.pos) ||
+          samePos(m.pos, state.spoolPos),
+      );
+
+      if (cableDamaged) {
+        nextStatus = 'DEFEAT';
+        nextDefeatReason = 'CABLE_CUT';
+      }
+    }
+  }
+
+  // --- Фаза 4: проверка условий завершения монтажа на терминале EXIT ---
+  if (
+    nextStatus === 'PLAYING' &&
+    state.exitPos !== null &&
+    samePos(nextPlayerPos, state.exitPos)
+  ) {
+    if (!areAllRepeatersConnected(nextRepeaters)) {
+      stepEvent = 'EXIT_LOCKED_REPEATERS';
+    } else if (
+      !isExitChannelSatisfied(
+        state.exitChannel,
+        state.pressurePlates,
+        nextPlayerPos,
+        nextCrates,
+        nextMonsters,
+      )
+    ) {
+      stepEvent = 'EXIT_LOCKED_CHANNEL';
+    } else if (!state.hasSpool) {
+      stepEvent = 'EXIT_WITHOUT_SPOOL';
+    } else {
+      nextStatus = 'VICTORY';
+    }
+  }
+
+  const snapshot = extractSnapshot(state);
+
+  return {
+    ...state,
+    playerPos: nextPlayerPos,
+    crates: nextCrates,
+    monsters: nextMonsters,
+    repeaters: nextRepeaters,
+    portals: nextPortals,
+    hasPortalGun: nextHasPortalGun,
+    portalGunPos: nextPortalGunPos,
+    cablePath: nextCablePath,
+    cableJacks: nextCableJacks,
+    cableLength: nextCableLength,
+    status: nextStatus,
+    defeatReason: nextDefeatReason,
+    turnCount: state.turnCount + 1,
+    lastEvent: stepEvent,
+    history: [...state.history, snapshot],
+  };
+}
+
+/**
+ * Откатывает последнее действие игрока (`MOVE`, `PLACE_PORTAL`, `TOGGLE_SPOOL`),
+ * включая выход из состояния `DEFEAT` или `VICTORY`, восстанавливая верхний снимок из `history`.
+ */
+export function undoGame(state: GameState): GameState {
+  if (state.history.length === 0) {
+    return state;
+  }
+
+  const previous = state.history[state.history.length - 1];
+  const nextHistory = state.history.slice(0, -1);
+
+  return {
+    ...state,
+    playerPos: { ...previous.playerPos },
+    crates: previous.crates.map((c) => ({ id: c.id, pos: { ...c.pos } })),
+    monsters: previous.monsters.map((m) => ({
+      id: m.id,
+      dir: m.dir,
+      pos: { ...m.pos },
+    })),
+    repeaters: previous.repeaters.map((r) => ({
+      id: r.id,
+      pos: { x: r.pos.x, y: r.pos.y },
+      isConnected: r.isConnected,
+    })),
+    portals: {
+      orange: previous.portals.orange ? { ...previous.portals.orange } : null,
+      blue: previous.portals.blue ? { ...previous.portals.blue } : null,
+    },
+    hasPortalGun: previous.hasPortalGun,
+    portalGunPos: previous.portalGunPos ? { ...previous.portalGunPos } : null,
+    hasSpool: previous.hasSpool,
+    spoolPos: previous.spoolPos ? { ...previous.spoolPos } : null,
+    cablePath: previous.cablePath.map((seg) => ({
+      from: { x: seg.from.x, y: seg.from.y },
+      to: { x: seg.to.x, y: seg.to.y },
+    })),
+    cableJacks: previous.cableJacks.map((j) => ({ x: j.x, y: j.y })),
+    cableLength: previous.cableLength,
+    status: previous.status,
+    defeatReason: previous.defeatReason,
+    turnCount: previous.turnCount,
+    lastEvent: 'UNDO',
+    history: nextHistory,
+  };
+}
+
+/** Единая редьюсерная точка входа для всех игровых команд режима `PLAY`. */
+export function applyGameAction(state: GameState, action: GameAction): GameState {
+  switch (action.type) {
+    case 'MOVE':
+      return movePlayer(state, action.direction);
+    case 'PLACE_PORTAL':
+      return placePortal(state, action.color, action.target);
+    case 'TOGGLE_SPOOL':
+      return toggleSpool(state);
+    case 'UNDO':
+      return undoGame(state);
+    case 'RESTART':
+      return createGameStateFromLevel(action.level);
+  }
+}
+

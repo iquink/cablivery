@@ -1,0 +1,811 @@
+import React from 'react';
+import {
+  Circle,
+  Ellipse,
+  G,
+  Line,
+  Path,
+  Polygon,
+  Rect,
+} from 'react-native-svg';
+import {
+  CrateEntity,
+  EdgeKey,
+  GridPos,
+  MonsterEntity,
+  SignalChannel,
+  StudioMode,
+} from '../../types/game';
+import {
+  CHANNEL_COLORS,
+  CHANNEL_LEFT_COLORS,
+  CHANNEL_RIGHT_COLORS,
+  SWISS_COLORS,
+} from '../../theme/swissTheme';
+import {
+  bilerpQuad,
+  clamp,
+  diamondPoints,
+  getBarrierBaseCorners,
+  getCubeGeometry,
+  gridToWorld,
+  pointsAttr,
+} from './isoMath';
+import { ElevatedRenderItem, WallSubBlock } from './sceneGraph';
+
+export interface ElevatedLayerSvgProps {
+  readonly mode: StudioMode;
+  readonly baseStepX: number;
+  readonly hw: number;
+  readonly hh: number;
+  readonly hasSpool: boolean;
+  readonly hasPortalGun: boolean;
+  readonly elevatedItems: readonly ElevatedRenderItem[];
+}
+
+/**
+ * Отрисовка Z-отсортированного объёмного слоя сцены:
+ * управляемые барьеры-шлагбаумы, бесшовные серые стены, монтажные стойки с катушкой,
+ * лежащая портальная пушка, куб игрока, деревянные ящики и монстры-баги.
+ */
+export const ElevatedLayerSvg: React.FC<ElevatedLayerSvgProps> = ({
+  mode,
+  baseStepX,
+  hw,
+  hh,
+  hasSpool,
+  hasPortalGun,
+  elevatedItems,
+}) => {
+  const renderBarrierWall = (
+    a: GridPos,
+    axis: 'X' | 'Y',
+    edgeKey: EdgeKey,
+    channel: SignalChannel,
+    openProgress: number,
+  ) => {
+    const maxWallH = Math.max(7.5, baseStepX * 0.22);
+    const wallH = maxWallH * (1 - openProgress);
+    if (wallH <= 0.4) return null;
+
+    const { c0, c1, c2, c3 } = getBarrierBaseCorners(a, axis, baseStepX);
+    const t0: [number, number] = [c0[0], c0[1] - wallH];
+    const t1: [number, number] = [c1[0], c1[1] - wallH];
+    const t2: [number, number] = [c2[0], c2[1] - wallH];
+    const t3: [number, number] = [c3[0], c3[1] - wallH];
+
+    const topColor = CHANNEL_COLORS[channel];
+    const leftColor = CHANNEL_LEFT_COLORS[channel];
+    const rightColor = CHANNEL_RIGHT_COLORS[channel];
+
+    return (
+      <G key={`barrier-wall-${edgeKey}`}>
+        <Polygon
+          points={pointsAttr([t0, t1, c1, c0])}
+          fill={leftColor}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr([t1, t2, c2, c1])}
+          fill={rightColor}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr([t0, t1, t2, t3])}
+          fill={topColor}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.6}
+          strokeLinejoin="round"
+        />
+      </G>
+    );
+  };
+
+  /**
+   * Рендерит один субблок архитектурной стены.
+   * Боковые грани и контурные рёбра рисуются ТОЛЬКО там, где у субблока нет соседа,
+   * либо на внутренних вогнутых углах (`diag*`), что визуально сливает соседние стены в единый монолит.
+   */
+  const renderWallSubBlock = (block: WallSubBlock) => {
+    const wallH = clamp(baseStepX * 0.35, 14, 18);
+    const baseOffsetY = hh * 0.04;
+
+    const pTopRaw = gridToWorld(block.fx0, block.fy0, baseStepX);
+    const pRightRaw = gridToWorld(block.fx1, block.fy0, baseStepX);
+    const pBotRaw = gridToWorld(block.fx1, block.fy1, baseStepX);
+    const pLeftRaw = gridToWorld(block.fx0, block.fy1, baseStepX);
+
+    const bTop: [number, number] = [pTopRaw.wx, pTopRaw.wy + baseOffsetY];
+    const bRight: [number, number] = [pRightRaw.wx, pRightRaw.wy + baseOffsetY];
+    const bBot: [number, number] = [pBotRaw.wx, pBotRaw.wy + baseOffsetY];
+    const bLeft: [number, number] = [pLeftRaw.wx, pLeftRaw.wy + baseOffsetY];
+
+    const tTop: [number, number] = [bTop[0], bTop[1] - wallH];
+    const tRight: [number, number] = [bRight[0], bRight[1] - wallH];
+    const tBot: [number, number] = [bBot[0], bBot[1] - wallH];
+    const tLeft: [number, number] = [bLeft[0], bLeft[1] - wallH];
+
+    const showLeftFace = !block.hasPosY;
+    const showRightFace = !block.hasPosX;
+
+    return (
+      <G key={`wall-${block.key}`}>
+        {showLeftFace && (
+          <G>
+            <Polygon
+              points={pointsAttr([tLeft, tBot, bBot, bLeft])}
+              fill={SWISS_COLORS.wallLeft}
+              stroke={SWISS_COLORS.wallLeft}
+              strokeWidth={0.6}
+              strokeLinejoin="miter"
+            />
+            <Line
+              x1={bLeft[0]}
+              y1={bLeft[1]}
+              x2={bBot[0]}
+              y2={bBot[1]}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.6}
+              strokeLinecap="round"
+            />
+            {(!block.hasNegX || block.diagNegXPosY) && (
+              <Line
+                x1={tLeft[0]}
+                y1={tLeft[1]}
+                x2={bLeft[0]}
+                y2={bLeft[1]}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            )}
+            {block.hasPosX && block.diagPosXPosY && (
+              <Line
+                x1={tBot[0]}
+                y1={tBot[1]}
+                x2={bBot[0]}
+                y2={bBot[1]}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            )}
+          </G>
+        )}
+
+        {showRightFace && (
+          <G>
+            <Polygon
+              points={pointsAttr([tBot, tRight, bRight, bBot])}
+              fill={SWISS_COLORS.wallRight}
+              stroke={SWISS_COLORS.wallRight}
+              strokeWidth={0.6}
+              strokeLinejoin="miter"
+            />
+            <Line
+              x1={bBot[0]}
+              y1={bBot[1]}
+              x2={bRight[0]}
+              y2={bRight[1]}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.6}
+              strokeLinecap="round"
+            />
+            {(!block.hasNegY || block.diagPosXNegY) && (
+              <Line
+                x1={tRight[0]}
+                y1={tRight[1]}
+                x2={bRight[0]}
+                y2={bRight[1]}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            )}
+            {(!block.hasPosY || block.diagPosXPosY) && (
+              <Line
+                x1={tBot[0]}
+                y1={tBot[1]}
+                x2={bBot[0]}
+                y2={bBot[1]}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            )}
+          </G>
+        )}
+
+        <Polygon
+          points={pointsAttr([tTop, tRight, tBot, tLeft])}
+          fill={SWISS_COLORS.wallTop}
+          stroke={SWISS_COLORS.wallTop}
+          strokeWidth={0.7}
+          strokeLinejoin="miter"
+        />
+        {!block.hasNegX && (
+          <Line
+            x1={tTop[0]}
+            y1={tTop[1]}
+            x2={tLeft[0]}
+            y2={tLeft[1]}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+        )}
+        {!block.hasNegY && (
+          <Line
+            x1={tTop[0]}
+            y1={tTop[1]}
+            x2={tRight[0]}
+            y2={tRight[1]}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+        )}
+        {!block.hasPosY && (
+          <Line
+            x1={tLeft[0]}
+            y1={tLeft[1]}
+            x2={tBot[0]}
+            y2={tBot[1]}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+        )}
+        {!block.hasPosX && (
+          <Line
+            x1={tBot[0]}
+            y1={tBot[1]}
+            x2={tRight[0]}
+            y2={tRight[1]}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+        )}
+      </G>
+    );
+  };
+
+  const renderSpoolStand = (pos: GridPos, hasMountedSpool: boolean) => {
+    const { wx: sx, wy: sy } = gridToWorld(pos.x, pos.y, baseStepX);
+    const flangeHw = hw * 0.34;
+    const flangeHh = hh * 0.34;
+    const rodHalfW = Math.max(2.1, hw * 0.075);
+    const pinH = Math.max(15, hw * 0.64);
+    const pinTopY = sy - pinH;
+    const latchHalfW = Math.max(4.4, hw * 0.16);
+
+    const rx = hw * 0.38;
+    const ry = hh * 0.38;
+    const cylH = rx * 0.82;
+    const spoolBotY = sy - 1.5;
+    const spoolTopY = spoolBotY - cylH;
+
+    return (
+      <G key={`spool-stand-${pos.x}-${pos.y}`}>
+        <Polygon
+          points={pointsAttr(diamondPoints(sx, sy, flangeHw, flangeHh))}
+          fill={SWISS_COLORS.white}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.8}
+          strokeLinejoin="round"
+        />
+        <Ellipse
+          cx={sx}
+          cy={sy}
+          rx={flangeHw * 0.45}
+          ry={flangeHh * 0.45}
+          fill={SWISS_COLORS.subtleSide}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.3}
+        />
+
+        {hasMountedSpool ? (
+          <G>
+            <Ellipse
+              cx={sx}
+              cy={spoolBotY}
+              rx={rx}
+              ry={ry}
+              fill={SWISS_COLORS.white}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={2}
+            />
+            <Rect
+              x={sx - rx * 0.78}
+              y={spoolTopY}
+              width={rx * 1.56}
+              height={cylH}
+              fill={SWISS_COLORS.ink}
+            />
+            <Ellipse
+              cx={sx}
+              cy={spoolBotY - cylH * 0.15}
+              rx={rx * 0.78}
+              ry={ry * 0.78}
+              fill={SWISS_COLORS.ink}
+            />
+            <Ellipse
+              cx={sx}
+              cy={spoolTopY}
+              rx={rx}
+              ry={ry}
+              fill={SWISS_COLORS.white}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={2}
+            />
+            <Ellipse
+              cx={sx}
+              cy={spoolTopY}
+              rx={rx * 0.46}
+              ry={ry * 0.46}
+              fill={SWISS_COLORS.orangePortal}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.5}
+            />
+            <Rect
+              x={sx - rodHalfW}
+              y={pinTopY}
+              width={rodHalfW * 2}
+              height={Math.max(4, spoolTopY - pinTopY)}
+              fill={SWISS_COLORS.white}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.6}
+            />
+          </G>
+        ) : (
+          <Rect
+            x={sx - rodHalfW}
+            y={pinTopY}
+            width={rodHalfW * 2}
+            height={pinH}
+            fill={SWISS_COLORS.white}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.7}
+          />
+        )}
+
+        <Line
+          x1={sx - latchHalfW}
+          y1={pinTopY + 3}
+          x2={sx + latchHalfW}
+          y2={pinTopY + 3}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={2.2}
+          strokeLinecap="round"
+        />
+        <Circle
+          cx={sx}
+          cy={pinTopY}
+          r={rodHalfW * 1.25}
+          fill={SWISS_COLORS.white}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.6}
+        />
+      </G>
+    );
+  };
+
+  const renderPortalGunItem = (pos: GridPos) => {
+    const { wx, wy } = gridToWorld(pos.x, pos.y, baseStepX);
+    const gx = wx;
+    const gy = wy - hh * 0.22;
+    const bodyW = hw * 0.46;
+    const bodyH = hh * 0.48;
+
+    const shellPts: [number, number][] = [
+      [gx - bodyW * 0.92, gy - bodyH * 0.15],
+      [gx - bodyW * 0.25, gy - bodyH * 0.88],
+      [gx + bodyW * 0.72, gy - bodyH * 0.2],
+      [gx + bodyW * 0.82, gy + bodyH * 0.34],
+      [gx + bodyW * 0.1, gy + bodyH * 0.78],
+      [gx - bodyW * 0.85, gy + bodyH * 0.38],
+    ];
+    const dotR = Math.max(2.6, hw * 0.105);
+
+    return (
+      <G key={`portal-gun-${pos.x}-${pos.y}`}>
+        <Ellipse
+          cx={wx}
+          cy={wy + hh * 0.06}
+          rx={hw * 0.38}
+          ry={hh * 0.34}
+          fill={SWISS_COLORS.ink}
+          fillOpacity={0.18}
+        />
+        <Line
+          x1={gx - bodyW * 0.98}
+          y1={gy + bodyH * 0.28}
+          x2={gx - bodyW * 0.65}
+          y2={gy + bodyH * 0.1}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={3}
+          strokeLinecap="round"
+        />
+        <Polygon
+          points={pointsAttr(shellPts)}
+          fill={SWISS_COLORS.white}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        <Line
+          x1={gx + bodyW * 0.62}
+          y1={gy + bodyH * 0.08}
+          x2={gx + bodyW * 1.08}
+          y2={gy + bodyH * 0.28}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={2.8}
+          strokeLinecap="round"
+        />
+        <Line
+          x1={gx + bodyW * 0.78}
+          y1={gy - bodyH * 0.22}
+          x2={gx + bodyW * 1.12}
+          y2={gy + bodyH * 0.04}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.8}
+          strokeLinecap="round"
+        />
+        <Line
+          x1={gx + bodyW * 0.56}
+          y1={gy + bodyH * 0.44}
+          x2={gx + bodyW * 1.02}
+          y2={gy + bodyH * 0.52}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.8}
+          strokeLinecap="round"
+        />
+        <Circle
+          cx={gx - bodyW * 0.28}
+          cy={gy - bodyH * 0.1}
+          r={dotR}
+          fill={SWISS_COLORS.orangePortal}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.3}
+        />
+        <Circle
+          cx={gx + bodyW * 0.22}
+          cy={gy + bodyH * 0.1}
+          r={dotR}
+          fill={SWISS_COLORS.bluePortal}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.3}
+        />
+      </G>
+    );
+  };
+
+  const renderPlayerCube = (pos: GridPos) => {
+    const g = getCubeGeometry(pos, baseStepX, hw, hh);
+    const eyeW = g.cw * 0.52;
+    const eyeH = g.ch * 0.48;
+
+    return (
+      <G key={`player-${pos.x}-${pos.y}`}>
+        <Polygon
+          points={pointsAttr(g.leftFace)}
+          fill={SWISS_COLORS.white}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(g.rightFace)}
+          fill={SWISS_COLORS.subtleSide}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(g.topFace)}
+          fill={SWISS_COLORS.white}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(diamondPoints(g.cx, g.topMidY, eyeW, eyeH))}
+          fill={SWISS_COLORS.white}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.8}
+          strokeLinejoin="round"
+        />
+        <Circle
+          cx={g.cx}
+          cy={g.topMidY}
+          r={Math.max(2.2, g.cw * 0.16)}
+          fill={SWISS_COLORS.ink}
+        />
+
+        {mode === 'PLAY' && hasSpool && (
+          <G>
+            <Circle
+              cx={g.cx - g.cw * 0.48}
+              cy={g.topMidY + g.ch * 0.52 + g.wallH * 0.46}
+              r={Math.max(4, g.cw * 0.24)}
+              fill={SWISS_COLORS.white}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.7}
+            />
+            <Circle
+              cx={g.cx - g.cw * 0.48}
+              cy={g.topMidY + g.ch * 0.52 + g.wallH * 0.46}
+              r={Math.max(2, g.cw * 0.11)}
+              fill={SWISS_COLORS.orangePortal}
+            />
+          </G>
+        )}
+
+        {mode === 'PLAY' && hasPortalGun && (
+          <G>
+            <Circle
+              cx={g.cx + g.cw * 0.36}
+              cy={g.topMidY + g.ch * 0.62 + g.wallH * 0.42}
+              r={Math.max(2.3, g.cw * 0.12)}
+              fill={SWISS_COLORS.orangePortal}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.2}
+            />
+            <Circle
+              cx={g.cx + g.cw * 0.64}
+              cy={g.topMidY + g.ch * 0.34 + g.wallH * 0.42}
+              r={Math.max(2.3, g.cw * 0.12)}
+              fill={SWISS_COLORS.bluePortal}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.2}
+            />
+          </G>
+        )}
+      </G>
+    );
+  };
+
+  const renderWoodenCrate = (crate: CrateEntity) => {
+    const g = getCubeGeometry(crate.pos, baseStepX, hw, hh);
+    const m = 0.2;
+
+    const [t00, t10, t11, t01] = g.topFace;
+    const topFrame: [number, number][] = [
+      bilerpQuad(t00, t10, t11, t01, m, m),
+      bilerpQuad(t00, t10, t11, t01, 1 - m, m),
+      bilerpQuad(t00, t10, t11, t01, 1 - m, 1 - m),
+      bilerpQuad(t00, t10, t11, t01, m, 1 - m),
+    ];
+
+    const [l00, l10, l11, l01] = g.leftFace;
+    const leftFrame: [number, number][] = [
+      bilerpQuad(l00, l10, l11, l01, m, m),
+      bilerpQuad(l00, l10, l11, l01, 1 - m, m),
+      bilerpQuad(l00, l10, l11, l01, 1 - m, 1 - m),
+      bilerpQuad(l00, l10, l11, l01, m, 1 - m),
+    ];
+
+    const [r00, r10, r11, r01] = g.rightFace;
+    const rightFrame: [number, number][] = [
+      bilerpQuad(r00, r10, r11, r01, m, m),
+      bilerpQuad(r00, r10, r11, r01, 1 - m, m),
+      bilerpQuad(r00, r10, r11, r01, 1 - m, 1 - m),
+      bilerpQuad(r00, r10, r11, r01, m, 1 - m),
+    ];
+
+    return (
+      <G key={`crate-${crate.id}`}>
+        <Polygon
+          points={pointsAttr(g.leftFace)}
+          fill={SWISS_COLORS.crateLeft}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(leftFrame)}
+          fill="none"
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.15}
+          strokeLinejoin="round"
+        />
+        <Line
+          x1={leftFrame[3][0]}
+          y1={leftFrame[3][1]}
+          x2={leftFrame[1][0]}
+          y2={leftFrame[1][1]}
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.2}
+          strokeLinecap="round"
+        />
+
+        <Polygon
+          points={pointsAttr(g.rightFace)}
+          fill={SWISS_COLORS.crateRight}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(rightFrame)}
+          fill="none"
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.15}
+          strokeLinejoin="round"
+        />
+        <Line
+          x1={rightFrame[0][0]}
+          y1={rightFrame[0][1]}
+          x2={rightFrame[2][0]}
+          y2={rightFrame[2][1]}
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.2}
+          strokeLinecap="round"
+        />
+
+        <Polygon
+          points={pointsAttr(g.topFace)}
+          fill={SWISS_COLORS.crateTop}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(topFrame)}
+          fill="none"
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.25}
+          strokeLinejoin="round"
+        />
+        <Line
+          x1={topFrame[3][0]}
+          y1={topFrame[3][1]}
+          x2={topFrame[1][0]}
+          y2={topFrame[1][1]}
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.35}
+          strokeLinecap="round"
+        />
+      </G>
+    );
+  };
+
+  const renderMonsterCube = (monster: MonsterEntity) => {
+    const g = getCubeGeometry(monster.pos, baseStepX, hw, hh);
+
+    let ux = 0;
+    let uy = 0;
+    switch (monster.dir) {
+      case 'UP_LEFT':
+        ux = -1;
+        uy = -1;
+        break;
+      case 'UP_RIGHT':
+        ux = 1;
+        uy = -1;
+        break;
+      case 'DOWN_RIGHT':
+        ux = 1;
+        uy = 1;
+        break;
+      case 'DOWN_LEFT':
+        ux = -1;
+        uy = 1;
+        break;
+    }
+
+    const px = -uy;
+    const py = ux;
+
+    const tip: [number, number] = [
+      g.cx + ux * g.cw * 0.52,
+      g.topMidY + uy * g.ch * 0.52,
+    ];
+    const wingLeft: [number, number] = [
+      g.cx - ux * g.cw * 0.24 + px * g.cw * 0.32,
+      g.topMidY - uy * g.ch * 0.24 + py * g.ch * 0.32,
+    ];
+    const tailNotch: [number, number] = [
+      g.cx - ux * g.cw * 0.08,
+      g.topMidY - uy * g.ch * 0.08,
+    ];
+    const wingRight: [number, number] = [
+      g.cx - ux * g.cw * 0.24 - px * g.cw * 0.32,
+      g.topMidY - uy * g.ch * 0.24 - py * g.ch * 0.32,
+    ];
+
+    return (
+      <G key={`monster-${monster.id}`}>
+        <Polygon
+          points={pointsAttr(g.leftFace)}
+          fill={SWISS_COLORS.ink}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(g.rightFace)}
+          fill={SWISS_COLORS.ink}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(g.topFace)}
+          fill={SWISS_COLORS.ink}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        <Path
+          d={`M ${g.cx - g.cw} ${g.topMidY} L ${g.cx} ${g.topMidY + g.ch} L ${g.cx + g.cw} ${g.topMidY} M ${g.cx} ${g.topMidY + g.ch} L ${g.cx} ${g.cy + g.ch}`}
+          stroke={SWISS_COLORS.paper}
+          strokeWidth={1.3}
+          strokeOpacity={0.7}
+          fill="none"
+        />
+        {monster.dir === 'DOWN_LEFT' && (
+          <Line
+            x1={g.cx - g.cw * 0.72}
+            y1={g.topMidY + g.ch * 0.28 + g.wallH * 0.38}
+            x2={g.cx - g.cw * 0.22}
+            y2={g.topMidY + g.ch * 0.78 + g.wallH * 0.38}
+            stroke={SWISS_COLORS.monsterEye}
+            strokeWidth={2.6}
+            strokeLinecap="round"
+          />
+        )}
+        {monster.dir === 'DOWN_RIGHT' && (
+          <Line
+            x1={g.cx + g.cw * 0.22}
+            y1={g.topMidY + g.ch * 0.78 + g.wallH * 0.38}
+            x2={g.cx + g.cw * 0.72}
+            y2={g.topMidY + g.ch * 0.28 + g.wallH * 0.38}
+            stroke={SWISS_COLORS.monsterEye}
+            strokeWidth={2.6}
+            strokeLinecap="round"
+          />
+        )}
+        <Polygon
+          points={pointsAttr([tip, wingLeft, tailNotch, wingRight])}
+          fill={SWISS_COLORS.monsterEye}
+        />
+      </G>
+    );
+  };
+
+  return (
+    <>
+      {elevatedItems.map((item) => {
+        switch (item.kind) {
+          case 'BARRIER_WALL':
+            return renderBarrierWall(
+              item.a,
+              item.axis,
+              item.edgeKey,
+              item.channel,
+              item.openProgress,
+            );
+          case 'WALL_BLOCK':
+            return renderWallSubBlock(item.block);
+          case 'SPOOL_STAND':
+            return renderSpoolStand(item.pos, item.hasMountedSpool);
+          case 'PORTAL_GUN':
+            return renderPortalGunItem(item.pos);
+          case 'PLAYER':
+            return renderPlayerCube(item.pos);
+          case 'CRATE':
+            return renderWoodenCrate(item.crate);
+          case 'MONSTER':
+            return renderMonsterCube(item.monster);
+        }
+      })}
+    </>
+  );
+};
+

@@ -1,107 +1,151 @@
+/**
+ * Доменные типы Cablivery.
+ *
+ * Модуль не зависит от React и UI-компонентов и задаёт единый контракт между:
+ * - чистым игровым ядром (`src/core/*`),
+ * - локальным хранилищем и сериализацией (`src/storage/*`, `src/core/levelCodec.ts`),
+ * - изометрическим рендерером и экраном студии (`src/components/*`, `src/screens/*`).
+ */
+
+/** Режим работы студии: конструктор уровня (`EDIT`) или прохождение (`PLAY`). */
 export type StudioMode = 'EDIT' | 'PLAY';
 
+/**
+ * Четыре ортогональных направления на изометрической сетке.
+ * Названия соответствуют экранным диагоналям, вдоль которых идут оси сетки:
+ * - `UP_LEFT`    -> (-1,  0)
+ * - `UP_RIGHT`   -> ( 0, -1)
+ * - `DOWN_RIGHT` -> (+1,  0)
+ * - `DOWN_LEFT`  -> ( 0, +1)
+ */
 export type GridDirection = 'UP_LEFT' | 'UP_RIGHT' | 'DOWN_RIGHT' | 'DOWN_LEFT';
 
+/** Целочисленные координаты клетки на сетке уровня (`0 <= x < width`, `0 <= y < height`). */
 export interface GridPos {
   readonly x: number;
   readonly y: number;
 }
 
+/**
+ * Канонический строковый ключ ребра между двумя соседними клетками вида `"x1,y1-x2,y2"`,
+ * где первая точка лексикографически меньше либо равна второй (`makeEdgeKey`).
+ */
 export type EdgeKey = string;
 
+/** Идентификатор сигнального канала для связи нажимных кнопок с барьерами и выходом EXIT. */
 export type SignalChannel = 'A' | 'B' | 'C';
 
-export type EdgeKind = 'NONE' | 'BRIDGE' | 'BARRIER';
-
+/** Состояние перехода между двумя соседними плитками пола. */
 export type EdgeState =
   | { readonly kind: 'NONE' }
   | { readonly kind: 'BRIDGE' }
   | { readonly kind: 'BARRIER'; readonly channel: SignalChannel };
 
+/** Управляемое заграждение (шлагбаум) на мостике между двумя соседними плитками. */
 export interface BarrierEdge {
   readonly key: EdgeKey;
   readonly channel: SignalChannel;
 }
 
+/** Нажимная плита (кнопка), активирующая указанный сигнальный канал при удержании весом. */
 export interface PressurePlate {
   readonly pos: GridPos;
   readonly channel: SignalChannel;
 }
 
-export type BoxKind = 'GREEN' | 'RED';
-
-export interface BoxEntity {
+/** Подвижный деревянный ящик (Sokoban-механика: толкается игроком, удерживает кнопки, телепортируется). */
+export interface CrateEntity {
   readonly id: string;
   readonly pos: GridPos;
-  readonly kind: BoxKind;
 }
 
+/** Патрулирующий монстр-баг: ходит по прямой, разворачивается от преград, перекусывает открытый кабель. */
 export interface MonsterEntity {
   readonly id: string;
   readonly pos: GridPos;
   readonly dir: GridDirection;
 }
 
+/** Промежуточный коммутационный узел-репитер в режиме `PLAY`. */
 export interface RepeaterNode {
   readonly id: string;
   readonly pos: GridPos;
   readonly isConnected: boolean;
 }
 
+/** Цвет портала для многоразовой портальной пушки. */
 export type PortalColor = 'ORANGE' | 'BLUE';
 
+/** Активная пара порталов на поле (схлопывается после одной телепортации сущности). */
 export interface PortalPair {
   readonly orange: GridPos | null;
   readonly blue: GridPos | null;
 }
 
+/** Один наземный сегмент проложенного оптоволоконного кабеля между соседними клетками. */
 export interface CableSegment {
   readonly from: GridPos;
   readonly to: GridPos;
 }
 
+/**
+ * Полное описание геометрии и объектов уровня (редактируемое в `EDIT` и сериализуемое в `CABLIVERY:...`).
+ *
+ * Инварианты структуры:
+ * - Все массивы коллекций обязательны (пустые массивы вместо `undefined`).
+ * - Ключ каждого барьера из `barriers` обязательно присутствует в `edges` (барьер всегда стоит на мостике).
+ * - Неподвижные стены (`walls`) и подвижные ящики (`crates`) разделены: стены статичны и визуально
+ *   автосоединяются в единые блоки, а ящики участвуют в физике толкания и истории ходов.
+ */
 export interface LevelData {
   readonly width: number;
   readonly height: number;
   readonly tiles: GridPos[];
   readonly edges: EdgeKey[];
-  readonly barriers?: BarrierEdge[];
+  readonly barriers: BarrierEdge[];
   readonly playerStart: GridPos | null;
   readonly exitPos: GridPos | null;
-  readonly exitChannel?: SignalChannel | null;
-  readonly portalGunPos?: GridPos | null;
-  readonly boxes: BoxEntity[];
+  readonly exitChannel: SignalChannel | null;
+  readonly portalGunPos: GridPos | null;
+  readonly crates: CrateEntity[];
+  readonly walls: GridPos[];
   readonly monsters: MonsterEntity[];
-  readonly repeaters?: GridPos[];
-  readonly spoolStands?: GridPos[];
-  readonly pressurePlates?: PressurePlate[];
-  readonly maxCableLength?: number;
-  readonly hardcoreMode?: boolean;
+  readonly repeaters: GridPos[];
+  readonly spoolStands: GridPos[];
+  readonly pressurePlates: PressurePlate[];
+  readonly maxCableLength: number | null;
+  readonly hardcoreMode: boolean;
 }
 
+/** Статус текущей игровой сессии в режиме `PLAY`. */
 export type GameStatus = 'PLAYING' | 'VICTORY' | 'DEFEAT';
 
+/** Причина поражения: прямой контакт с монстром-багом либо перекушенный им кабель/муфта/катушка. */
 export type DefeatReason = 'MONSTER_CAUGHT' | 'CABLE_CUT';
 
+/** Событие последнего действия в `PLAY` (используется для контекстных подсказок интерфейса). */
 export type GameStepEvent =
   | 'INIT'
   | 'MOVED'
-  | 'PUSHED_BOX'
+  | 'PUSHED_CRATE'
   | 'TELEPORTED_PLAYER'
-  | 'TELEPORTED_BOX'
+  | 'TELEPORTED_CRATE'
   | 'PORTAL_PLACED'
   | 'PORTAL_GUN_PICKED'
   | 'SPOOL_DROPPED'
   | 'SPOOL_PICKED'
-  | 'CABLE_LIMIT_REACHED'
   | 'EXIT_LOCKED_REPEATERS'
   | 'EXIT_LOCKED_CHANNEL'
   | 'EXIT_WITHOUT_SPOOL'
   | 'UNDO';
 
+/**
+ * Снимок изменяемой части состояния раунда для пошагового стека `Undo`.
+ * Статичная геометрия уровня (`tiles`, `edges`, `walls`, `spoolStands` и т.д.) сюда не дублируется.
+ */
 export interface GameSnapshot {
   readonly playerPos: GridPos;
-  readonly boxes: BoxEntity[];
+  readonly crates: CrateEntity[];
   readonly monsters: MonsterEntity[];
   readonly repeaters: RepeaterNode[];
   readonly portals: PortalPair;
@@ -118,22 +162,25 @@ export interface GameSnapshot {
   readonly lastEvent: GameStepEvent;
 }
 
+/** Полное состояние активного раунда в режиме `PLAY` (статичная карта + динамический снимок + стек `history`). */
 export interface GameState extends GameSnapshot {
   readonly width: number;
   readonly height: number;
   readonly tiles: GridPos[];
   readonly edges: EdgeKey[];
   readonly barriers: BarrierEdge[];
+  readonly walls: GridPos[];
   readonly spoolStands: GridPos[];
   readonly pressurePlates: PressurePlate[];
   readonly playerStart: GridPos | null;
   readonly exitPos: GridPos | null;
   readonly exitChannel: SignalChannel | null;
-  readonly maxCableLength?: number;
+  readonly maxCableLength: number | null;
   readonly hardcoreMode: boolean;
   readonly history: GameSnapshot[];
 }
 
+/** Дискретные действия игрока в режиме `PLAY` (удобно для редьюсерного вызова `applyGameAction`). */
 export type GameAction =
   | { readonly type: 'MOVE'; readonly direction: GridDirection }
   | { readonly type: 'PLACE_PORTAL'; readonly color: PortalColor; readonly target: GridPos }
@@ -141,6 +188,7 @@ export type GameAction =
   | { readonly type: 'UNDO' }
   | { readonly type: 'RESTART'; readonly level: LevelData };
 
+/** Инструменты нижней палитры конструктора уровней (`EDIT`). */
 export type EditorTool =
   | 'TILE'
   | 'EDGE'
@@ -150,10 +198,11 @@ export type EditorTool =
   | 'SPOOL_STAND'
   | 'BUTTON'
   | 'PORTAL_GUN'
-  | 'GREEN_BOX'
-  | 'RED_BOX'
+  | 'CRATE'
+  | 'WALL'
   | 'MONSTER';
 
+/** Запись уровня в локальном хранилище `AsyncStorage`. */
 export interface StoredLevel {
   readonly id: string;
   readonly title: string;
@@ -162,6 +211,7 @@ export interface StoredLevel {
   readonly data: LevelData;
 }
 
+/** Результат проверки готовности уровня перед запуском режима `PLAY`. */
 export interface LevelValidationResult {
   readonly valid: boolean;
   readonly reason?: string;
