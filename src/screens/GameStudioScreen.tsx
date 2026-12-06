@@ -111,13 +111,13 @@ const EDITOR_TOOLS: readonly ToolDescriptor[] = [
   },
   {
     id: 'GREEN_BOX',
-    label: 'Green Box',
-    hint: 'ТАП: ПОСТАВИТЬ / УБРАТЬ ПОДВИЖНЫЙ ЗЕЛЁНЫЙ ЯЩИК',
+    label: 'Box',
+    hint: 'ТАП: ПОСТАВИТЬ / УБРАТЬ ПОДВИЖНЫЙ ДЕРЕВЯННЫЙ ЯЩИК',
   },
   {
     id: 'RED_BOX',
-    label: 'Red Box',
-    hint: 'ТАП: ПОСТАВИТЬ / УБРАТЬ НЕПОДВИЖНЫЙ КРАСНЫЙ ЯЩИК',
+    label: 'Wall',
+    hint: 'ТАП: ПОСТАВИТЬ / УБРАТЬ СТЕНУ (АВТОСОЕДИНЕНИЕ)',
   },
   {
     id: 'MONSTER',
@@ -285,32 +285,61 @@ const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
       return (
         <Svg width={18} height={18} viewBox="0 0 18 18">
           <Rect
-            x={3}
-            y={3}
-            width={12}
-            height={12}
-            fill={SWISS_COLORS.greenTop}
+            x={2.5}
+            y={2.5}
+            width={13}
+            height={13}
+            fill={SWISS_COLORS.crateTop}
             stroke={stroke}
-            strokeWidth={1.6}
+            strokeWidth={1.5}
           />
-          <Line x1={6} y1={9} x2={12} y2={9} stroke={SWISS_COLORS.white} strokeWidth={1.6} />
-          <Line x1={9} y1={6} x2={9} y2={12} stroke={SWISS_COLORS.white} strokeWidth={1.6} />
+          <Rect
+            x={5}
+            y={5}
+            width={8}
+            height={8}
+            fill={SWISS_COLORS.crateLeft}
+            stroke={SWISS_COLORS.crateBrace}
+            strokeWidth={1.2}
+          />
+          <Line
+            x1={5}
+            y1={13}
+            x2={13}
+            y2={5}
+            stroke={SWISS_COLORS.crateBrace}
+            strokeWidth={1.3}
+            strokeLinecap="round"
+          />
         </Svg>
       );
     case 'RED_BOX':
       return (
         <Svg width={18} height={18} viewBox="0 0 18 18">
-          <Rect
-            x={3}
-            y={3}
-            width={12}
-            height={12}
-            fill={SWISS_COLORS.redTop}
+          {/* Левая грань стены */}
+          <Polygon
+            points="2,8.5 9,12 9,16 2,12.5"
+            fill={SWISS_COLORS.wallLeft}
             stroke={stroke}
-            strokeWidth={1.6}
+            strokeWidth={1.3}
+            strokeLinejoin="round"
           />
-          <Line x1={6} y1={6} x2={12} y2={12} stroke={SWISS_COLORS.white} strokeWidth={1.8} />
-          <Line x1={12} y1={6} x2={6} y2={12} stroke={SWISS_COLORS.white} strokeWidth={1.8} />
+          {/* Правая грань стены */}
+          <Polygon
+            points="9,12 16,8.5 16,12.5 9,16"
+            fill={SWISS_COLORS.wallRight}
+            stroke={stroke}
+            strokeWidth={1.3}
+            strokeLinejoin="round"
+          />
+          {/* Верхняя грань стены */}
+          <Polygon
+            points="9,5 16,8.5 9,12 2,8.5"
+            fill={SWISS_COLORS.wallTop}
+            stroke={stroke}
+            strokeWidth={1.3}
+            strokeLinejoin="round"
+          />
         </Svg>
       );
     case 'MONSTER':

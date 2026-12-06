@@ -1022,13 +1022,11 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
 
     if (nextStatus === 'PLAYING') {
       const cableDamaged = nextMonsters.some((m) => {
-        if (hasCableJackAt(nextCableJacks, m.pos)) {
-          return false;
-        }
         const steppedOnCable = hasSurfaceCableAt(nextCablePath, m.pos);
+        const steppedOnJack = hasCableJackAt(nextCableJacks, m.pos);
         const steppedOnSpool =
           state.spoolPos !== null && samePos(m.pos, state.spoolPos);
-        return steppedOnCable || steppedOnSpool;
+        return steppedOnCable || steppedOnJack || steppedOnSpool;
       });
 
       if (cableDamaged) {

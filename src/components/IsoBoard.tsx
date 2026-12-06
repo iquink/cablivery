@@ -69,6 +69,13 @@ export const SWISS_COLORS = {
   redTop: '#D9381E',
   redLeft: '#BD2F18',
   redRight: '#982411',
+  wallTop: '#B8BFC7',
+  wallLeft: '#959DA6',
+  wallRight: '#7A828C',
+  crateTop: '#E0A458',
+  crateLeft: '#C4863D',
+  crateRight: '#A66D2B',
+  crateBrace: '#5C3A14',
   orangePortal: '#FF5500',
   bluePortal: '#0066FF',
   monsterEye: '#FF331F',
@@ -348,6 +355,23 @@ type GroundRenderItem =
       readonly barrierChannel: SignalChannel | null;
     };
 
+interface WallSubBlock {
+  readonly key: string;
+  readonly iu: number;
+  readonly iv: number;
+  readonly fx0: number;
+  readonly fx1: number;
+  readonly fy0: number;
+  readonly fy1: number;
+  readonly hasNegX: boolean;
+  readonly hasPosX: boolean;
+  readonly hasNegY: boolean;
+  readonly hasPosY: boolean;
+  readonly diagNegXPosY: boolean;
+  readonly diagPosXNegY: boolean;
+  readonly diagPosXPosY: boolean;
+}
+
 type ElevatedRenderItem =
   | {
       readonly kind: 'BARRIER_WALL';
@@ -359,6 +383,12 @@ type ElevatedRenderItem =
       readonly edgeKey: EdgeKey;
       readonly channel: SignalChannel;
       readonly openProgress: number;
+    }
+  | {
+      readonly kind: 'WALL_BLOCK';
+      readonly depth: number;
+      readonly tie: number;
+      readonly block: WallSubBlock;
     }
   | {
       readonly kind: 'SPOOL_STAND';
@@ -387,7 +417,7 @@ type ElevatedRenderItem =
       readonly pos: GridPos;
     }
   | {
-      readonly kind: 'BOX';
+      readonly kind: 'CRATE';
       readonly depth: number;
       readonly tie: number;
       readonly box: BoxEntity;
@@ -1143,13 +1173,76 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       });
     }
 
+    // Разделяем ящики: GREEN — подвижные деревянные ящики, RED — приподнятые серые стены с автосоединением
+    const wallCellSet = new Set<string>();
     for (const box of boxes) {
-      if (hasTile(tiles, box.pos)) {
+      if (!hasTile(tiles, box.pos)) continue;
+      if (box.kind === 'RED') {
+        wallCellSet.add(`${box.pos.x},${box.pos.y}`);
+      } else {
         items.push({
-          kind: 'BOX',
+          kind: 'CRATE',
           depth: box.pos.x + box.pos.y,
           tie: box.pos.x + 0.01,
           box,
+        });
+      }
+    }
+
+    if (wallCellSet.size > 0) {
+      const hasWallCell = (x: number, y: number) => wallCellSet.has(`${x},${y}`);
+      const subOccupied = new Set<string>();
+
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          if (!hasWallCell(x, y)) continue;
+          subOccupied.add(`${2 * x},${2 * y}`);
+          if (hasWallCell(x + 1, y)) {
+            subOccupied.add(`${2 * x + 1},${2 * y}`);
+          }
+          if (hasWallCell(x, y + 1)) {
+            subOccupied.add(`${2 * x},${2 * y + 1}`);
+          }
+          if (
+            hasWallCell(x + 1, y) &&
+            hasWallCell(x, y + 1) &&
+            hasWallCell(x + 1, y + 1)
+          ) {
+            subOccupied.add(`${2 * x + 1},${2 * y + 1}`);
+          }
+        }
+      }
+
+      const isSubOcc = (iu: number, iv: number) =>
+        subOccupied.has(`${iu},${iv}`);
+
+      for (const subKey of subOccupied) {
+        const [iuStr, ivStr] = subKey.split(',');
+        const iu = Number(iuStr);
+        const iv = Number(ivStr);
+        const cxGrid = iu * 0.5;
+        const cyGrid = iv * 0.5;
+        const block: WallSubBlock = {
+          key: subKey,
+          iu,
+          iv,
+          fx0: cxGrid - 0.25,
+          fx1: cxGrid + 0.25,
+          fy0: cyGrid - 0.25,
+          fy1: cyGrid + 0.25,
+          hasNegX: isSubOcc(iu - 1, iv),
+          hasPosX: isSubOcc(iu + 1, iv),
+          hasNegY: isSubOcc(iu, iv - 1),
+          hasPosY: isSubOcc(iu, iv + 1),
+          diagNegXPosY: isSubOcc(iu - 1, iv + 1),
+          diagPosXNegY: isSubOcc(iu + 1, iv - 1),
+          diagPosXPosY: isSubOcc(iu + 1, iv + 1),
+        };
+        items.push({
+          kind: 'WALL_BLOCK',
+          depth: (iu + iv) * 0.5,
+          tie: cxGrid + 0.008,
+          block,
         });
       }
     }
@@ -1183,6 +1276,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     boxes,
     monsters,
     tiles,
+    width,
+    height,
   ]);
 
   const emptyEditSlots = useMemo<GridPos[]>(() => {
@@ -1560,19 +1655,13 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       [cx - hw, cy + slabDepth],
     ];
 
-    const isStartShield = samePos(pos, playerStart);
     const isExit = samePos(pos, exitPos);
     const isOrangePortal = samePos(pos, portals.orange);
     const isBluePortal = samePos(pos, portals.blue);
-    const hasJack = mode === 'PLAY' && hasCableJackAt(cableJacks, pos);
     const isEdgeSelected =
       mode === 'EDIT' &&
       activeEditorTool === 'EDGE' &&
       samePos(pos, selectedEdgeStart);
-
-    const jackX = cx + hw * 0.34;
-    const jackY = cy + hh * 0.14;
-    const jackHalf = Math.max(4, hw * 0.13);
 
     const exitChanColor = exitChannel ? CHANNEL_COLORS[exitChannel] : null;
     const exitChanActive =
@@ -1594,18 +1683,6 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
           strokeWidth={2}
           strokeLinejoin="round"
         />
-
-        {isStartShield && mode === 'PLAY' && (
-          <Rect
-            x={cx - hw * 0.42 - 3.5}
-            y={cy - hh * 0.18 - 3.5}
-            width={7}
-            height={7}
-            fill={SWISS_COLORS.white}
-            stroke={SWISS_COLORS.ink}
-            strokeWidth={1.6}
-          />
-        )}
 
         {isEdgeSelected && (
           <Polygon
@@ -1722,36 +1799,6 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 />
               </G>
             )}
-          </G>
-        )}
-
-        {hasJack && (
-          <G>
-            <Line
-              x1={cx}
-              y1={cy}
-              x2={jackX}
-              y2={jackY}
-              stroke={SWISS_COLORS.ink}
-              strokeWidth={3}
-              strokeLinecap="round"
-            />
-            <Rect
-              x={jackX - jackHalf}
-              y={jackY - jackHalf}
-              width={jackHalf * 2}
-              height={jackHalf * 2}
-              fill={SWISS_COLORS.white}
-              stroke={SWISS_COLORS.ink}
-              strokeWidth={1.8}
-            />
-            <Rect
-              x={jackX - jackHalf * 0.42}
-              y={jackY - jackHalf * 0.42}
-              width={jackHalf * 0.84}
-              height={jackHalf * 0.84}
-              fill={SWISS_COLORS.orangePortal}
-            />
           </G>
         )}
 
@@ -2656,99 +2703,308 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     );
   };
 
-  const renderBoxCube = (box: BoxEntity) => {
-    const g = getCubeGeometry(box.pos);
-    const isGreen = box.kind === 'GREEN';
-    const topFill = isGreen ? SWISS_COLORS.greenTop : SWISS_COLORS.redTop;
-    const leftFill = isGreen ? SWISS_COLORS.greenLeft : SWISS_COLORS.redLeft;
-    const rightFill = isGreen ? SWISS_COLORS.greenRight : SWISS_COLORS.redRight;
+  // Приподнятый серый блок архитектурной стены (14–18 px) с бесшовным автосоединением соседей
+  const renderWallSubBlock = (block: WallSubBlock) => {
+    const wallH = clamp(baseStepX * 0.35, 14, 18);
+    const baseOffsetY = hh * 0.04;
 
-    const ax = g.cw * 0.44;
-    const ay = g.ch * 0.44;
+    const pTopRaw = gridToWorld(block.fx0, block.fy0, baseStepX);
+    const pRightRaw = gridToWorld(block.fx1, block.fy0, baseStepX);
+    const pBotRaw = gridToWorld(block.fx1, block.fy1, baseStepX);
+    const pLeftRaw = gridToWorld(block.fx0, block.fy1, baseStepX);
+
+    const bTop: [number, number] = [pTopRaw.wx, pTopRaw.wy + baseOffsetY];
+    const bRight: [number, number] = [pRightRaw.wx, pRightRaw.wy + baseOffsetY];
+    const bBot: [number, number] = [pBotRaw.wx, pBotRaw.wy + baseOffsetY];
+    const bLeft: [number, number] = [pLeftRaw.wx, pLeftRaw.wy + baseOffsetY];
+
+    const tTop: [number, number] = [bTop[0], bTop[1] - wallH];
+    const tRight: [number, number] = [bRight[0], bRight[1] - wallH];
+    const tBot: [number, number] = [bBot[0], bBot[1] - wallH];
+    const tLeft: [number, number] = [bLeft[0], bLeft[1] - wallH];
+
+    const showLeftFace = !block.hasPosY;
+    const showRightFace = !block.hasPosX;
+
+    return (
+      <G key={`wall-${block.key}`}>
+        {/* Левая передняя грань (#959DA6) — скрыта, если снизу-слева есть продолжение стены */}
+        {showLeftFace && (
+          <G>
+            <Polygon
+              points={pointsAttr([tLeft, tBot, bBot, bLeft])}
+              fill={SWISS_COLORS.wallLeft}
+              stroke={SWISS_COLORS.wallLeft}
+              strokeWidth={0.6}
+              strokeLinejoin="miter"
+            />
+            <Line
+              x1={bLeft[0]}
+              y1={bLeft[1]}
+              x2={bBot[0]}
+              y2={bBot[1]}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.6}
+              strokeLinecap="round"
+            />
+            {(!block.hasNegX || block.diagNegXPosY) && (
+              <Line
+                x1={tLeft[0]}
+                y1={tLeft[1]}
+                x2={bLeft[0]}
+                y2={bLeft[1]}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            )}
+            {block.hasPosX && block.diagPosXPosY && (
+              <Line
+                x1={tBot[0]}
+                y1={tBot[1]}
+                x2={bBot[0]}
+                y2={bBot[1]}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            )}
+          </G>
+        )}
+
+        {/* Правая передняя грань (#7A828C) — скрыта, если снизу-справа есть продолжение стены */}
+        {showRightFace && (
+          <G>
+            <Polygon
+              points={pointsAttr([tBot, tRight, bRight, bBot])}
+              fill={SWISS_COLORS.wallRight}
+              stroke={SWISS_COLORS.wallRight}
+              strokeWidth={0.6}
+              strokeLinejoin="miter"
+            />
+            <Line
+              x1={bBot[0]}
+              y1={bBot[1]}
+              x2={bRight[0]}
+              y2={bRight[1]}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.6}
+              strokeLinecap="round"
+            />
+            {(!block.hasNegY || block.diagPosXNegY) && (
+              <Line
+                x1={tRight[0]}
+                y1={tRight[1]}
+                x2={bRight[0]}
+                y2={bRight[1]}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            )}
+            {!block.hasPosY && (
+              <Line
+                x1={tBot[0]}
+                y1={tBot[1]}
+                x2={bBot[0]}
+                y2={bBot[1]}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            )}
+            {block.hasPosY && block.diagPosXPosY && (
+              <Line
+                x1={tBot[0]}
+                y1={tBot[1]}
+                x2={bBot[0]}
+                y2={bBot[1]}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            )}
+          </G>
+        )}
+
+        {/* Верхняя грань стены (#B8BFC7) без внутренних разделительных линий между соседями */}
+        <Polygon
+          points={pointsAttr([tTop, tRight, tBot, tLeft])}
+          fill={SWISS_COLORS.wallTop}
+          stroke={SWISS_COLORS.wallTop}
+          strokeWidth={0.7}
+          strokeLinejoin="miter"
+        />
+        {!block.hasNegX && (
+          <Line
+            x1={tTop[0]}
+            y1={tTop[1]}
+            x2={tLeft[0]}
+            y2={tLeft[1]}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+        )}
+        {!block.hasNegY && (
+          <Line
+            x1={tTop[0]}
+            y1={tTop[1]}
+            x2={tRight[0]}
+            y2={tRight[1]}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+        )}
+        {!block.hasPosY && (
+          <Line
+            x1={tLeft[0]}
+            y1={tLeft[1]}
+            x2={tBot[0]}
+            y2={tBot[1]}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+        )}
+        {!block.hasPosX && (
+          <Line
+            x1={tBot[0]}
+            y1={tBot[1]}
+            x2={tRight[0]}
+            y2={tRight[1]}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+        )}
+      </G>
+    );
+  };
+
+  // Классический подвижный деревянный портовый ящик в стиле Swiss Sokoban
+  const renderWoodenCrate = (box: BoxEntity) => {
+    const g = getCubeGeometry(box.pos);
+    const bilerp = (
+      p00: [number, number],
+      p10: [number, number],
+      p11: [number, number],
+      p01: [number, number],
+      u: number,
+      v: number,
+    ): [number, number] => [
+      (1 - u) * (1 - v) * p00[0] +
+        u * (1 - v) * p10[0] +
+        u * v * p11[0] +
+        (1 - u) * v * p01[0],
+      (1 - u) * (1 - v) * p00[1] +
+        u * (1 - v) * p10[1] +
+        u * v * p11[1] +
+        (1 - u) * v * p01[1],
+    ];
+
+    const m = 0.2;
+    const [t00, t10, t11, t01] = g.topFace;
+    const topFrame: [number, number][] = [
+      bilerp(t00, t10, t11, t01, m, m),
+      bilerp(t00, t10, t11, t01, 1 - m, m),
+      bilerp(t00, t10, t11, t01, 1 - m, 1 - m),
+      bilerp(t00, t10, t11, t01, m, 1 - m),
+    ];
+
+    const [l00, l10, l11, l01] = g.leftFace;
+    const leftFrame: [number, number][] = [
+      bilerp(l00, l10, l11, l01, m, m),
+      bilerp(l00, l10, l11, l01, 1 - m, m),
+      bilerp(l00, l10, l11, l01, 1 - m, 1 - m),
+      bilerp(l00, l10, l11, l01, m, 1 - m),
+    ];
+
+    const [r00, r10, r11, r01] = g.rightFace;
+    const rightFrame: [number, number][] = [
+      bilerp(r00, r10, r11, r01, m, m),
+      bilerp(r00, r10, r11, r01, 1 - m, m),
+      bilerp(r00, r10, r11, r01, 1 - m, 1 - m),
+      bilerp(r00, r10, r11, r01, m, 1 - m),
+    ];
 
     return (
       <G key={`box-${box.id}`}>
+        {/* Левая грань ящика (#C4863D) + рама и диагональная распорка */}
         <Polygon
           points={pointsAttr(g.leftFace)}
-          fill={leftFill}
+          fill={SWISS_COLORS.crateLeft}
           stroke={SWISS_COLORS.ink}
-          strokeWidth={2}
+          strokeWidth={1.5}
           strokeLinejoin="round"
         />
         <Polygon
-          points={pointsAttr(g.rightFace)}
-          fill={rightFill}
-          stroke={SWISS_COLORS.ink}
-          strokeWidth={2}
+          points={pointsAttr(leftFrame)}
+          fill="none"
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.15}
           strokeLinejoin="round"
         />
-        <Polygon
-          points={pointsAttr(g.topFace)}
-          fill={topFill}
-          stroke={SWISS_COLORS.ink}
-          strokeWidth={2}
-          strokeLinejoin="round"
+        <Line
+          x1={leftFrame[3][0]}
+          y1={leftFrame[3][1]}
+          x2={leftFrame[1][0]}
+          y2={leftFrame[1][1]}
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.2}
+          strokeLinecap="round"
         />
 
-        {isGreen ? (
-          <G>
-            <Line
-              x1={g.cx - ax * 0.85}
-              y1={g.topMidY - ay * 0.85}
-              x2={g.cx + ax * 0.85}
-              y2={g.topMidY + ay * 0.85}
-              stroke={SWISS_COLORS.white}
-              strokeWidth={1.8}
-              strokeLinecap="round"
-            />
-            <Line
-              x1={g.cx + ax * 0.85}
-              y1={g.topMidY - ay * 0.85}
-              x2={g.cx - ax * 0.85}
-              y2={g.topMidY + ay * 0.85}
-              stroke={SWISS_COLORS.white}
-              strokeWidth={1.8}
-              strokeLinecap="round"
-            />
-            <Polygon
-              points={pointsAttr(
-                diamondPoints(g.cx, g.topMidY, g.cw * 0.2, g.ch * 0.2),
-              )}
-              fill={topFill}
-              stroke={SWISS_COLORS.white}
-              strokeWidth={1.5}
-            />
-          </G>
-        ) : (
-          <G>
-            <Polygon
-              points={pointsAttr(
-                diamondPoints(g.cx, g.topMidY, g.cw * 0.56, g.ch * 0.56),
-              )}
-              fill="none"
-              stroke={SWISS_COLORS.white}
-              strokeWidth={1.5}
-            />
-            <Line
-              x1={g.cx - g.cw * 0.36}
-              y1={g.topMidY}
-              x2={g.cx + g.cw * 0.36}
-              y2={g.topMidY}
-              stroke={SWISS_COLORS.white}
-              strokeWidth={2}
-              strokeLinecap="round"
-            />
-            <Line
-              x1={g.cx}
-              y1={g.topMidY - g.ch * 0.36}
-              x2={g.cx}
-              y2={g.topMidY + g.ch * 0.36}
-              stroke={SWISS_COLORS.white}
-              strokeWidth={2}
-              strokeLinecap="round"
-            />
-          </G>
-        )}
+        {/* Правая грань ящика (#A66D2B) + рама и диагональная распорка */}
+        <Polygon
+          points={pointsAttr(g.rightFace)}
+          fill={SWISS_COLORS.crateRight}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(rightFrame)}
+          fill="none"
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.15}
+          strokeLinejoin="round"
+        />
+        <Line
+          x1={rightFrame[0][0]}
+          y1={rightFrame[0][1]}
+          x2={rightFrame[2][0]}
+          y2={rightFrame[2][1]}
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.2}
+          strokeLinecap="round"
+        />
+
+        {/* Верхняя грань ящика (#E0A458) + рама и диагональная распорка */}
+        <Polygon
+          points={pointsAttr(g.topFace)}
+          fill={SWISS_COLORS.crateTop}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points={pointsAttr(topFrame)}
+          fill="none"
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.25}
+          strokeLinejoin="round"
+        />
+        <Line
+          x1={topFrame[3][0]}
+          y1={topFrame[3][1]}
+          x2={topFrame[1][0]}
+          y2={topFrame[1][1]}
+          stroke={SWISS_COLORS.crateBrace}
+          strokeWidth={1.35}
+          strokeLinecap="round"
+        />
       </G>
     );
   };
@@ -2972,46 +3228,116 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                   </G>
                 )}
 
-              {/* 5. Трасса проложенного оптоволоконного кабеля на поверхности */}
-              {mode === 'PLAY' && cablePath.length > 0 && (
-                <G>
-                  {cablePath.map((seg, idx) => {
-                    const p1 = gridToWorld(seg.from.x, seg.from.y, baseStepX);
-                    const p2 = gridToWorld(seg.to.x, seg.to.y, baseStepX);
-                    return (
-                      <Line
-                        key={`cable-seg-${idx}`}
-                        x1={p1.wx}
-                        y1={p1.wy}
-                        x2={p2.wx}
-                        y2={p2.wy}
-                        stroke={SWISS_COLORS.ink}
-                        strokeWidth={4}
-                        strokeLinecap="round"
-                      />
-                    );
-                  })}
-                  {cabledNodePositions.map((node) => {
-                    const { wx, wy } = gridToWorld(node.x, node.y, baseStepX);
-                    return (
-                      <G key={`cable-node-${node.x}-${node.y}`}>
-                        <Circle
-                          cx={wx}
-                          cy={wy}
-                          r={4.5}
-                          fill={SWISS_COLORS.white}
+              {/* 5. Трасса проложенного оптоволоконного кабеля, стартовый терминал и центрированные портальные муфты */}
+              {mode === 'PLAY' &&
+                (cablePath.length > 0 ||
+                  cableJacks.length > 0 ||
+                  (playerStart !== null && hasTile(tiles, playerStart))) && (
+                  <G>
+                    {cablePath.map((seg, idx) => {
+                      const p1 = gridToWorld(
+                        seg.from.x,
+                        seg.from.y,
+                        baseStepX,
+                      );
+                      const p2 = gridToWorld(seg.to.x, seg.to.y, baseStepX);
+                      return (
+                        <Line
+                          key={`cable-seg-${idx}`}
+                          x1={p1.wx}
+                          y1={p1.wy}
+                          x2={p2.wx}
+                          y2={p2.wy}
+                          stroke={SWISS_COLORS.ink}
+                          strokeWidth={4}
+                          strokeLinecap="round"
                         />
-                        <Circle
-                          cx={wx}
-                          cy={wy}
-                          r={3.3}
-                          fill={SWISS_COLORS.ink}
-                        />
-                      </G>
-                    );
-                  })}
-                </G>
-              )}
+                      );
+                    })}
+                    {cabledNodePositions.map((node) => {
+                      if (
+                        hasCableJackAt(cableJacks, node) ||
+                        samePos(node, playerStart)
+                      ) {
+                        return null;
+                      }
+                      const { wx, wy } = gridToWorld(node.x, node.y, baseStepX);
+                      return (
+                        <G key={`cable-node-${node.x}-${node.y}`}>
+                          <Circle
+                            cx={wx}
+                            cy={wy}
+                            r={4.5}
+                            fill={SWISS_COLORS.white}
+                          />
+                          <Circle
+                            cx={wx}
+                            cy={wy}
+                            r={3.3}
+                            fill={SWISS_COLORS.ink}
+                          />
+                        </G>
+                      );
+                    })}
+                    {playerStart !== null &&
+                      hasTile(tiles, playerStart) &&
+                      !hasCableJackAt(cableJacks, playerStart) && (() => {
+                        const { wx: cx, wy: cy } = gridToWorld(
+                          playerStart.x,
+                          playerStart.y,
+                          baseStepX,
+                        );
+                        return (
+                          <Rect
+                            key={`cable-start-${playerStart.x}-${playerStart.y}`}
+                            x={cx - 3.5}
+                            y={cy - 3.5}
+                            width={7}
+                            height={7}
+                            fill={SWISS_COLORS.white}
+                            stroke={SWISS_COLORS.ink}
+                            strokeWidth={1.6}
+                          />
+                        );
+                      })()}
+                    {cableJacks.map((jackPos, idx) => {
+                      if (!hasTile(tiles, jackPos)) return null;
+                      const { wx: cx, wy: cy } = gridToWorld(
+                        jackPos.x,
+                        jackPos.y,
+                        baseStepX,
+                      );
+                      const jackHalf = Math.max(5.2, hw * 0.165);
+                      const innerHalf = jackHalf * 0.56;
+                      const indicatorColor =
+                        idx % 2 === 0
+                          ? SWISS_COLORS.orangePortal
+                          : SWISS_COLORS.bluePortal;
+                      return (
+                        <G key={`cable-jack-${jackPos.x}-${jackPos.y}`}>
+                          <Rect
+                            x={cx - jackHalf}
+                            y={cy - jackHalf}
+                            width={jackHalf * 2}
+                            height={jackHalf * 2}
+                            fill={SWISS_COLORS.white}
+                            stroke={SWISS_COLORS.ink}
+                            strokeWidth={1.8}
+                          />
+                          <Rect
+                            x={cx - innerHalf}
+                            y={cy - innerHalf}
+                            width={innerHalf * 2}
+                            height={innerHalf * 2}
+                            fill={indicatorColor}
+                            stroke={SWISS_COLORS.ink}
+                            strokeWidth={1}
+                          />
+                        </G>
+                      );
+                    })}
+                  </G>
+                )}
 
               {/* 6. Промежуточные коммутационные узлы (Репитеры) поверх трассы кабеля */}
               {sortedRepeaters.map((rep) => renderRepeaterNode(rep))}
@@ -3097,6 +3423,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                       item.channel,
                       item.openProgress,
                     );
+                  case 'WALL_BLOCK':
+                    return renderWallSubBlock(item.block);
                   case 'SPOOL_STAND':
                     return renderSpoolStand(item.pos, item.hasMountedSpool);
                   case 'PORTAL_GUN':
@@ -3105,8 +3433,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                     return renderFloorSpool(item.pos, item.besidePlayer);
                   case 'PLAYER':
                     return renderPlayerCube(item.pos);
-                  case 'BOX':
-                    return renderBoxCube(item.box);
+                  case 'CRATE':
+                    return renderWoodenCrate(item.box);
                   case 'MONSTER':
                     return renderMonsterCube(item.monster);
                 }
@@ -3169,8 +3497,8 @@ export const MiniLevelPreview: React.FC<{
           const hasMonster = level.monsters.some((m) => samePos(m.pos, t));
 
           let fillColor: string = SWISS_COLORS.white;
-          if (box?.kind === 'GREEN') fillColor = SWISS_COLORS.greenTop;
-          else if (box?.kind === 'RED') fillColor = SWISS_COLORS.redTop;
+          if (box?.kind === 'GREEN') fillColor = SWISS_COLORS.crateTop;
+          else if (box?.kind === 'RED') fillColor = SWISS_COLORS.wallTop;
           else if (hasMonster) fillColor = SWISS_COLORS.ink;
 
           return (
