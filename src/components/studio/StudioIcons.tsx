@@ -8,79 +8,35 @@ import Svg, {
   Rect,
 } from 'react-native-svg';
 import { EditorTool } from '../../types/game';
-import { CHANNEL_COLORS, SWISS_COLORS } from '../../theme/swissTheme';
+import {
+  BOARD_COLORS,
+  CHANNEL_COLORS,
+  LIGHT_SHELL_THEME,
+  ShellTheme,
+} from '../../theme/swissTheme';
 
-export interface ToolDescriptor {
-  readonly id: EditorTool;
-  readonly label: string;
-  readonly hint: string;
-}
-
-/** Описание 11 инструментов конструктора `EDIT` и их контекстных подсказок. */
-export const EDITOR_TOOLS: readonly ToolDescriptor[] = [
-  {
-    id: 'TILE',
-    label: 'Tile',
-    hint: 'ТАП: ПЛИТКА · 2 ПАЛЬЦА: ЗУМ И ПАНОРАМА',
-  },
-  {
-    id: 'EDGE',
-    label: 'Bridge',
-    hint: 'ТАП МЕЖДУ ПЛИТКАМИ: ПУСТО → МОСТИК → ЗАГРАЖДЕНИЕ A → B → C → ПУСТО',
-  },
-  {
-    id: 'PLAYER',
-    label: 'Player',
-    hint: 'ТАП ПО ПЛИТКЕ: УСТАНОВИТЬ СТАРТ ИГРОКА (ЩИТОК)',
-  },
-  {
-    id: 'EXIT',
-    label: 'Exit',
-    hint: 'ТАП ПО ПЛИТКЕ: УСТАНОВИТЬ ТЕРМИНАЛ ВЫХОДА',
-  },
-  {
-    id: 'REPEATER',
-    label: 'Repeater',
-    hint: 'ТАП ПО СВОБОДНОЙ ПЛИТКЕ: ПОСТАВИТЬ / УБРАТЬ УЗЕЛ-РЕПИТЕР',
-  },
-  {
-    id: 'SPOOL_STAND',
-    label: 'Spool Stand',
-    hint: 'ТАП ПО ПЛИТКЕ: ПОСТАВИТЬ / УБРАТЬ МОНТАЖНУЮ СТОЙКУ КАТУШКИ',
-  },
-  {
-    id: 'BUTTON',
-    label: 'Button',
-    hint: 'ТАП ПО ПЛИТКЕ: КНОПКА КАНАЛА A → B → C → УДАЛИТЬ',
-  },
-  {
-    id: 'PORTAL_GUN',
-    label: 'Portal Gun',
-    hint: 'ТАП ПО СВОБОДНОЙ ПЛИТКЕ: ПОСТАВИТЬ / ПЕРЕНЕСТИ / УБРАТЬ ПУШКУ',
-  },
-  {
-    id: 'CRATE',
-    label: 'Box',
-    hint: 'ТАП: ПОСТАВИТЬ / УБРАТЬ ПОДВИЖНЫЙ ДЕРЕВЯННЫЙ ЯЩИК',
-  },
-  {
-    id: 'WALL',
-    label: 'Wall',
-    hint: 'ТАП: ПОСТАВИТЬ / УБРАТЬ СТЕНУ (АВТОСОЕДИНЕНИЕ)',
-  },
-  {
-    id: 'MONSTER',
-    label: 'Monster',
-    hint: 'ТАП: ПОСТАВИТЬ / ПОВЕРНУТЬ НА 90° · УДЕРЖАНИЕ: УБРАТЬ',
-  },
+/** Фиксированный порядок 11 инструментов конструктора `EDIT` в нижней палитре. */
+export const EDITOR_TOOL_ORDER: readonly EditorTool[] = [
+  'TILE',
+  'EDGE',
+  'PLAYER',
+  'EXIT',
+  'REPEATER',
+  'SPOOL_STAND',
+  'BUTTON',
+  'PORTAL_GUN',
+  'CRATE',
+  'WALL',
+  'MONSTER',
 ];
 
-export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
-  tool,
-  active,
-}) => {
-  const stroke = active ? SWISS_COLORS.white : SWISS_COLORS.ink;
-  const invFill = active ? SWISS_COLORS.ink : SWISS_COLORS.white;
+export const ToolIcon: React.FC<{
+  readonly tool: EditorTool;
+  readonly active: boolean;
+  readonly shellTheme?: ShellTheme;
+}> = ({ tool, active, shellTheme = LIGHT_SHELL_THEME }) => {
+  const stroke = active ? shellTheme.accentText : shellTheme.textPrimary;
+  const invFill = active ? shellTheme.accentFill : shellTheme.surface;
 
   switch (tool) {
     case 'TILE':
@@ -131,11 +87,11 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
             y={3}
             width={12}
             height={12}
-            fill={SWISS_COLORS.white}
+            fill={BOARD_COLORS.white}
             stroke={stroke}
             strokeWidth={1.8}
           />
-          <Circle cx={9} cy={9} r={2.4} fill={SWISS_COLORS.ink} />
+          <Circle cx={9} cy={9} r={2.4} fill={BOARD_COLORS.ink} />
         </Svg>
       );
     case 'EXIT':
@@ -160,7 +116,7 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
             strokeWidth={1.7}
             strokeDasharray="3,2"
           />
-          <Circle cx={9} cy={9} r={2.6} fill={SWISS_COLORS.orangePortal} />
+          <Circle cx={9} cy={9} r={2.6} fill={BOARD_COLORS.orangePortal} />
         </Svg>
       );
     case 'SPOOL_STAND':
@@ -168,7 +124,7 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
         <Svg width={18} height={18} viewBox="0 0 18 18">
           <Polygon
             points="9,11 15,13.8 9,16.5 3,13.8"
-            fill={SWISS_COLORS.white}
+            fill={BOARD_COLORS.white}
             stroke={stroke}
             strokeWidth={1.5}
           />
@@ -177,8 +133,8 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
             y={3}
             width={3}
             height={10.5}
-            fill={SWISS_COLORS.white}
-            stroke={SWISS_COLORS.ink}
+            fill={BOARD_COLORS.white}
+            stroke={BOARD_COLORS.ink}
             strokeWidth={1.4}
           />
           <Line
@@ -204,7 +160,7 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
           <Polygon
             points="9,5.3 13,9 9,12.7 5,9"
             fill={CHANNEL_COLORS.A}
-            stroke={SWISS_COLORS.ink}
+            stroke={BOARD_COLORS.ink}
             strokeWidth={1.3}
           />
         </Svg>
@@ -218,7 +174,7 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
             width={10.5}
             height={8}
             rx={2}
-            fill={SWISS_COLORS.white}
+            fill={BOARD_COLORS.white}
             stroke={stroke}
             strokeWidth={1.6}
           />
@@ -231,8 +187,8 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
             strokeWidth={2}
             strokeLinecap="round"
           />
-          <Circle cx={6} cy={9} r={2} fill={SWISS_COLORS.orangePortal} />
-          <Circle cx={9.8} cy={9} r={2} fill={SWISS_COLORS.bluePortal} />
+          <Circle cx={6} cy={9} r={2} fill={BOARD_COLORS.orangePortal} />
+          <Circle cx={9.8} cy={9} r={2} fill={BOARD_COLORS.bluePortal} />
         </Svg>
       );
     case 'CRATE':
@@ -243,7 +199,7 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
             y={2.5}
             width={13}
             height={13}
-            fill={SWISS_COLORS.crateTop}
+            fill={BOARD_COLORS.crateTop}
             stroke={stroke}
             strokeWidth={1.5}
           />
@@ -252,8 +208,8 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
             y={5}
             width={8}
             height={8}
-            fill={SWISS_COLORS.crateLeft}
-            stroke={SWISS_COLORS.crateBrace}
+            fill={BOARD_COLORS.crateLeft}
+            stroke={BOARD_COLORS.crateBrace}
             strokeWidth={1.2}
           />
           <Line
@@ -261,7 +217,7 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
             y1={13}
             x2={13}
             y2={5}
-            stroke={SWISS_COLORS.crateBrace}
+            stroke={BOARD_COLORS.crateBrace}
             strokeWidth={1.3}
             strokeLinecap="round"
           />
@@ -272,21 +228,21 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
         <Svg width={18} height={18} viewBox="0 0 18 18">
           <Polygon
             points="2,8.5 9,12 9,16 2,12.5"
-            fill={SWISS_COLORS.wallLeft}
+            fill={BOARD_COLORS.wallLeft}
             stroke={stroke}
             strokeWidth={1.3}
             strokeLinejoin="round"
           />
           <Polygon
             points="9,12 16,8.5 16,12.5 9,16"
-            fill={SWISS_COLORS.wallRight}
+            fill={BOARD_COLORS.wallRight}
             stroke={stroke}
             strokeWidth={1.3}
             strokeLinejoin="round"
           />
           <Polygon
             points="9,5 16,8.5 9,12 2,8.5"
-            fill={SWISS_COLORS.wallTop}
+            fill={BOARD_COLORS.wallTop}
             stroke={stroke}
             strokeWidth={1.3}
             strokeLinejoin="round"
@@ -301,25 +257,63 @@ export const ToolIcon: React.FC<{ tool: EditorTool; active: boolean }> = ({
             y={3}
             width={12}
             height={12}
-            fill={SWISS_COLORS.ink}
+            fill={BOARD_COLORS.ink}
             stroke={stroke}
             strokeWidth={1.5}
           />
           <Polygon
             points="9,5 13,12 9,10.5 5,12"
-            fill={SWISS_COLORS.monsterEye}
+            fill={BOARD_COLORS.monsterEye}
           />
         </Svg>
       );
   }
 };
 
-export const FolderListIcon: React.FC = () => (
-  <Svg width={15} height={15} viewBox="0 0 16 16">
+export const MenuBurgerIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.white, size = 12 }) => (
+  <Svg width={size} height={size} viewBox="0 0 14 14">
+    <Line
+      x1={1.5}
+      y1={3}
+      x2={12.5}
+      y2={3}
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="square"
+    />
+    <Line
+      x1={1.5}
+      y1={7}
+      x2={12.5}
+      y2={7}
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="square"
+    />
+    <Line
+      x1={1.5}
+      y1={11}
+      x2={12.5}
+      y2={11}
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="square"
+    />
+  </Svg>
+);
+
+export const FolderListIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 15 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
     <Path
       d="M1.5 3.5 H6 L7.5 5 H14.5 V13 H1.5 Z"
       fill="none"
-      stroke={SWISS_COLORS.ink}
+      stroke={color}
       strokeWidth={1.7}
       strokeLinejoin="miter"
     />
@@ -328,7 +322,7 @@ export const FolderListIcon: React.FC = () => (
       y1={8}
       x2={11.5}
       y2={8}
-      stroke={SWISS_COLORS.ink}
+      stroke={color}
       strokeWidth={1.4}
     />
     <Line
@@ -336,44 +330,194 @@ export const FolderListIcon: React.FC = () => (
       y1={10.5}
       x2={9.5}
       y2={10.5}
-      stroke={SWISS_COLORS.ink}
+      stroke={color}
       strokeWidth={1.4}
     />
   </Svg>
 );
 
-export const GearIcon: React.FC = () => (
-  <Svg width={15} height={15} viewBox="0 0 16 16">
+export const GearIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 15 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
     <Circle
       cx={8}
       cy={8}
       r={4.2}
       fill="none"
-      stroke={SWISS_COLORS.ink}
+      stroke={color}
       strokeWidth={1.8}
     />
-    <Circle cx={8} cy={8} r={1.5} fill={SWISS_COLORS.ink} />
-    <Line x1={8} y1={1} x2={8} y2={3.1} stroke={SWISS_COLORS.ink} strokeWidth={1.8} />
-    <Line x1={8} y1={12.9} x2={8} y2={15} stroke={SWISS_COLORS.ink} strokeWidth={1.8} />
-    <Line x1={1} y1={8} x2={3.1} y2={8} stroke={SWISS_COLORS.ink} strokeWidth={1.8} />
-    <Line x1={12.9} y1={8} x2={15} y2={8} stroke={SWISS_COLORS.ink} strokeWidth={1.8} />
-    <Line x1={3.1} y1={3.1} x2={4.6} y2={4.6} stroke={SWISS_COLORS.ink} strokeWidth={1.6} />
-    <Line x1={11.4} y1={11.4} x2={12.9} y2={12.9} stroke={SWISS_COLORS.ink} strokeWidth={1.6} />
-    <Line x1={12.9} y1={3.1} x2={11.4} y2={4.6} stroke={SWISS_COLORS.ink} strokeWidth={1.6} />
-    <Line x1={4.6} y1={11.4} x2={3.1} y2={12.9} stroke={SWISS_COLORS.ink} strokeWidth={1.6} />
+    <Circle cx={8} cy={8} r={1.5} fill={color} />
+    <Line x1={8} y1={1} x2={8} y2={3.1} stroke={color} strokeWidth={1.8} />
+    <Line x1={8} y1={12.9} x2={8} y2={15} stroke={color} strokeWidth={1.8} />
+    <Line x1={1} y1={8} x2={3.1} y2={8} stroke={color} strokeWidth={1.8} />
+    <Line x1={12.9} y1={8} x2={15} y2={8} stroke={color} strokeWidth={1.8} />
+    <Line
+      x1={3.1}
+      y1={3.1}
+      x2={4.6}
+      y2={4.6}
+      stroke={color}
+      strokeWidth={1.6}
+    />
+    <Line
+      x1={11.4}
+      y1={11.4}
+      x2={12.9}
+      y2={12.9}
+      stroke={color}
+      strokeWidth={1.6}
+    />
+    <Line
+      x1={12.9}
+      y1={3.1}
+      x2={11.4}
+      y2={4.6}
+      stroke={color}
+      strokeWidth={1.6}
+    />
+    <Line
+      x1={4.6}
+      y1={11.4}
+      x2={3.1}
+      y2={12.9}
+      stroke={color}
+      strokeWidth={1.6}
+    />
   </Svg>
 );
 
-export const SpoolIcon: React.FC<{ disabled?: boolean; inverted?: boolean }> = ({
-  disabled = false,
-  inverted = false,
-}) => {
+export const ImportBoxIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 16 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M2 10 V13.5 H14 V10"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinejoin="miter"
+    />
+    <Line x1={8} y1={2} x2={8} y2={10} stroke={color} strokeWidth={1.8} />
+    <Path
+      d="M5 7.2 L8 10.3 L11 7.2"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinejoin="miter"
+    />
+  </Svg>
+);
+
+export const ShareBoxIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 16 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M2 10 V13.5 H14 V10"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinejoin="miter"
+    />
+    <Line x1={8} y1={10} x2={8} y2={2.2} stroke={color} strokeWidth={1.8} />
+    <Path
+      d="M5 5.2 L8 2.1 L11 5.2"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinejoin="miter"
+    />
+  </Svg>
+);
+
+export const SunIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 15 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Circle
+      cx={8}
+      cy={8}
+      r={3.2}
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+    />
+    <Line x1={8} y1={1.2} x2={8} y2={3.2} stroke={color} strokeWidth={1.6} />
+    <Line x1={8} y1={12.8} x2={8} y2={14.8} stroke={color} strokeWidth={1.6} />
+    <Line x1={1.2} y1={8} x2={3.2} y2={8} stroke={color} strokeWidth={1.6} />
+    <Line x1={12.8} y1={8} x2={14.8} y2={8} stroke={color} strokeWidth={1.6} />
+    <Line
+      x1={3.2}
+      y1={3.2}
+      x2={4.6}
+      y2={4.6}
+      stroke={color}
+      strokeWidth={1.5}
+    />
+    <Line
+      x1={11.4}
+      y1={11.4}
+      x2={12.8}
+      y2={12.8}
+      stroke={color}
+      strokeWidth={1.5}
+    />
+    <Line
+      x1={12.8}
+      y1={3.2}
+      x2={11.4}
+      y2={4.6}
+      stroke={color}
+      strokeWidth={1.5}
+    />
+    <Line
+      x1={4.6}
+      y1={11.4}
+      x2={3.2}
+      y2={12.8}
+      stroke={color}
+      strokeWidth={1.5}
+    />
+  </Svg>
+);
+
+export const MoonIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 15 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M10.8 2.4 A5.6 5.6 0 1 0 13.6 11.2 A4.6 4.6 0 0 1 10.8 2.4 Z"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+export const SpoolIcon: React.FC<{
+  readonly disabled?: boolean;
+  readonly inverted?: boolean;
+  readonly shellTheme?: ShellTheme;
+}> = ({ disabled = false, inverted = false, shellTheme = LIGHT_SHELL_THEME }) => {
   const stroke = disabled
-    ? '#999990'
+    ? shellTheme.textDisabled
     : inverted
-      ? SWISS_COLORS.white
-      : SWISS_COLORS.ink;
-  const fill = inverted ? SWISS_COLORS.ink : SWISS_COLORS.white;
+      ? shellTheme.accentText
+      : shellTheme.textPrimary;
+  const fill = disabled
+    ? shellTheme.surfaceDisabled
+    : inverted
+      ? shellTheme.accentFill
+      : shellTheme.surface;
+
   return (
     <Svg width={18} height={16} viewBox="0 0 18 16">
       <Ellipse
@@ -400,9 +544,8 @@ export const SpoolIcon: React.FC<{ disabled?: boolean; inverted?: boolean }> = (
         cy={5}
         rx={3}
         ry={1.5}
-        fill={disabled ? '#999990' : SWISS_COLORS.orangePortal}
+        fill={disabled ? shellTheme.textDisabled : BOARD_COLORS.orangePortal}
       />
     </Svg>
   );
 };
-

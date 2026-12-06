@@ -5,6 +5,7 @@ import {
   GridDirection,
   GridPos,
   LevelData,
+  LevelDecodeErrorCode,
   MonsterEntity,
   PressurePlate,
   SignalChannel,
@@ -31,6 +32,20 @@ import {
 
 /** Префикс текстового кода для быстрого обмена уровнями в мессенджерах. */
 export const LEVEL_CODE_PREFIX = 'CABLIVERY:';
+
+/**
+ * Доменная ошибка разбора кода уровня с машинно-читаемым `code`,
+ * позволяющая UI отображать локализованное сообщение без связности ядра со словарём `i18n`.
+ */
+export class LevelDecodeError extends Error {
+  readonly code: LevelDecodeErrorCode;
+
+  constructor(code: LevelDecodeErrorCode, message: string) {
+    super(message);
+    this.name = 'LevelDecodeError';
+    this.code = code;
+  }
+}
 
 type ShortDir = 'UL' | 'UR' | 'DR' | 'DL';
 
@@ -159,7 +174,7 @@ export function decodeBase64ToUtf8(base64Input: string): string {
     .replace(/_/g, '/');
 
   if (normalized.length === 0) {
-    throw new Error('Пустая Base64-строка');
+    throw new LevelDecodeError('EMPTY_BASE64', 'Пустая Base64-строка');
   }
 
   const padded =
@@ -180,7 +195,10 @@ export function decodeBase64ToUtf8(base64Input: string): string {
       (padded[i + 2] !== '=' && c2 < 0) ||
       (padded[i + 3] !== '=' && c3 < 0)
     ) {
-      throw new Error('Некорректные символы в Base64-коде уровня');
+      throw new LevelDecodeError(
+        'INVALID_BASE64',
+        'Некорректные символы в Base64-коде уровня',
+      );
     }
 
     const triplet =
@@ -199,14 +217,20 @@ export function decodeBase64ToUtf8(base64Input: string): string {
       i += 1;
     } else if ((b0 & 0xe0) === 0xc0) {
       if (i + 1 >= bytes.length) {
-        throw new Error('Обрезанная UTF-8 последовательность');
+        throw new LevelDecodeError(
+          'INVALID_UTF8',
+          'Обрезанная UTF-8 последовательность',
+        );
       }
       const codePoint = ((b0 & 0x1f) << 6) | (bytes[i + 1] & 0x3f);
       result += String.fromCharCode(codePoint);
       i += 2;
     } else if ((b0 & 0xf0) === 0xe0) {
       if (i + 2 >= bytes.length) {
-        throw new Error('Обрезанная UTF-8 последовательность');
+        throw new LevelDecodeError(
+          'INVALID_UTF8',
+          'Обрезанная UTF-8 последовательность',
+        );
       }
       const codePoint =
         ((b0 & 0x0f) << 12) |
@@ -216,7 +240,10 @@ export function decodeBase64ToUtf8(base64Input: string): string {
       i += 3;
     } else if ((b0 & 0xf8) === 0xf0) {
       if (i + 3 >= bytes.length) {
-        throw new Error('Обрезанная UTF-8 последовательность');
+        throw new LevelDecodeError(
+          'INVALID_UTF8',
+          'Обрезанная UTF-8 последовательность',
+        );
       }
       const codePoint =
         ((b0 & 0x07) << 18) |
@@ -230,7 +257,7 @@ export function decodeBase64ToUtf8(base64Input: string): string {
       );
       i += 4;
     } else {
-      throw new Error('Некорректный байт UTF-8');
+      throw new LevelDecodeError('INVALID_UTF8', 'Некорректный байт UTF-8');
     }
   }
 
@@ -573,7 +600,10 @@ export function encodeLevel(level: LevelData, title?: string): string {
 export function decodeLevel(rawInput: string): DecodedLevelResult {
   const trimmed = rawInput.trim();
   if (!trimmed) {
-    throw new Error('Введите код уровня (формат CABLIVERY:...)');
+    throw new LevelDecodeError(
+      'EMPTY_CODE',
+      'Введите код уровня (формат CABLIVERY:...)',
+    );
   }
 
   const prefixMatch = trimmed.match(/CABLIVERY:([A-Za-z0-9+/=_-]+)/);
@@ -584,18 +614,25 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
   try {
     parsed = JSON.parse(jsonStr);
   } catch {
-    throw new Error(
-      'Не удалось прочитать JSON уровня. Проверьте код CABLIVERY:...',
+    throw new LevelDecodeError(
+      'INVALID_JSON',
+      'Не удалось прочитать структуру кода CABLIVERY:...',
     );
   }
 
   if (!parsed || typeof parsed !== 'object') {
-    throw new Error('Неверный формат данных уровня');
+    throw new LevelDecodeError(
+      'INVALID_FORMAT',
+      'Неверный формат данных уровня',
+    );
   }
 
   const obj = parsed as Record<string, unknown>;
   if (obj.v !== 1 || !Array.isArray(obj.t)) {
-    throw new Error('Неподдерживаемая структура кода уровня CABLIVERY');
+    throw new LevelDecodeError(
+      'UNSUPPORTED_VERSION',
+      'Неподдерживаемая структура кода уровня CABLIVERY',
+    );
   }
 
   const compact = obj as unknown as CompactLevelPayload;

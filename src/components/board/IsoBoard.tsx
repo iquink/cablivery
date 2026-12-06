@@ -18,7 +18,7 @@ import {
   SignalChannel,
   StudioMode,
 } from '../../types/game';
-import { SWISS_COLORS } from '../../theme/swissTheme';
+import { BOARD_COLORS } from '../../theme/swissTheme';
 import { getActiveChannels, hasTile } from '../../core';
 import { ElevatedLayerSvg } from './ElevatedLayerSvg';
 import { GroundLayerSvg } from './GroundLayerSvg';
@@ -342,13 +342,13 @@ const styles = StyleSheet.create({
   outerWrap: {
     flex: 1,
     width: '100%',
-    backgroundColor: SWISS_COLORS.paper,
+    backgroundColor: BOARD_COLORS.paper,
     position: 'relative',
   },
   container: {
     flex: 1,
     width: '100%',
-    backgroundColor: SWISS_COLORS.paper,
+    backgroundColor: BOARD_COLORS.paper,
   },
   cameraPill: {
     position: 'absolute',
@@ -357,13 +357,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 8,
     borderWidth: 1.5,
-    borderColor: SWISS_COLORS.ink,
-    backgroundColor: SWISS_COLORS.white,
+    borderColor: BOARD_COLORS.ink,
+    backgroundColor: BOARD_COLORS.white,
   },
   cameraPillText: {
     fontSize: 10,
     fontWeight: '800',
-    color: SWISS_COLORS.ink,
+    color: BOARD_COLORS.ink,
     letterSpacing: 0.4,
   },
 });

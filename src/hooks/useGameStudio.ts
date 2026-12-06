@@ -6,6 +6,7 @@ import {
   GridDirection,
   GridPos,
   LevelData,
+  LevelDecodeErrorCode,
   PortalColor,
   RepeaterNode,
   SignalChannel,
@@ -13,6 +14,7 @@ import {
   StudioMode,
 } from '../types/game';
 import {
+  LevelDecodeError,
   applyEditorEdgeToggle,
   applyEditorTileTapWithShift,
   canDropSpool,
@@ -41,21 +43,23 @@ import {
   getAllLevels,
   saveLevel,
 } from '../storage/levelStorage';
+import { useAppPreferences } from '../i18n';
 
 /**
  * Центральный хук состояния студии Cablivery:
  * координирует активный уровень в конструкторе `EDIT`, раунд в режиме `PLAY`,
  * отложенное автосохранение (500 мс) с принудительным сбросом (`flushPendingSave`) перед
- * сменой режима/уровня, а также импорт, экспорт (`Share`) и управление коллекцией уровней.
+ * сменой режима/уровня, а также меню, настройки, импорт, экспорт и управление коллекцией уровней.
  */
 export function useGameStudio() {
+  const { t } = useAppPreferences();
   const initialStarter = useMemo(() => createStarterLevel(), []);
 
   const [mode, setMode] = useState<StudioMode>('PLAY');
   const [levels, setLevels] = useState<StoredLevel[]>([]);
   const [currentLevelId, setCurrentLevelId] =
     useState<string>('starter-level-1');
-  const [currentTitle, setCurrentTitle] = useState<string>('Level #1');
+  const [currentTitle, setCurrentTitle] = useState<string>('Cablivery #1');
   const [editorLevel, setEditorLevel] = useState<LevelData>(initialStarter);
   const [gameState, setGameState] = useState<GameState>(() =>
     createGameStateFromLevel(initialStarter),
@@ -74,6 +78,9 @@ export function useGameStudio() {
   >('SAVED');
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
 
+  const [appMenuOpen, setAppMenuOpen] = useState(false);
+  const [appSettingsOpen, setAppSettingsOpen] = useState(false);
+
   const [levelsModalOpen, setLevelsModalOpen] = useState(false);
   const [newGridSize, setNewGridSize] = useState<number>(6);
 
@@ -82,7 +89,9 @@ export function useGameStudio() {
 
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importCodeText, setImportCodeText] = useState('');
-  const [importError, setImportError] = useState<string | null>(null);
+  const [importErrorCode, setImportErrorCode] = useState<
+    LevelDecodeErrorCode | 'UNKNOWN' | null
+  >(null);
 
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyRef = useRef(false);
@@ -92,7 +101,7 @@ export function useGameStudio() {
     data: LevelData;
   }>({
     id: 'starter-level-1',
-    title: 'Level #1',
+    title: 'Cablivery #1',
     data: initialStarter,
   });
 
@@ -201,6 +210,20 @@ export function useGameStudio() {
     [],
   );
 
+  const handleOpenAppMenu = useCallback(() => {
+    setAppMenuOpen(true);
+  }, []);
+
+  const handleOpenAppSettings = useCallback(() => {
+    setAppMenuOpen(false);
+    setAppSettingsOpen(true);
+  }, []);
+
+  const handleBackFromAppSettingsToMenu = useCallback(() => {
+    setAppSettingsOpen(false);
+    setAppMenuOpen(true);
+  }, []);
+
   const handleSwitchMode = useCallback(
     async (targetMode: StudioMode) => {
       if (targetMode === mode) return;
@@ -208,9 +231,10 @@ export function useGameStudio() {
       if (targetMode === 'PLAY') {
         const validation = validateLevelForPlay(editorLevel);
         if (!validation.valid) {
-          showTemporaryBanner(
-            validation.reason ?? 'Уровень ещё не готов к игре',
-          );
+          const localizedReason = validation.reasonCode
+            ? t.messages.validation[validation.reasonCode]
+            : t.messages.levelNotReadyFallback;
+          showTemporaryBanner(localizedReason);
           return;
         }
         await flushPendingSave();
@@ -222,7 +246,7 @@ export function useGameStudio() {
         setMode('EDIT');
       }
     },
-    [mode, editorLevel, flushPendingSave, showTemporaryBanner],
+    [mode, editorLevel, flushPendingSave, showTemporaryBanner, t],
   );
 
   const validPortalTargets = useMemo<GridPos[]>(() => {
@@ -263,9 +287,7 @@ export function useGameStudio() {
         }
         scheduleAutosave(result.level);
       } else if (activeEditorTool === 'PORTAL_GUN') {
-        showTemporaryBanner(
-          'Пушку можно ставить только на свободную плитку пола',
-        );
+        showTemporaryBanner(t.messages.portalGunNeedsFreeTile);
       }
     },
     [
@@ -274,6 +296,7 @@ export function useGameStudio() {
       activeEditorTool,
       scheduleAutosave,
       showTemporaryBanner,
+      t,
     ],
   );
 
@@ -285,9 +308,9 @@ export function useGameStudio() {
         scheduleAutosave(updated);
         return updated;
       });
-      showTemporaryBanner(`Сущность убрана с клетки (${pos.x}, ${pos.y})`);
+      showTemporaryBanner(t.messages.entityClearedAt(pos.x, pos.y));
     },
-    [mode, scheduleAutosave, showTemporaryBanner],
+    [mode, scheduleAutosave, showTemporaryBanner, t],
   );
 
   const handleToggleEdge = useCallback(
@@ -329,6 +352,7 @@ export function useGameStudio() {
   }, [gameState.status]);
 
   const handleOpenSettingsModal = useCallback(() => {
+    setAppMenuOpen(false);
     setMaxCableDraft(
       editorLevel.maxCableLength && editorLevel.maxCableLength > 0
         ? String(editorLevel.maxCableLength)
@@ -428,22 +452,31 @@ export function useGameStudio() {
         message: code,
       });
     } catch {
-      showTemporaryBanner('Не удалось открыть системное меню Share');
+      showTemporaryBanner(t.messages.shareOpenFailed);
     }
-  }, [editorLevel, currentTitle, flushPendingSave, showTemporaryBanner]);
+  }, [editorLevel, currentTitle, flushPendingSave, showTemporaryBanner, t]);
 
   const handleOpenImportModal = useCallback(() => {
-    setImportError(null);
+    setAppMenuOpen(false);
+    setImportErrorCode(null);
     setImportModalOpen(true);
   }, []);
 
   const handleChangeImportCodeText = useCallback(
     (txt: string) => {
       setImportCodeText(txt);
-      if (importError) setImportError(null);
+      if (importErrorCode) setImportErrorCode(null);
     },
-    [importError],
+    [importErrorCode],
   );
+
+  const importError = useMemo<string | null>(() => {
+    if (!importErrorCode) return null;
+    if (importErrorCode === 'UNKNOWN') {
+      return t.messages.decodeErrorFallback;
+    }
+    return t.messages.decodeErrors[importErrorCode];
+  }, [importErrorCode, t]);
 
   const activateLoadedLevel = useCallback(
     (item: StoredLevel, preferredMode: StudioMode, fallbackBanner?: string) => {
@@ -463,23 +496,27 @@ export function useGameStudio() {
         } else {
           setMode('EDIT');
           if (fallbackBanner) {
-            showTemporaryBanner(check.reason ?? fallbackBanner);
+            const localizedReason = check.reasonCode
+              ? t.messages.validation[check.reasonCode]
+              : fallbackBanner;
+            showTemporaryBanner(localizedReason);
           }
         }
       } else {
         setMode('EDIT');
       }
     },
-    [showTemporaryBanner],
+    [showTemporaryBanner, t],
   );
 
   const handleConfirmImport = useCallback(async () => {
-    setImportError(null);
+    setImportErrorCode(null);
     try {
       await flushPendingSave();
       const decoded = decodeLevel(importCodeText);
       const saved = await saveLevel({
         title: decoded.title,
+        defaultTitleBuilder: t.levelsModal.defaultLevelTitle,
         data: decoded.data,
       });
       const updatedList = await getAllLevels();
@@ -488,20 +525,24 @@ export function useGameStudio() {
       activateLoadedLevel(saved, 'PLAY');
       setImportCodeText('');
       setImportModalOpen(false);
-      showTemporaryBanner(`Импортирован и сохранён: ${saved.title}`);
+      showTemporaryBanner(t.messages.importedAndSaved(saved.title));
     } catch (err) {
-      setImportError(
-        err instanceof Error ? err.message : 'Ошибка чтения кода уровня',
-      );
+      if (err instanceof LevelDecodeError) {
+        setImportErrorCode(err.code);
+      } else {
+        setImportErrorCode('UNKNOWN');
+      }
     }
   }, [
     importCodeText,
     flushPendingSave,
     activateLoadedLevel,
     showTemporaryBanner,
+    t,
   ]);
 
   const handleOpenLevelsModal = useCallback(async () => {
+    setAppMenuOpen(false);
     await flushPendingSave();
     const fresh = await getAllLevels();
     setLevels(fresh);
@@ -514,16 +555,20 @@ export function useGameStudio() {
       activateLoadedLevel(
         item,
         targetMode,
-        'Уровень открыт в редакторе для доработки',
+        t.messages.openedInEditorForSetup,
       );
       setLevelsModalOpen(false);
     },
-    [flushPendingSave, activateLoadedLevel],
+    [flushPendingSave, activateLoadedLevel, t],
   );
 
   const handleCreateNewLevel = useCallback(async () => {
     await flushPendingSave();
-    const created = await createNewBlankStoredLevel(newGridSize, newGridSize);
+    const created = await createNewBlankStoredLevel(
+      newGridSize,
+      newGridSize,
+      t.levelsModal.defaultLevelTitle,
+    );
     const updatedList = await getAllLevels();
     setLevels(updatedList);
 
@@ -531,9 +576,15 @@ export function useGameStudio() {
     setActiveEditorTool('TILE');
     setLevelsModalOpen(false);
     showTemporaryBanner(
-      `Создан ${created.title} (${newGridSize}×${newGridSize})`,
+      t.messages.createdNewLevel(created.title, newGridSize),
     );
-  }, [flushPendingSave, newGridSize, activateLoadedLevel, showTemporaryBanner]);
+  }, [
+    flushPendingSave,
+    newGridSize,
+    activateLoadedLevel,
+    showTemporaryBanner,
+    t,
+  ]);
 
   const handleCreateStarterDemo = useCallback(async () => {
     await flushPendingSave();
@@ -548,18 +599,25 @@ export function useGameStudio() {
     setLevelsModalOpen(false);
   }, [flushPendingSave, activateLoadedLevel]);
 
-  const handleDuplicateStoredLevel = useCallback(async (id: string) => {
-    const copy = await duplicateLevel(id);
-    if (!copy) return;
-    const updatedList = await getAllLevels();
-    setLevels(updatedList);
-  }, []);
+  const handleDuplicateStoredLevel = useCallback(
+    async (id: string) => {
+      const copy = await duplicateLevel(id, t.levelsModal.copyTitle);
+      if (!copy) return;
+      const updatedList = await getAllLevels();
+      setLevels(updatedList);
+    },
+    [t],
+  );
 
   const handleDeleteStoredLevel = useCallback(
     async (id: string) => {
       const remaining = await deleteLevel(id);
       if (remaining.length === 0) {
-        const fresh = await createNewBlankStoredLevel(6, 6);
+        const fresh = await createNewBlankStoredLevel(
+          6,
+          6,
+          t.levelsModal.defaultLevelTitle,
+        );
         const nextList = await getAllLevels();
         setLevels(nextList);
         activateLoadedLevel(fresh, 'EDIT');
@@ -571,7 +629,7 @@ export function useGameStudio() {
         activateLoadedLevel(remaining[0], 'PLAY');
       }
     },
-    [currentLevelId, activateLoadedLevel],
+    [currentLevelId, activateLoadedLevel, t],
   );
 
   const handleRenameStoredLevel = useCallback(
@@ -633,25 +691,31 @@ export function useGameStudio() {
   const playHintText = useMemo(() => {
     if (selectedPortalColor && gameState.hasPortalGun) {
       return validPortalTargets.length > 0
-        ? `ВЫСТРЕЛ (${selectedPortalColor === 'ORANGE' ? 'ОРАНЖЕВЫЙ' : 'СИНИЙ'}): ТАП ПО ПУНКТИРНОЙ ПЛИТКЕ (${validPortalTargets.length})`
-        : 'НЕТ СВОБОДНЫХ ЧИСТЫХ ПЛИТОК НА ЛИНИИ ПРЯМОЙ ВИДИМОСТИ';
+        ? t.playHints.aimWithTargets(
+            selectedPortalColor,
+            validPortalTargets.length,
+          )
+        : t.playHints.aimNoTargets;
     }
     if (gameState.lastEvent === 'PORTAL_GUN_PICKED') {
-      return 'ПОРТАЛЬНАЯ ПУШКА ПОЛУЧЕНА';
+      return t.playHints.portalGunPicked;
     }
     if (gameState.lastEvent === 'EXIT_LOCKED_REPEATERS') {
-      return `ПОДКЛЮЧИТЕ ВСЕ УЗЛЫ (${connectedRepeaters}/${totalRepeaters})`;
+      return t.playHints.exitLockedRepeaters(
+        connectedRepeaters,
+        totalRepeaters,
+      );
     }
-    if (gameState.lastEvent === 'EXIT_LOCKED_CHANNEL') {
-      return `УДЕРЖИВАЙТЕ КАНАЛ ${gameState.exitChannel ?? ''} АКТИВНЫМ ДЛЯ ОТКРЫТИЯ EXIT`;
+    if (gameState.lastEvent === 'EXIT_LOCKED_CHANNEL' && gameState.exitChannel) {
+      return t.playHints.exitLockedChannel(gameState.exitChannel);
     }
     if (gameState.lastEvent === 'EXIT_WITHOUT_SPOOL') {
-      return 'ДЛЯ ПОБЕДЫ ВЕРНИТЕСЬ ЗА КАТУШКОЙ И ДОТЯНИТЕ КАБЕЛЬ ДО EXIT';
+      return t.playHints.exitWithoutSpool;
     }
     if (isAtCableLimit && gameState.hasSpool) {
-      return 'ЛИМИТ БУХТЫ ИСЧЕРПАН — ОСТАВЬТЕ КАТУШКУ НА СТОЙКЕ ИЛИ НАЖМИТЕ UNDO';
+      return t.playHints.cableLimitReached;
     }
-    return '1 ПАЛЕЦ: ХОД · 2 ПАЛЬЦА: ЗУМ / ОБЗОР · ДОВЕДИТЕ КАБЕЛЬ ДО EXIT';
+    return t.playHints.defaultControls;
   }, [
     selectedPortalColor,
     gameState.hasPortalGun,
@@ -662,6 +726,7 @@ export function useGameStudio() {
     totalRepeaters,
     isAtCableLimit,
     gameState.hasSpool,
+    t,
   ]);
 
   return {
@@ -677,6 +742,8 @@ export function useGameStudio() {
     selectedPortalColor,
     saveIndicator,
     bannerMessage,
+    appMenuOpen,
+    appSettingsOpen,
     levelsModalOpen,
     newGridSize,
     settingsModalOpen,
@@ -696,9 +763,14 @@ export function useGameStudio() {
     playHintText,
     setActiveEditorTool,
     setNewGridSize,
+    setAppMenuOpen,
+    setAppSettingsOpen,
     setLevelsModalOpen,
     setSettingsModalOpen,
     setImportModalOpen,
+    handleOpenAppMenu,
+    handleOpenAppSettings,
+    handleBackFromAppSettingsToMenu,
     handleSwitchMode,
     handleSwipeDirection,
     handleTapCell,

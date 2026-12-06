@@ -10,6 +10,12 @@
 /** Режим работы студии: конструктор уровня (`EDIT`) или прохождение (`PLAY`). */
 export type StudioMode = 'EDIT' | 'PLAY';
 
+/** Поддерживаемые языки локализации интерфейса. */
+export type AppLanguage = 'ru' | 'en';
+
+/** Тема оформления внешней оболочки приложения (доска `IsoBoard` всегда остаётся светлой). */
+export type ThemeMode = 'light' | 'dark';
+
 /**
  * Четыре ортогональных направления на изометрической сетке.
  * Названия соответствуют экранным диагоналям, вдоль которых идут оси сетки:
@@ -211,8 +217,25 @@ export interface StoredLevel {
   readonly data: LevelData;
 }
 
+/** Коды причин, по которым черновик уровня ещё нельзя запустить в режиме `PLAY`. */
+export type LevelValidationReasonCode =
+  | 'NO_TILES'
+  | 'NO_PLAYER_START'
+  | 'NO_EXIT';
+
 /** Результат проверки готовности уровня перед запуском режима `PLAY`. */
 export interface LevelValidationResult {
   readonly valid: boolean;
+  readonly reasonCode?: LevelValidationReasonCode;
   readonly reason?: string;
 }
+
+/** Типизированные коды ошибок декодирования строки шаринга `CABLIVERY:...`. */
+export type LevelDecodeErrorCode =
+  | 'EMPTY_CODE'
+  | 'EMPTY_BASE64'
+  | 'INVALID_BASE64'
+  | 'INVALID_UTF8'
+  | 'INVALID_JSON'
+  | 'INVALID_FORMAT'
+  | 'UNSUPPORTED_VERSION';

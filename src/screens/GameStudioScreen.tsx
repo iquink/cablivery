@@ -1,8 +1,9 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { SWISS_COLORS } from '../theme/swissTheme';
 import { IsoBoard } from '../components/board/IsoBoard';
+import { AppMenuModal } from '../components/studio/AppMenuModal';
+import { AppSettingsModal } from '../components/studio/AppSettingsModal';
 import { EditPalette } from '../components/studio/EditPalette';
 import { ImportLevelModal } from '../components/studio/ImportLevelModal';
 import { LevelSettingsModal } from '../components/studio/LevelSettingsModal';
@@ -10,18 +11,24 @@ import { LevelsListModal } from '../components/studio/LevelsListModal';
 import { OutcomeCard, PlayDeck } from '../components/studio/PlayDeck';
 import { StudioHeader } from '../components/studio/StudioHeader';
 import { useGameStudio } from '../hooks/useGameStudio';
+import { useAppPreferences } from '../i18n';
 
 /**
  * Главный экран студии Cablivery, собирающий воедино верхнюю панель телеметрии,
- * изометрическую сцену `IsoBoard`, контекстные нижние панели `EDIT` / `PLAY` и модальные окна.
+ * всегда светлую изометрическую сцену `IsoBoard`, контекстные нижние панели `EDIT` / `PLAY`
+ * и модальные окна меню, настроек и управления уровнями.
  */
 export const GameStudioScreen: React.FC = () => {
+  const { shellTheme } = useAppPreferences();
   const studio = useGameStudio();
   const boardData =
     studio.mode === 'PLAY' ? studio.gameState : studio.editorLevel;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: shellTheme.bg }]}
+      edges={['top', 'bottom']}
+    >
       <StudioHeader
         mode={studio.mode}
         currentTitle={studio.currentTitle}
@@ -34,6 +41,7 @@ export const GameStudioScreen: React.FC = () => {
         activePlayChannels={studio.activePlayChannels}
         saveIndicator={studio.saveIndicator}
         bannerMessage={studio.bannerMessage}
+        onOpenAppMenu={studio.handleOpenAppMenu}
         onSwitchMode={studio.handleSwitchMode}
         onOpenLevelsModal={studio.handleOpenLevelsModal}
         onOpenImportModal={studio.handleOpenImportModal}
@@ -126,6 +134,24 @@ export const GameStudioScreen: React.FC = () => {
         />
       )}
 
+      <AppMenuModal
+        visible={studio.appMenuOpen}
+        mode={studio.mode}
+        levelsCount={studio.levels.length}
+        onClose={() => studio.setAppMenuOpen(false)}
+        onOpenAppSettings={studio.handleOpenAppSettings}
+        onOpenLevelsModal={studio.handleOpenLevelsModal}
+        onOpenImportModal={studio.handleOpenImportModal}
+        onShareLevel={studio.handleShareLevel}
+        onOpenLevelSettingsModal={studio.handleOpenSettingsModal}
+      />
+
+      <AppSettingsModal
+        visible={studio.appSettingsOpen}
+        onBackToMenu={studio.handleBackFromAppSettingsToMenu}
+        onClose={() => studio.setAppSettingsOpen(false)}
+      />
+
       <LevelSettingsModal
         visible={studio.settingsModalOpen}
         editorLevel={studio.editorLevel}
@@ -168,7 +194,6 @@ export const GameStudioScreen: React.FC = () => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: SWISS_COLORS.paper,
   },
   boardWrapper: {
     flex: 1,

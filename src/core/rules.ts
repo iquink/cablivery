@@ -309,16 +309,25 @@ export function isHardcoreBudgetActive(
 
 export function validateLevelForPlay(level: LevelData): LevelValidationResult {
   if (level.tiles.length === 0) {
-    return { valid: false, reason: 'Добавьте хотя бы одну плитку пола' };
+    return {
+      valid: false,
+      reasonCode: 'NO_TILES',
+      reason: 'Добавьте хотя бы одну плитку пола',
+    };
   }
   if (!level.playerStart || !hasTile(level.tiles, level.playerStart)) {
     return {
       valid: false,
-      reason: 'Установите стартовую позицию игрока (Player)',
+      reasonCode: 'NO_PLAYER_START',
+      reason: 'Установите стартовую позицию игрока',
     };
   }
   if (!level.exitPos || !hasTile(level.tiles, level.exitPos)) {
-    return { valid: false, reason: 'Установите клетку выхода (Exit)' };
+    return {
+      valid: false,
+      reasonCode: 'NO_EXIT',
+      reason: 'Установите клетку выхода',
+    };
   }
   return { valid: true };
 }

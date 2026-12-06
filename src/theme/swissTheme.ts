@@ -1,17 +1,22 @@
-import { SignalChannel } from '../types/game';
+import { SignalChannel, ThemeMode } from '../types/game';
 
 /**
- * Цветовая система Cablivery в эстетике Swiss minimalism:
+ * Неизменяемая светлая палитра игрового поля (`IsoBoard`) в эстетике Swiss minimalism:
  * тёплая чертёжная бумага (`paper`), плотный графитовый контур (`ink`),
  * чистые белые плоскости плиток и функциональные сигнальные акценты без градиентов.
+ *
+ * Инвариант визуальной читаемости: доска `IsoBoard` всегда рендерится в этой светлой палитре
+ * независимо от выбранной пользователем темы оболочки (`light` / `dark`), чтобы графитовые
+ * торцы плиток, открытый кабель, монстры-баги и пунктирная разметка конструктора сохраняли
+ * максимальный контраст.
  */
-export const SWISS_COLORS = {
+export const BOARD_COLORS = {
   paper: '#F4F4F0',
   white: '#FFFFFF',
   ink: '#111111',
   subtleSide: '#E7E7E0',
 
-  // Семантические акценты статусов UI (победа / подключение / ошибка / поражение)
+  // Семантические акценты статусов (победа / подключение / ошибка / поражение)
   greenTop: '#2E8B57',
   redTop: '#D9381E',
 
@@ -39,6 +44,9 @@ export const SWISS_COLORS = {
   lockedFill: '#EAEAE2',
 } as const;
 
+/** Обратно совместимый псевдоним палитры доски для компонентов `IsoBoard` и мини-превью. */
+export const SWISS_COLORS = BOARD_COLORS;
+
 /** Основные цвета сигнальных каналов `A / B / C` (верхние грани кнопок, шлагбаумов и трасс). */
 export const CHANNEL_COLORS: Readonly<Record<SignalChannel, string>> = {
   A: '#FFB800',
@@ -65,5 +73,119 @@ export const CHANNEL_RIGHT_COLORS: Readonly<Record<SignalChannel, string>> = {
   A: '#C48B00',
   B: '#0073B8',
   C: '#801BB8',
+};
+
+/**
+ * Токены оформления внешней оболочки приложения (шапка, нижние панели, кнопки,
+ * карточки, поля ввода и модальные окна), изолированные от палитры игрового поля `BOARD_COLORS`.
+ */
+export interface ShellTheme {
+  readonly mode: ThemeMode;
+  readonly bg: string;
+  readonly surface: string;
+  readonly surfaceElevated: string;
+  readonly surfaceSubtle: string;
+  readonly surfaceDisabled: string;
+  readonly inputBg: string;
+  readonly textPrimary: string;
+  readonly textSecondary: string;
+  readonly textDisabled: string;
+  readonly placeholder: string;
+  readonly border: string;
+  readonly borderStrong: string;
+  readonly borderDisabled: string;
+  readonly modalBorder: string;
+  readonly accentFill: string;
+  readonly accentText: string;
+  readonly brandBadgeBg: string;
+  readonly brandBadgeBorder: string;
+  readonly brandBadgeText: string;
+  readonly bannerBg: string;
+  readonly bannerText: string;
+  readonly backdrop: string;
+  readonly successText: string;
+  readonly dangerText: string;
+  readonly successBadgeBg: string;
+  readonly dangerBadgeBg: string;
+  readonly dangerSurface: string;
+  readonly orangeAccent: string;
+  readonly blueAccent: string;
+}
+
+/** Светлая тема оболочки в классической эстетике чертёжной бумаги Swiss minimalism. */
+export const LIGHT_SHELL_THEME: ShellTheme = {
+  mode: 'light',
+  bg: '#F4F4F0',
+  surface: '#FFFFFF',
+  surfaceElevated: '#FFFFFF',
+  surfaceSubtle: '#F4F4F0',
+  surfaceDisabled: '#EAEAE4',
+  inputBg: '#FFFFFF',
+  textPrimary: '#111111',
+  textSecondary: '#575752',
+  textDisabled: '#8E8E86',
+  placeholder: '#8C8C84',
+  border: '#111111',
+  borderStrong: '#111111',
+  borderDisabled: '#A8A8A0',
+  modalBorder: '#111111',
+  accentFill: '#111111',
+  accentText: '#FFFFFF',
+  brandBadgeBg: '#FF5500',
+  brandBadgeBorder: '#111111',
+  brandBadgeText: '#FFFFFF',
+  bannerBg: '#111111',
+  bannerText: '#FFFFFF',
+  backdrop: 'rgba(17, 17, 17, 0.55)',
+  successText: '#2E8B57',
+  dangerText: '#D9381E',
+  successBadgeBg: '#2E8B57',
+  dangerBadgeBg: '#D9381E',
+  dangerSurface: '#FFFFFF',
+  orangeAccent: '#FF5500',
+  blueAccent: '#0066FF',
+};
+
+/**
+ * Тёмная тема оболочки в графитовой архитектурной гамме:
+ * сохраняет строгие геометрические рамки и высокий контраст текста/кнопок,
+ * не затрагивая светлое игровое поле `IsoBoard`.
+ */
+export const DARK_SHELL_THEME: ShellTheme = {
+  mode: 'dark',
+  bg: '#121316',
+  surface: '#1D1F24',
+  surfaceElevated: '#24272E',
+  surfaceSubtle: '#262931',
+  surfaceDisabled: '#181A1E',
+  inputBg: '#16181C',
+  textPrimary: '#F4F4F0',
+  textSecondary: '#A8ABB3',
+  textDisabled: '#5E626B',
+  placeholder: '#6E727C',
+  border: '#343842',
+  borderStrong: '#4A4F5C',
+  borderDisabled: '#2B2E36',
+  modalBorder: '#636978',
+  accentFill: '#F4F4F0',
+  accentText: '#111111',
+  brandBadgeBg: '#FF5500',
+  brandBadgeBorder: '#4A4F5C',
+  brandBadgeText: '#FFFFFF',
+  bannerBg: '#F4F4F0',
+  bannerText: '#111111',
+  backdrop: 'rgba(0, 0, 0, 0.74)',
+  successText: '#3CCB7F',
+  dangerText: '#FF5C45',
+  successBadgeBg: '#2E8B57',
+  dangerBadgeBg: '#D9381E',
+  dangerSurface: '#281A1A',
+  orangeAccent: '#FF6B24',
+  blueAccent: '#3388FF',
+};
+
+export const SHELL_THEMES: Readonly<Record<ThemeMode, ShellTheme>> = {
+  light: LIGHT_SHELL_THEME,
+  dark: DARK_SHELL_THEME,
 };
 

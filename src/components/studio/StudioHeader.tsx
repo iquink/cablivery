@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   GameState,
@@ -6,8 +6,9 @@ import {
   SignalChannel,
   StudioMode,
 } from '../../types/game';
-import { CHANNEL_COLORS, SWISS_COLORS } from '../../theme/swissTheme';
-import { FolderListIcon, GearIcon } from './StudioIcons';
+import { CHANNEL_COLORS, ShellTheme } from '../../theme/swissTheme';
+import { useAppPreferences } from '../../i18n';
+import { FolderListIcon, GearIcon, MenuBurgerIcon } from './StudioIcons';
 
 export interface StudioHeaderProps {
   readonly mode: StudioMode;
@@ -21,6 +22,7 @@ export interface StudioHeaderProps {
   readonly activePlayChannels: Readonly<Record<SignalChannel, boolean>>;
   readonly saveIndicator: 'IDLE' | 'SAVING' | 'SAVED';
   readonly bannerMessage: string | null;
+  readonly onOpenAppMenu: () => void;
   readonly onSwitchMode: (mode: StudioMode) => void;
   readonly onOpenLevelsModal: () => void;
   readonly onOpenImportModal: () => void;
@@ -31,9 +33,10 @@ export interface StudioHeaderProps {
 }
 
 /**
- * Верхняя шапка студии Cablivery (переключатель `EDIT` / `PLAY`, `Levels`, `Import`, `Share`),
- * строка телеметрии раунда (`ХОД`, `КАБЕЛЬ`, `УЗЛЫ`, статус канала `EXIT`, `Undo` / `Restart`)
- * и всплывающая плашка уведомлений.
+ * Верхняя шапка студии Cablivery:
+ * кнопка меню `☰ CABLIVERY` (точка входа в глобальные настройки приложения),
+ * переключатель режимов, действия коллекции/импорта/экспорта, строка телеметрии
+ * активного уровня и всплывающая плашка уведомлений.
  */
 export const StudioHeader: React.FC<StudioHeaderProps> = ({
   mode,
@@ -47,6 +50,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   activePlayChannels,
   saveIndicator,
   bannerMessage,
+  onOpenAppMenu,
   onSwitchMode,
   onOpenLevelsModal,
   onOpenImportModal,
@@ -55,6 +59,9 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onRestart,
   onOpenSettingsModal,
 }) => {
+  const { shellTheme, t } = useAppPreferences();
+  const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
+
   const gridWidth = mode === 'PLAY' ? gameState.width : editorLevel.width;
   const gridHeight = mode === 'PLAY' ? gameState.height : editorLevel.height;
 
@@ -62,9 +69,18 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
     <>
       <View style={styles.topBar}>
         <View style={styles.brandAndModeRow}>
-          <View style={styles.brandBadge}>
+          <Pressable
+            onPress={onOpenAppMenu}
+            accessibilityRole="button"
+            accessibilityLabel={t.header.brandMenuA11y}
+            style={({ pressed }) => [
+              styles.brandBadge,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <MenuBurgerIcon color={shellTheme.brandBadgeText} size={11} />
             <Text style={styles.brandBadgeText}>CABLIVERY</Text>
-          </View>
+          </Pressable>
 
           <View style={styles.modeSwitch}>
             <Pressable
@@ -77,7 +93,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   mode === 'EDIT' && styles.modeBtnTextActive,
                 ]}
               >
-                EDIT
+                {t.header.modeEdit}
               </Text>
             </Pressable>
             <Pressable
@@ -90,7 +106,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   mode === 'PLAY' && styles.modeBtnTextActive,
                 ]}
               >
-                PLAY
+                {t.header.modePlay}
               </Text>
             </Pressable>
           </View>
@@ -104,8 +120,8 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               pressed && styles.btnPressed,
             ]}
           >
-            <FolderListIcon />
-            <Text style={styles.headerBtnText}>Levels</Text>
+            <FolderListIcon color={shellTheme.textPrimary} size={13} />
+            <Text style={styles.headerBtnText}>{t.header.levels}</Text>
           </Pressable>
 
           <Pressable
@@ -115,7 +131,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               pressed && styles.btnPressed,
             ]}
           >
-            <Text style={styles.headerBtnText}>Import</Text>
+            <Text style={styles.headerBtnText}>{t.header.import}</Text>
           </Pressable>
 
           <Pressable
@@ -126,7 +142,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               pressed && styles.btnPressed,
             ]}
           >
-            <Text style={styles.headerBtnAccentText}>Share</Text>
+            <Text style={styles.headerBtnAccentText}>{t.header.share}</Text>
           </Pressable>
         </View>
       </View>
@@ -140,7 +156,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           {mode === 'PLAY' ? (
             <View style={styles.metricsRow}>
               <Text style={styles.levelSubMetaText}>
-                {gridWidth}×{gridHeight} · ХОД {gameState.turnCount}
+                {gridWidth}×{gridHeight} · {t.header.turn(gameState.turnCount)}
               </Text>
               <Text
                 style={[
@@ -148,8 +164,11 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   isAtCableLimit && styles.cableMeterLimitReached,
                 ]}
               >
-                {' · '}КАБЕЛЬ: {gameState.cableLength}
-                {hardcoreLimitActive ? ` / ${gameState.maxCableLength}` : ''} М
+                {' · '}
+                {t.header.cableMeter(
+                  gameState.cableLength,
+                  hardcoreLimitActive ? gameState.maxCableLength : null,
+                )}
               </Text>
               {totalRepeaters > 0 && (
                 <Text
@@ -159,7 +178,8 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                       styles.repeaterMeterComplete,
                   ]}
                 >
-                  {' · '}УЗЛЫ: {connectedRepeaters}/{totalRepeaters}
+                  {' · '}
+                  {t.header.nodesMeter(connectedRepeaters, totalRepeaters)}
                 </Text>
               )}
               {gameState.exitChannel && (
@@ -168,15 +188,16 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     styles.repeaterMeterText,
                     {
                       color: activePlayChannels[gameState.exitChannel]
-                        ? SWISS_COLORS.greenTop
+                        ? shellTheme.successText
                         : CHANNEL_COLORS[gameState.exitChannel],
                     },
                   ]}
                 >
-                  {' · '}EXIT [{gameState.exitChannel}]:{' '}
-                  {activePlayChannels[gameState.exitChannel]
-                    ? 'ОТКРЫТ'
-                    : 'ЗАКР.'}
+                  {' · '}
+                  {t.header.exitStatus(
+                    gameState.exitChannel,
+                    activePlayChannels[gameState.exitChannel],
+                  )}
                 </Text>
               )}
             </View>
@@ -184,22 +205,22 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             <Text style={styles.levelSubMetaText}>
               {gridWidth}×{gridHeight}
               {editorLevel.repeaters.length > 0
-                ? ` · УЗЛЫ: ${editorLevel.repeaters.length}`
+                ? ` · ${t.header.editNodes(editorLevel.repeaters.length)}`
                 : ''}
               {editorLevel.spoolStands.length > 0
-                ? ` · СТОЙКИ: ${editorLevel.spoolStands.length}`
+                ? ` · ${t.header.editStands(editorLevel.spoolStands.length)}`
                 : ''}
               {editorLevel.pressurePlates.length > 0
-                ? ` · КНОПКИ: ${editorLevel.pressurePlates.length}`
+                ? ` · ${t.header.editButtons(editorLevel.pressurePlates.length)}`
                 : ''}
               {editorLevel.exitChannel
-                ? ` · EXIT:${editorLevel.exitChannel}`
+                ? ` · ${t.header.editExitChannel(editorLevel.exitChannel)}`
                 : ''}
-              {editorLevel.portalGunPos ? ' · ПУШКА' : ''}
+              {editorLevel.portalGunPos ? ` · ${t.header.editPortalGun}` : ''}
               {editorLevel.hardcoreMode && editorLevel.maxCableLength
-                ? ` · СМЕТА ${editorLevel.maxCableLength} М`
+                ? ` · ${t.header.editBudget(editorLevel.maxCableLength)}`
                 : ''}
-              {saveIndicator === 'SAVING' ? ' · СОХРАНЕНИЕ...' : ' · АВТОСОХР.'}
+              {` · ${saveIndicator === 'SAVING' ? t.header.saving : t.header.autosaved}`}
             </Text>
           )}
         </View>
@@ -222,7 +243,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     styles.smallActionTextDisabled,
                 ]}
               >
-                ↶ UNDO ({gameState.history.length})
+                {t.header.undoWithCount(gameState.history.length)}
               </Text>
             </Pressable>
 
@@ -245,8 +266,10 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 pressed && styles.btnPressed,
               ]}
             >
-              <GearIcon />
-              <Text style={styles.smallActionText}>НАСТР.</Text>
+              <GearIcon color={shellTheme.textPrimary} size={14} />
+              <Text style={styles.smallActionText}>
+                {t.header.levelParamsBtn}
+              </Text>
             </Pressable>
           </View>
         )}
@@ -261,200 +284,205 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingTop: 6,
-    paddingBottom: 8,
-    borderBottomWidth: 2,
-    borderBottomColor: SWISS_COLORS.ink,
-    backgroundColor: SWISS_COLORS.paper,
-    gap: 6,
-  },
-  brandAndModeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  brandBadge: {
-    paddingVertical: 6,
-    paddingHorizontal: 7,
-    backgroundColor: SWISS_COLORS.orangePortal,
-    borderWidth: 2,
-    borderColor: SWISS_COLORS.ink,
-  },
-  brandBadgeText: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.7,
-    color: SWISS_COLORS.white,
-  },
-  modeSwitch: {
-    flexDirection: 'row',
-    borderWidth: 2,
-    borderColor: SWISS_COLORS.ink,
-    backgroundColor: SWISS_COLORS.white,
-  },
-  modeBtn: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    backgroundColor: SWISS_COLORS.white,
-  },
-  modeBtnActive: {
-    backgroundColor: SWISS_COLORS.ink,
-  },
-  modeBtnText: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-    color: SWISS_COLORS.ink,
-  },
-  modeBtnTextActive: {
-    color: SWISS_COLORS.white,
-  },
-  topActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  headerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 5,
-    paddingHorizontal: 7,
-    borderWidth: 2,
-    borderColor: SWISS_COLORS.ink,
-    backgroundColor: SWISS_COLORS.white,
-  },
-  headerBtnAccent: {
-    backgroundColor: SWISS_COLORS.ink,
-  },
-  headerBtnText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-    color: SWISS_COLORS.ink,
-    textTransform: 'uppercase',
-  },
-  headerBtnAccentText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-    color: SWISS_COLORS.white,
-    textTransform: 'uppercase',
-  },
-  btnPressed: {
-    opacity: 0.72,
-  },
-  subHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderBottomWidth: 1,
-    borderBottomColor: SWISS_COLORS.ink,
-    backgroundColor: SWISS_COLORS.paper,
-    gap: 8,
-  },
-  levelMetaBlock: {
-    flex: 1,
-  },
-  levelTitleText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: SWISS_COLORS.ink,
-    letterSpacing: 0.3,
-  },
-  metricsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    marginTop: 1,
-  },
-  levelSubMetaText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#575752',
-    letterSpacing: 0.5,
-  },
-  cableMeterText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: SWISS_COLORS.ink,
-    letterSpacing: 0.5,
-  },
-  cableMeterLimitReached: {
-    color: SWISS_COLORS.redTop,
-  },
-  repeaterMeterText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: SWISS_COLORS.orangePortal,
-    letterSpacing: 0.5,
-  },
-  repeaterMeterComplete: {
-    color: SWISS_COLORS.greenTop,
-  },
-  playQuickRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  editSubActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  gearBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingVertical: 5,
-    paddingHorizontal: 9,
-    borderWidth: 1.8,
-    borderColor: SWISS_COLORS.ink,
-    backgroundColor: SWISS_COLORS.white,
-  },
-  smallActionBtn: {
-    paddingVertical: 5,
-    paddingHorizontal: 9,
-    borderWidth: 1.5,
-    borderColor: SWISS_COLORS.ink,
-    backgroundColor: SWISS_COLORS.white,
-  },
-  smallActionBtnDisabled: {
-    borderColor: '#A8A8A0',
-    backgroundColor: '#ECECE6',
-  },
-  smallActionText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: SWISS_COLORS.ink,
-    letterSpacing: 0.5,
-  },
-  smallActionTextDisabled: {
-    color: '#999990',
-  },
-  toastBanner: {
-    marginHorizontal: 14,
-    marginTop: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    backgroundColor: SWISS_COLORS.ink,
-    borderWidth: 2,
-    borderColor: SWISS_COLORS.ink,
-  },
-  toastBannerText: {
-    color: SWISS_COLORS.white,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    textAlign: 'center',
-  },
-});
-
+function createStyles(shell: ShellTheme) {
+  return StyleSheet.create({
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 10,
+      paddingTop: 6,
+      paddingBottom: 8,
+      borderBottomWidth: 2,
+      borderBottomColor: shell.borderStrong,
+      backgroundColor: shell.bg,
+      gap: 5,
+    },
+    brandAndModeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    brandBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingVertical: 5,
+      paddingHorizontal: 6,
+      backgroundColor: shell.brandBadgeBg,
+      borderWidth: 2,
+      borderColor: shell.brandBadgeBorder,
+    },
+    brandBadgeText: {
+      fontSize: 9.5,
+      fontWeight: '900',
+      letterSpacing: 0.6,
+      color: shell.brandBadgeText,
+    },
+    modeSwitch: {
+      flexDirection: 'row',
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+    },
+    modeBtn: {
+      paddingVertical: 5,
+      paddingHorizontal: 8,
+      backgroundColor: shell.surface,
+    },
+    modeBtnActive: {
+      backgroundColor: shell.accentFill,
+    },
+    modeBtnText: {
+      fontSize: 10,
+      fontWeight: '800',
+      letterSpacing: 0.5,
+      color: shell.textPrimary,
+    },
+    modeBtnTextActive: {
+      color: shell.accentText,
+    },
+    topActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    headerBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      paddingVertical: 5,
+      paddingHorizontal: 6,
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+    },
+    headerBtnAccent: {
+      backgroundColor: shell.accentFill,
+      borderColor: shell.accentFill,
+    },
+    headerBtnText: {
+      fontSize: 9.5,
+      fontWeight: '800',
+      letterSpacing: 0.3,
+      color: shell.textPrimary,
+      textTransform: 'uppercase',
+    },
+    headerBtnAccentText: {
+      fontSize: 9.5,
+      fontWeight: '800',
+      letterSpacing: 0.3,
+      color: shell.accentText,
+      textTransform: 'uppercase',
+    },
+    btnPressed: {
+      opacity: 0.72,
+    },
+    subHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderBottomWidth: 1,
+      borderBottomColor: shell.border,
+      backgroundColor: shell.bg,
+      gap: 8,
+    },
+    levelMetaBlock: {
+      flex: 1,
+    },
+    levelTitleText: {
+      fontSize: 14,
+      fontWeight: '800',
+      color: shell.textPrimary,
+      letterSpacing: 0.3,
+    },
+    metricsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      marginTop: 1,
+    },
+    levelSubMetaText: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: shell.textSecondary,
+      letterSpacing: 0.5,
+    },
+    cableMeterText: {
+      fontSize: 10,
+      fontWeight: '900',
+      color: shell.textPrimary,
+      letterSpacing: 0.5,
+    },
+    cableMeterLimitReached: {
+      color: shell.dangerText,
+    },
+    repeaterMeterText: {
+      fontSize: 10,
+      fontWeight: '900',
+      color: shell.orangeAccent,
+      letterSpacing: 0.5,
+    },
+    repeaterMeterComplete: {
+      color: shell.successText,
+    },
+    playQuickRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    editSubActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    gearBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingVertical: 5,
+      paddingHorizontal: 9,
+      borderWidth: 1.8,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+    },
+    smallActionBtn: {
+      paddingVertical: 5,
+      paddingHorizontal: 9,
+      borderWidth: 1.5,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+    },
+    smallActionBtnDisabled: {
+      borderColor: shell.borderDisabled,
+      backgroundColor: shell.surfaceDisabled,
+    },
+    smallActionText: {
+      fontSize: 10,
+      fontWeight: '800',
+      color: shell.textPrimary,
+      letterSpacing: 0.5,
+    },
+    smallActionTextDisabled: {
+      color: shell.textDisabled,
+    },
+    toastBanner: {
+      marginHorizontal: 14,
+      marginTop: 8,
+      paddingVertical: 7,
+      paddingHorizontal: 12,
+      backgroundColor: shell.bannerBg,
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+    },
+    toastBannerText: {
+      color: shell.bannerText,
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 0.4,
+      textAlign: 'center',
+    },
+  });
+}

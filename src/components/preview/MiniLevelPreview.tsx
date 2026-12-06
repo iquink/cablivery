@@ -2,7 +2,8 @@ import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Line, Polygon } from 'react-native-svg';
 import { LevelData } from '../../types/game';
-import { CHANNEL_COLORS, SWISS_COLORS } from '../../theme/swissTheme';
+import { BOARD_COLORS, CHANNEL_COLORS } from '../../theme/swissTheme';
+import { useAppPreferences } from '../../i18n';
 import {
   getPressurePlateAt,
   hasCrateAt,
@@ -27,6 +28,7 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
   level,
   size = 56,
 }) => {
+  const { shellTheme } = useAppPreferences();
   const stepX = useMemo(() => {
     const span = Math.max(4, level.width + level.height);
     return (size - 8) / span;
@@ -48,7 +50,16 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
   );
 
   return (
-    <View style={[styles.miniBox, { width: size, height: size }]}>
+    <View
+      style={[
+        styles.miniBox,
+        {
+          width: size,
+          height: size,
+          borderColor: shellTheme.borderStrong,
+        },
+      ]}
+    >
       <Svg width={size} height={size}>
         {sortedTiles.map((t) => {
           const sx = originX + (t.x - t.y) * stepX;
@@ -63,17 +74,17 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
           const isWall = hasWallAt(level.walls, t);
           const isMonster = hasMonsterAt(level.monsters, t);
 
-          let fillColor: string = SWISS_COLORS.white;
-          if (isCrate) fillColor = SWISS_COLORS.crateTop;
-          else if (isWall) fillColor = SWISS_COLORS.wallTop;
-          else if (isMonster) fillColor = SWISS_COLORS.ink;
+          let fillColor: string = BOARD_COLORS.white;
+          if (isCrate) fillColor = BOARD_COLORS.crateTop;
+          else if (isWall) fillColor = BOARD_COLORS.wallTop;
+          else if (isMonster) fillColor = BOARD_COLORS.ink;
 
           return (
             <G key={`mini-${t.x}-${t.y}`}>
               <Polygon
                 points={pointsAttr(diamondPoints(sx, sy, hw, hh))}
                 fill={fillColor}
-                stroke={SWISS_COLORS.ink}
+                stroke={BOARD_COLORS.ink}
                 strokeWidth={0.9}
               />
               {plate && (
@@ -87,7 +98,7 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
               {isRepeater && (
                 <Polygon
                   points={pointsAttr(diamondPoints(sx, sy, hw * 0.5, hh * 0.5))}
-                  fill={SWISS_COLORS.orangePortal}
+                  fill={BOARD_COLORS.orangePortal}
                 />
               )}
               {isStand && (
@@ -96,7 +107,7 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
                   y1={sy + hh * 0.2}
                   x2={sx}
                   y2={sy - hh * 0.85}
-                  stroke={SWISS_COLORS.ink}
+                  stroke={BOARD_COLORS.ink}
                   strokeWidth={1.3}
                 />
               )}
@@ -106,13 +117,13 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
                     cx={sx - hw * 0.2}
                     cy={sy}
                     r={Math.max(1.2, hw * 0.24)}
-                    fill={SWISS_COLORS.orangePortal}
+                    fill={BOARD_COLORS.orangePortal}
                   />
                   <Circle
                     cx={sx + hw * 0.2}
                     cy={sy}
                     r={Math.max(1.2, hw * 0.24)}
-                    fill={SWISS_COLORS.bluePortal}
+                    fill={BOARD_COLORS.bluePortal}
                   />
                 </G>
               )}
@@ -121,7 +132,7 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
                   cx={sx}
                   cy={sy}
                   r={Math.max(1.4, hw * 0.34)}
-                  fill={SWISS_COLORS.ink}
+                  fill={BOARD_COLORS.ink}
                 />
               )}
               {isExit && (
@@ -132,7 +143,7 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
                   fill={
                     level.exitChannel
                       ? CHANNEL_COLORS[level.exitChannel]
-                      : SWISS_COLORS.bluePortal
+                      : BOARD_COLORS.bluePortal
                   }
                 />
               )}
@@ -154,7 +165,7 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
               cy={sy}
               r={Math.max(1.3, hw * 0.28)}
               fill={CHANNEL_COLORS[br.channel]}
-              stroke={SWISS_COLORS.ink}
+              stroke={BOARD_COLORS.ink}
               strokeWidth={0.8}
             />
           );
@@ -166,9 +177,9 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
 
 const styles = StyleSheet.create({
   miniBox: {
-    backgroundColor: SWISS_COLORS.paper,
+    backgroundColor: BOARD_COLORS.paper,
     borderWidth: 1.5,
-    borderColor: SWISS_COLORS.ink,
+    borderColor: BOARD_COLORS.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -13,6 +13,7 @@ export const LEVELS_STORAGE_KEY = '@cablivery_levels';
 export interface SaveLevelInput {
   readonly id?: string;
   readonly title?: string;
+  readonly defaultTitleBuilder?: (nextIndex: number) => string;
   readonly createdAt?: number;
   readonly updatedAt?: number;
   readonly data: LevelData;
@@ -42,10 +43,13 @@ export function generateLevelId(): string {
   return `lvl-${Date.now().toString(36)}-${rand}`;
 }
 
-function computeNextDefaultTitle(existing: readonly StoredLevel[]): string {
+function computeNextDefaultTitle(
+  existing: readonly StoredLevel[],
+  defaultTitleBuilder?: (nextIndex: number) => string,
+): string {
   let maxNum = existing.length;
   for (const item of existing) {
-    const match = item.title.match(/^Level\s*#(\d+)$/i);
+    const match = item.title.match(/^(?:Level|Уровень)\s*#(\d+)$/i);
     if (match) {
       const parsed = Number(match[1]);
       if (Number.isFinite(parsed) && parsed > maxNum) {
@@ -53,7 +57,10 @@ function computeNextDefaultTitle(existing: readonly StoredLevel[]): string {
       }
     }
   }
-  return `Level #${maxNum + 1}`;
+  const nextIndex = maxNum + 1;
+  return defaultTitleBuilder
+    ? defaultTitleBuilder(nextIndex)
+    : `Cablivery #${nextIndex}`;
 }
 
 async function readRawLevels(): Promise<StoredLevel[] | null> {
@@ -111,7 +118,7 @@ export async function getAllLevels(): Promise<StoredLevel[]> {
       const now = Date.now();
       const starter: StoredLevel = {
         id: 'starter-level-1',
-        title: 'Level #1',
+        title: 'Cablivery #1',
         createdAt: now,
         updatedAt: now,
         data: createStarterLevel(),
@@ -155,7 +162,7 @@ export async function saveLevel(input: SaveLevelInput): Promise<StoredLevel> {
     const assignedTitle =
       input.title && input.title.trim().length > 0
         ? input.title.trim()
-        : computeNextDefaultTitle(current);
+        : computeNextDefaultTitle(current, input.defaultTitleBuilder);
 
     const created: StoredLevel = {
       id: input.id ?? generateLevelId(),
@@ -182,7 +189,10 @@ export async function deleteLevel(id: string): Promise<StoredLevel[]> {
 }
 
 /** Создаёт копию уровня сразу после оригинала с независимым глубоким клоном данных. */
-export async function duplicateLevel(id: string): Promise<StoredLevel | null> {
+export async function duplicateLevel(
+  id: string,
+  copyTitleBuilder?: (originalTitle: string) => string,
+): Promise<StoredLevel | null> {
   return runSerialized(async () => {
     const current = (await readRawLevels()) ?? [];
     const sourceIndex = current.findIndex((item) => item.id === id);
@@ -194,7 +204,9 @@ export async function duplicateLevel(id: string): Promise<StoredLevel | null> {
     const now = Date.now();
     const copy: StoredLevel = {
       id: generateLevelId(),
-      title: `${source.title} (Copy)`,
+      title: copyTitleBuilder
+        ? copyTitleBuilder(source.title)
+        : `${source.title} (Copy)`,
       createdAt: now,
       updatedAt: now,
       data: cloneLevelData(source.data),
@@ -211,8 +223,10 @@ export async function duplicateLevel(id: string): Promise<StoredLevel | null> {
 export async function createNewBlankStoredLevel(
   width = 6,
   height = 6,
+  defaultTitleBuilder?: (nextIndex: number) => string,
 ): Promise<StoredLevel> {
   return saveLevel({
+    defaultTitleBuilder,
     data: createBlankLevel(width, height),
   });
 }
