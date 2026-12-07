@@ -19,6 +19,37 @@ import {
 /** Имя таблицы уровней комьюнити в схеме `public` Supabase. */
 export const COMMUNITY_LEVELS_TABLE = 'community_levels';
 
+/** Префикс внутренних deep-link ссылок на уровни комьюнити. */
+export const COMMUNITY_DEEP_LINK_PREFIX = 'cablivery://community/';
+
+/** Формирует внутреннюю ссылку вида `cablivery://community/<id>` для системного меню Share. */
+export function buildCommunityLevelDeepLink(levelId: string): string {
+  return `${COMMUNITY_DEEP_LINK_PREFIX}${encodeURIComponent(String(levelId).trim())}`;
+}
+
+/**
+ * Извлекает `<id>` уровня из входящего URL вида `cablivery://community/<id>`.
+ * Безопасно игнорирует посторонние схемы, query-параметры и пустые сегменты.
+ */
+export function parseCommunityLevelDeepLink(
+  rawUrl: string | null | undefined,
+): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    return null;
+  }
+  const trimmed = rawUrl.trim();
+  const match = trimmed.match(/^cablivery:\/\/\/?community\/([^/?#\s]+)/i);
+  if (!match || !match[1]) {
+    return null;
+  }
+  try {
+    const decoded = decodeURIComponent(match[1]).trim();
+    return decoded.length > 0 ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Максимальная допустимая длина названия публикуемого уровня. */
 export const MAX_COMMUNITY_TITLE_LENGTH = 80;
 
@@ -200,6 +231,61 @@ export async function fetchCommunityLevels(options?: {
     }
 
     return sortAndFilterCommunityLevels(mapped, sortMode, hideProblematic);
+  } catch (err) {
+    throw classifySupabaseError(err);
+  }
+}
+
+/**
+ * Загружает одну карту комьюнити по её первичному ключу `<id>` (для открытия по deep-link `cablivery://community/<id>`).
+ */
+export async function fetchCommunityLevelById(
+  levelId: string,
+): Promise<CommunityLevel> {
+  const cleanId = levelId.trim();
+  if (!cleanId) {
+    throw new CommunityServiceError(
+      'LEVEL_NOT_FOUND',
+      'Уровень комьюнити не найден',
+    );
+  }
+
+  try {
+    const client = getSupabaseClient();
+    const { data, error } = await client
+      .from(COMMUNITY_LEVELS_TABLE)
+      .select(
+        'id, title, level_code, grid_cols, grid_rows, likes_count, broken_reports_count, created_at',
+      )
+      .eq('id', cleanId)
+      .maybeSingle();
+
+    if (error) {
+      if (String(error.code) === '22P02') {
+        throw new CommunityServiceError(
+          'LEVEL_NOT_FOUND',
+          'Уровень комьюнити не найден',
+        );
+      }
+      throw classifySupabaseError(error);
+    }
+
+    if (!data) {
+      throw new CommunityServiceError(
+        'LEVEL_NOT_FOUND',
+        'Уровень комьюнити не найден',
+      );
+    }
+
+    const mapped = mapRowToCommunityLevel(data as CommunityLevelRow);
+    if (!mapped) {
+      throw new CommunityServiceError(
+        'INVALID_LEVEL',
+        'Код уровня комьюнити повреждён',
+      );
+    }
+
+    return mapped;
   } catch (err) {
     throw classifySupabaseError(err);
   }

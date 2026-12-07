@@ -1,0 +1,185 @@
+import React, { useMemo } from 'react';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { ShellTheme } from '../../theme/swissTheme';
+import { useAppPreferences } from '../../i18n';
+
+export type LegalDocKind = 'PRIVACY' | 'TERMS';
+
+export interface LegalDocumentModalProps {
+  readonly docKind: LegalDocKind | null;
+  readonly onClose: () => void;
+}
+
+/**
+ * Модальное окно юридических документов («Политика конфиденциальности» и «Условия использования и публикации»).
+ * Текстовые секции берутся из `src/i18n/translations.ts` (`legalModal`) и готовы к прямой замене
+ * на финальные тексты или открытию внешнего URL перед релизом.
+ */
+export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
+  docKind,
+  onClose,
+}) => {
+  const { shellTheme, t } = useAppPreferences();
+  const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
+
+  const isPrivacy = docKind === 'PRIVACY';
+  const title = isPrivacy ? t.legalModal.privacyTitle : t.legalModal.termsTitle;
+  const sections = isPrivacy
+    ? t.legalModal.privacySections
+    : t.legalModal.termsSections;
+
+  return (
+    <Modal
+      visible={docKind !== null}
+      animationType="fade"
+      transparent
+      onRequestClose={onClose}
+    >
+      <Pressable style={styles.modalBackdrop} onPress={onClose}>
+        <Pressable style={styles.dialogSheet} onPress={() => undefined}>
+          <View style={styles.modalHeader}>
+            <Text numberOfLines={1} style={styles.modalTitle}>
+              {title}
+            </Text>
+            <Pressable onPress={onClose} style={styles.modalCloseBtn}>
+              <Text style={styles.modalCloseText}>✕</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.bodyContent}>
+            <View style={styles.noticeBox}>
+              <Text style={styles.noticeText}>
+                {t.legalModal.placeholderNotice}
+              </Text>
+            </View>
+
+            {sections.map((sec) => (
+              <View key={sec.heading} style={styles.sectionBlock}>
+                <Text style={styles.sectionHeading}>{sec.heading}</Text>
+                <Text style={styles.sectionBody}>{sec.body}</Text>
+              </View>
+            ))}
+
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [
+                styles.closeBtn,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <Text style={styles.closeBtnText}>{t.legalModal.closeBtn}</Text>
+            </Pressable>
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+};
+
+function createStyles(shell: ShellTheme) {
+  return StyleSheet.create({
+    btnPressed: {
+      opacity: 0.74,
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: shell.backdrop,
+      justifyContent: 'center',
+      padding: 16,
+    },
+    dialogSheet: {
+      maxHeight: '84%',
+      backgroundColor: shell.bg,
+      borderWidth: 2.5,
+      borderColor: shell.modalBorder,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      borderBottomWidth: 2,
+      borderBottomColor: shell.borderStrong,
+      backgroundColor: shell.surfaceElevated,
+    },
+    modalTitle: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: '900',
+      color: shell.textPrimary,
+      letterSpacing: 0.8,
+    },
+    modalCloseBtn: {
+      width: 28,
+      height: 28,
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: shell.surfaceSubtle,
+    },
+    modalCloseText: {
+      fontSize: 13,
+      fontWeight: '900',
+      color: shell.textPrimary,
+    },
+    bodyContent: {
+      padding: 14,
+      gap: 13,
+    },
+    noticeBox: {
+      padding: 10,
+      borderWidth: 1.6,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surfaceSubtle,
+    },
+    noticeText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: shell.textSecondary,
+      lineHeight: 16,
+    },
+    sectionBlock: {
+      padding: 11,
+      borderWidth: 1.8,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+      gap: 5,
+    },
+    sectionHeading: {
+      fontSize: 11,
+      fontWeight: '900',
+      color: shell.textPrimary,
+      letterSpacing: 0.5,
+    },
+    sectionBody: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: shell.textSecondary,
+      lineHeight: 17,
+    },
+    closeBtn: {
+      paddingVertical: 11,
+      borderWidth: 2,
+      borderColor: shell.accentFill,
+      backgroundColor: shell.accentFill,
+      alignItems: 'center',
+      marginTop: 2,
+    },
+    closeBtnText: {
+      fontSize: 11,
+      fontWeight: '900',
+      color: shell.accentText,
+      letterSpacing: 0.8,
+    },
+  });
+}

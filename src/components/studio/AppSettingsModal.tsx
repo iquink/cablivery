@@ -6,6 +6,7 @@ import { MoonIcon, SunIcon } from './StudioIcons';
 
 export interface AppSettingsModalProps {
   readonly visible: boolean;
+  readonly showBackToMenu?: boolean;
   readonly onBackToMenu: () => void;
   readonly onClose: () => void;
 }
@@ -17,6 +18,7 @@ export interface AppSettingsModalProps {
  */
 export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   visible,
+  showBackToMenu = true,
   onBackToMenu,
   onClose,
 }) => {
@@ -34,17 +36,27 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
       <Pressable style={styles.modalBackdrop} onPress={onClose}>
         <Pressable style={styles.settingsDialog} onPress={() => undefined}>
           <View style={styles.modalHeader}>
-            <Pressable
-              onPress={onBackToMenu}
-              style={({ pressed }) => [
-                styles.backBtn,
-                pressed && styles.btnPressed,
+            {showBackToMenu && (
+              <Pressable
+                onPress={onBackToMenu}
+                style={({ pressed }) => [
+                  styles.backBtn,
+                  pressed && styles.btnPressed,
+                ]}
+              >
+                <Text style={styles.backBtnText}>
+                  {t.appSettings.backToMenu}
+                </Text>
+              </Pressable>
+            )}
+
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.modalTitle,
+                !showBackToMenu && { textAlign: 'left' },
               ]}
             >
-              <Text style={styles.backBtnText}>{t.appSettings.backToMenu}</Text>
-            </Pressable>
-
-            <Text numberOfLines={1} style={styles.modalTitle}>
               {t.appSettings.title}
             </Text>
 

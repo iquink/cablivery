@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Share } from 'react-native';
+import { Linking, Share } from 'react-native';
 import {
   CommunityErrorCode,
   CommunityLevel,
@@ -17,6 +17,8 @@ import {
   StudioMode,
 } from '../types/game';
 import {
+  CAMPAIGN_LEVELS,
+  CampaignLevelEntry,
   LevelDecodeError,
   applyEditorEdgeToggle,
   applyEditorTileTapWithShift,
@@ -40,6 +42,14 @@ import {
   validateLevelForPlay,
 } from '../core';
 import {
+  CampaignProgress,
+  getNextCampaignStage,
+  loadCampaignProgress,
+  markCampaignStageCompleted,
+  resolveTargetCampaignStage,
+  saveCurrentCampaignLevel,
+} from '../storage/campaignStorage';
+import {
   createNewBlankStoredLevel,
   deleteLevel,
   duplicateLevel,
@@ -51,18 +61,25 @@ import {
   classifySupabaseError,
 } from '../services/supabaseClient';
 import {
+  buildCommunityLevelDeepLink,
   computeCommunityScore,
+  fetchCommunityLevelById,
   fetchCommunityLevels,
   getCommunityVoteState,
   likeCommunityLevel,
   markCommunityLevelCompleted,
+  parseCommunityLevelDeepLink,
   publishCommunityLevel,
   reportCommunityLevelBroken,
   sortAndFilterCommunityLevels,
 } from '../services/communityService';
+import { LegalDocKind } from '../components/studio/LegalDocumentModal';
 import { useAppPreferences } from '../i18n';
 
 const COMMUNITY_SESSION_PREFIX = 'community:';
+const CAMPAIGN_SESSION_PREFIX = 'campaign:';
+
+export type ActiveAppScreen = 'START' | 'GAME';
 
 export interface ActiveCommunityMeta {
   readonly id: string;
@@ -72,18 +89,19 @@ export interface ActiveCommunityMeta {
 }
 
 /**
- * Центральный хук состояния студии Cablivery:
- * координирует активный уровень в конструкторе `EDIT`, обрезанный раунд в режиме `PLAY`,
- * отложенное автосохранение с уведомлением, сохранение копий уровней из комьюнити
- * и учёт пройденных/оценённых карт в `AsyncStorage`.
+ * Центральный хук состояния приложения Cablivery:
+ * управляет навигацией со стартового экрана в Кампанию, Комьюнити и Редактор уровней,
+ * прогрессом кампании, обработкой входящих ссылок `cablivery://community/<id>` через `Linking`,
+ * автосохранением и игровым раундом `PLAY`.
  */
 export function useGameStudio() {
-  const { t } = useAppPreferences();
+  const { language, t } = useAppPreferences();
   const tRef = useRef(t);
   tRef.current = t;
 
   const initialStarter = useMemo(() => createStarterLevel(), []);
 
+  const [activeScreen, setActiveScreen] = useState<ActiveAppScreen>('START');
   const [mode, setMode] = useState<StudioMode>('PLAY');
   const [levels, setLevels] = useState<StoredLevel[]>([]);
   const [currentLevelId, setCurrentLevelId] =
@@ -94,13 +112,23 @@ export function useGameStudio() {
     createGameStateFromLevel(initialStarter),
   );
 
-  // Происхождение текущего уровня: локальная библиотека или сессия из комьюнити
-  const [levelSource, setLevelSource] = useState<'local' | 'community'>(
-    'local',
-  );
+  // Источник активной сессии: локальная мастерская, комьюнити или сюжетная кампания
+  const [levelSource, setLevelSource] = useState<
+    'local' | 'community' | 'campaign'
+  >('local');
   const [isCommunitySavedLocally, setIsCommunitySavedLocally] = useState(true);
   const [activeCommunityMeta, setActiveCommunityMeta] =
     useState<ActiveCommunityMeta | null>(null);
+
+  // Прогресс сюжетной кампании
+  const [campaignProgress, setCampaignProgress] = useState<CampaignProgress>({
+    completedLevelIds: [],
+    currentLevelId: CAMPAIGN_LEVELS[0]?.id ?? null,
+  });
+  const [activeCampaignStageId, setActiveCampaignStageId] = useState<
+    string | null
+  >(null);
+  const [campaignModalOpen, setCampaignModalOpen] = useState(false);
 
   const [activeEditorTool, setActiveEditorTool] = useState<EditorTool>('TILE');
   const [editOriginShift, setEditOriginShift] = useState<GridPos>({
@@ -118,6 +146,9 @@ export function useGameStudio() {
 
   const [appMenuOpen, setAppMenuOpen] = useState(false);
   const [appSettingsOpen, setAppSettingsOpen] = useState(false);
+  const [settingsOpenedFromMenu, setSettingsOpenedFromMenu] = useState(false);
+  const [achievementsModalOpen, setAchievementsModalOpen] = useState(false);
+  const [legalDocKind, setLegalDocKind] = useState<LegalDocKind | null>(null);
 
   const [levelsModalOpen, setLevelsModalOpen] = useState(false);
   const [newGridSize, setNewGridSize] = useState<number>(6);
@@ -131,7 +162,7 @@ export function useGameStudio() {
     LevelDecodeErrorCode | 'UNKNOWN' | null
   >(null);
 
-  // Состояние модалки шеринга и публикации
+  // Модалка шеринга и публикации
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareTargetLevel, setShareTargetLevel] =
     useState<LevelData>(initialStarter);
@@ -142,7 +173,7 @@ export function useGameStudio() {
     useState<CommunityErrorCode | null>(null);
   const [publishSuccess, setPublishSuccess] = useState(false);
 
-  // Состояние каталога комьюнити и локальных множеств устройства (лайки / жалобы / пройдено)
+  // Облачный каталог комьюнити и локальные голоса устройства
   const [communityModalOpen, setCommunityModalOpen] = useState(false);
   const [rawCommunityLevels, setRawCommunityLevels] = useState<
     CommunityLevel[]
@@ -164,6 +195,12 @@ export function useGameStudio() {
   >(() => new Set());
   const [isVotingCommunity, setIsVotingCommunity] = useState(false);
 
+  // Загрузка уровня комьюнити по входящему deep-link cablivery://community/<id>
+  const [deepLinkTargetId, setDeepLinkTargetId] = useState<string | null>(null);
+  const [isDeepLinkLoading, setIsDeepLinkLoading] = useState(false);
+  const [deepLinkErrorCode, setDeepLinkErrorCode] =
+    useState<CommunityErrorCode | null>(null);
+
   // Диалог подтверждения «Непроходимо» в игровой сессии
   const [confirmBrokenModalOpen, setConfirmBrokenModalOpen] = useState(false);
   const [confirmBrokenErrorCode, setConfirmBrokenErrorCode] =
@@ -174,6 +211,7 @@ export function useGameStudio() {
   const dirtyRef = useRef(false);
   const savingCopyRef = useRef(false);
   const communityFetchSeqRef = useRef(0);
+  const deepLinkFetchSeqRef = useRef(0);
   const latestDraftRef = useRef<{
     id: string;
     title: string;
@@ -184,9 +222,27 @@ export function useGameStudio() {
     data: initialStarter,
   });
 
+  const activeCampaignStage = useMemo(
+    () =>
+      levelSource === 'campaign' && activeCampaignStageId
+        ? CAMPAIGN_LEVELS.find((item) => item.id === activeCampaignStageId) ??
+          null
+        : null,
+    [levelSource, activeCampaignStageId],
+  );
+
+  const displayTitle = useMemo(() => {
+    if (activeCampaignStage) {
+      return language === 'ru'
+        ? activeCampaignStage.titleRu
+        : activeCampaignStage.titleEn;
+    }
+    return currentTitle;
+  }, [activeCampaignStage, language, currentTitle]);
+
   latestDraftRef.current = {
     id: currentLevelId,
-    title: currentTitle,
+    title: displayTitle,
     data: editorLevel,
   };
 
@@ -206,22 +262,21 @@ export function useGameStudio() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [stored, voteState] = await Promise.all([
+      const [stored, voteState, storedCampaign] = await Promise.all([
         getAllLevels(),
         getCommunityVoteState(),
+        loadCampaignProgress(),
       ]);
       if (!mounted) return;
       setLikedCommunityIds(voteState.likedLevelIds);
       setReportedBrokenCommunityIds(voteState.reportedBrokenLevelIds);
       setCompletedCommunityIds(voteState.completedLevelIds);
+      setCampaignProgress(storedCampaign);
       setLevels(stored);
       if (stored.length > 0) {
         const first = stored[0];
         setCurrentLevelId(first.id);
         setCurrentTitle(first.title);
-        setLevelSource('local');
-        setIsCommunitySavedLocally(true);
-        setActiveCommunityMeta(null);
         const cloned = cloneLevelData(first.data);
         setEditorLevel(cloned);
         const check = validateLevelForPlay(cloned);
@@ -238,7 +293,7 @@ export function useGameStudio() {
     };
   }, []);
 
-  // Автоматическая фиксация «Пройдено» в AsyncStorage при победе на уровне из комьюнити
+  // Автоматическая фиксация «Пройдено» для уровней комьюнити
   useEffect(() => {
     if (
       mode !== 'PLAY' ||
@@ -259,6 +314,59 @@ export function useGameStudio() {
     void markCommunityLevelCompleted(completedId);
   }, [mode, gameState.status, activeCommunityMeta, completedCommunityIds]);
 
+  // Автоматическое сохранение прогресса кампании при победе на этапе
+  const completedCampaignIds = useMemo(
+    () => new Set(campaignProgress.completedLevelIds),
+    [campaignProgress.completedLevelIds],
+  );
+
+  const nextCampaignStage = useMemo(
+    () =>
+      levelSource === 'campaign'
+        ? getNextCampaignStage(CAMPAIGN_LEVELS, activeCampaignStageId)
+        : null,
+    [levelSource, activeCampaignStageId],
+  );
+
+  useEffect(() => {
+    if (
+      mode !== 'PLAY' ||
+      gameState.status !== 'VICTORY' ||
+      levelSource !== 'campaign' ||
+      !activeCampaignStageId
+    ) {
+      return;
+    }
+
+    const stageId = activeCampaignStageId;
+    const nextId =
+      getNextCampaignStage(CAMPAIGN_LEVELS, stageId)?.id ?? null;
+
+    if (
+      completedCampaignIds.has(stageId) &&
+      campaignProgress.currentLevelId === (nextId ?? stageId)
+    ) {
+      return;
+    }
+
+    setCampaignProgress((prev) => {
+      const merged = new Set(prev.completedLevelIds);
+      merged.add(stageId);
+      return {
+        completedLevelIds: Array.from(merged),
+        currentLevelId: nextId ?? stageId,
+      };
+    });
+    void markCampaignStageCompleted(stageId, nextId);
+  }, [
+    mode,
+    gameState.status,
+    levelSource,
+    activeCampaignStageId,
+    completedCampaignIds,
+    campaignProgress.currentLevelId,
+  ]);
+
   /** Немедленно записывает отложенный черновик в `AsyncStorage` перед переходами и шарингом. */
   const flushPendingSave = useCallback(async () => {
     if (autosaveTimerRef.current) {
@@ -270,11 +378,11 @@ export function useGameStudio() {
     }
     dirtyRef.current = false;
     const snapshot = latestDraftRef.current;
-    const targetStorageId = snapshot.id.startsWith(COMMUNITY_SESSION_PREFIX)
-      ? undefined
-      : snapshot.id;
+    const isTransientSession =
+      snapshot.id.startsWith(COMMUNITY_SESSION_PREFIX) ||
+      snapshot.id.startsWith(CAMPAIGN_SESSION_PREFIX);
     const saved = await saveLevel({
-      id: targetStorageId,
+      id: isTransientSession ? undefined : snapshot.id,
       title: snapshot.title,
       data: snapshot.data,
     });
@@ -284,19 +392,17 @@ export function useGameStudio() {
     setSaveIndicator('SAVED');
   }, []);
 
-  /**
-   * Планирует дебаунс-сохранение через 500 мс после реального изменения уровня в редакторе `EDIT`
-   * и выводит краткое локализованное уведомление по завершении записи в библиотеку.
-   */
+  /** Планирует дебаунс-сохранение через 500 мс после реального изменения уровня в редакторе `EDIT`. */
   const scheduleAutosave = useCallback(
     (nextData: LevelData, nextTitle?: string, targetId?: string) => {
       dirtyRef.current = true;
       setSaveIndicator('SAVING');
 
       const rawId = targetId ?? latestDraftRef.current.id;
-      const idToSave = rawId.startsWith(COMMUNITY_SESSION_PREFIX)
-        ? undefined
-        : rawId;
+      const isTransientSession =
+        rawId.startsWith(COMMUNITY_SESSION_PREFIX) ||
+        rawId.startsWith(CAMPAIGN_SESSION_PREFIX);
+      const idToSave = isTransientSession ? undefined : rawId;
       const titleToSave = nextTitle ?? latestDraftRef.current.title;
 
       if (autosaveTimerRef.current) {
@@ -332,11 +438,128 @@ export function useGameStudio() {
 
   const isCommunityUnsaved =
     levelSource === 'community' && !isCommunitySavedLocally;
+  const isCampaignLevel = levelSource === 'campaign';
 
-  /**
-   * Сохраняет копию текущего уровня из комьюнити в локальную библиотеку `levelStorage`,
-   * переводя сессию в сохранённое состояние (кнопка `Save` сменяется на `Edit` без сброса раунда).
-   */
+  // ==========================================================================
+  // Навигация со стартового экрана, Кампания и Редактор уровней
+  // ==========================================================================
+
+  const launchCampaignStage = useCallback(
+    async (stage: CampaignLevelEntry) => {
+      await flushPendingSave();
+      const cloned = cloneLevelData(stage.data);
+      const stageTitle = language === 'ru' ? stage.titleRu : stage.titleEn;
+
+      setCurrentLevelId(`${CAMPAIGN_SESSION_PREFIX}${stage.id}`);
+      setCurrentTitle(stageTitle);
+      setLevelSource('campaign');
+      setActiveCampaignStageId(stage.id);
+      setIsCommunitySavedLocally(true);
+      setActiveCommunityMeta(null);
+      setEditorLevel(cloned);
+      setEditOriginShift({ x: 0, y: 0 });
+      setSelectedPortalColor(null);
+      setSaveIndicator('SAVED');
+      // createGameStateFromLevel полностью сбрасывает ход, кабель, порталы и стек Undo
+      setGameState(createGameStateFromLevel(cloned));
+      setMode('PLAY');
+      setCampaignModalOpen(false);
+      setAppMenuOpen(false);
+      setActiveScreen('GAME');
+
+      setCampaignProgress((prev) => ({
+        ...prev,
+        currentLevelId: stage.id,
+      }));
+      void saveCurrentCampaignLevel(stage.id);
+    },
+    [flushPendingSave, language],
+  );
+
+  const handleContinueCampaign = useCallback(() => {
+    const target = resolveTargetCampaignStage(
+      CAMPAIGN_LEVELS,
+      campaignProgress,
+    );
+    if (!target) {
+      setCampaignModalOpen(true);
+      return;
+    }
+    void launchCampaignStage(target);
+  }, [campaignProgress, launchCampaignStage]);
+
+  const handleOpenCampaignModal = useCallback(() => {
+    setAppMenuOpen(false);
+    setCampaignModalOpen(true);
+  }, []);
+
+  const handleNextCampaignStage = useCallback(() => {
+    if (!nextCampaignStage) return;
+    void launchCampaignStage(nextCampaignStage);
+  }, [nextCampaignStage, launchCampaignStage]);
+
+  const handleOpenWorkshop = useCallback(async () => {
+    await flushPendingSave();
+    const fresh = await getAllLevels();
+    setLevels(fresh);
+
+    if (levelSource !== 'local' && fresh.length > 0) {
+      const target = fresh[0];
+      const cloned = cloneLevelData(target.data);
+      setCurrentLevelId(target.id);
+      setCurrentTitle(target.title);
+      setLevelSource('local');
+      setActiveCampaignStageId(null);
+      setIsCommunitySavedLocally(true);
+      setActiveCommunityMeta(null);
+      setEditorLevel(cloned);
+      setEditOriginShift({ x: 0, y: 0 });
+      setSelectedPortalColor(null);
+      setSaveIndicator('SAVED');
+      const check = validateLevelForPlay(cloned);
+      if (check.valid) {
+        setGameState(createGameStateFromLevel(cloned));
+        setMode('PLAY');
+      } else {
+        setMode('EDIT');
+      }
+    }
+
+    setActiveScreen('GAME');
+  }, [flushPendingSave, levelSource]);
+
+  const handleReturnToStartScreen = useCallback(async () => {
+    await flushPendingSave();
+    setAppMenuOpen(false);
+    setActiveScreen('START');
+  }, [flushPendingSave]);
+
+  const handleOpenAppMenu = useCallback(() => {
+    setAppMenuOpen(true);
+  }, []);
+
+  const handleOpenAppSettingsFromMenu = useCallback(() => {
+    setAppMenuOpen(false);
+    setSettingsOpenedFromMenu(true);
+    setAppSettingsOpen(true);
+  }, []);
+
+  const handleOpenAppSettingsFromStart = useCallback(() => {
+    setSettingsOpenedFromMenu(false);
+    setAppSettingsOpen(true);
+  }, []);
+
+  const handleBackFromAppSettingsToMenu = useCallback(() => {
+    setAppSettingsOpen(false);
+    if (settingsOpenedFromMenu) {
+      setAppMenuOpen(true);
+    }
+  }, [settingsOpenedFromMenu]);
+
+  // ==========================================================================
+  // Игровые действия и редактор
+  // ==========================================================================
+
   const handleSaveCommunityCopy = useCallback(async () => {
     if (!isCommunityUnsaved || savingCopyRef.current) {
       return;
@@ -362,20 +585,6 @@ export function useGameStudio() {
     }
   }, [isCommunityUnsaved, showTemporaryBanner, t]);
 
-  const handleOpenAppMenu = useCallback(() => {
-    setAppMenuOpen(true);
-  }, []);
-
-  const handleOpenAppSettings = useCallback(() => {
-    setAppMenuOpen(false);
-    setAppSettingsOpen(true);
-  }, []);
-
-  const handleBackFromAppSettingsToMenu = useCallback(() => {
-    setAppSettingsOpen(false);
-    setAppMenuOpen(true);
-  }, []);
-
   const handleSwitchMode = useCallback(
     async (targetMode: StudioMode) => {
       if (targetMode === mode) return;
@@ -394,8 +603,7 @@ export function useGameStudio() {
         setGameState(createGameStateFromLevel(editorLevel));
         setMode('PLAY');
       } else {
-        // Редактирование уровня комьюнити разрешено только после сохранения локальной копии
-        if (isCommunityUnsaved) {
+        if (isCommunityUnsaved || isCampaignLevel) {
           return;
         }
         setSelectedPortalColor(null);
@@ -406,6 +614,7 @@ export function useGameStudio() {
       mode,
       editorLevel,
       isCommunityUnsaved,
+      isCampaignLevel,
       flushPendingSave,
       showTemporaryBanner,
       t,
@@ -612,7 +821,7 @@ export function useGameStudio() {
   );
 
   // ==========================================================================
-  // Локальный шеринг CABLIVERY:... и публикация в комьюнити
+  // Локальный шеринг CABLIVERY:..., публикация и deep-link ссылки комьюнити
   // ==========================================================================
 
   const handleShareLevel = useCallback(async () => {
@@ -674,6 +883,21 @@ export function useGameStudio() {
     [showTemporaryBanner, t],
   );
 
+  const handleShareCommunityLevelLink = useCallback(
+    async (item: CommunityLevel) => {
+      const deepLink = buildCommunityLevelDeepLink(item.id);
+      try {
+        await Share.share({
+          title: `Cablivery — ${item.title}`,
+          message: deepLink,
+        });
+      } catch {
+        showTemporaryBanner(t.messages.shareOpenFailed);
+      }
+    },
+    [showTemporaryBanner, t],
+  );
+
   const handlePublishToCommunity = useCallback(async () => {
     setIsPublishingCommunity(true);
     setPublishErrorCode(null);
@@ -699,7 +923,7 @@ export function useGameStudio() {
   }, [shareTitleDraft, shareTargetLevel]);
 
   // ==========================================================================
-  // Каталог комьюнити, запуск карт, Лайк на экране победы и диалог «Непроходимо»
+  // Каталог комьюнити, запуск карт, обработка входящих ссылок Linking и голосование
   // ==========================================================================
 
   const loadCommunityCatalog = useCallback(
@@ -780,6 +1004,7 @@ export function useGameStudio() {
       setCurrentLevelId(`${COMMUNITY_SESSION_PREFIX}${item.id}`);
       setCurrentTitle(item.title);
       setLevelSource('community');
+      setActiveCampaignStageId(null);
       setIsCommunitySavedLocally(false);
       setActiveCommunityMeta({
         id: item.id,
@@ -794,12 +1019,89 @@ export function useGameStudio() {
       setGameState(createGameStateFromLevel(cloned));
       setMode('PLAY');
       setCommunityModalOpen(false);
-      showTemporaryBanner(t.messages.communityLevelLoaded(item.title));
+      setAppMenuOpen(false);
+      setActiveScreen('GAME');
+      showTemporaryBanner(
+        tRef.current.messages.communityLevelLoaded(item.title),
+      );
     },
-    [flushPendingSave, showTemporaryBanner, t],
+    [flushPendingSave, showTemporaryBanner],
   );
 
-  /** Лайк текущего уровня комьюнити из окна победы (`OutcomeCard`). */
+  const loadAndOpenDeepLinkedCommunityLevel = useCallback(
+    async (targetId: string) => {
+      const reqSeq = deepLinkFetchSeqRef.current + 1;
+      deepLinkFetchSeqRef.current = reqSeq;
+
+      setDeepLinkTargetId(targetId);
+      setIsDeepLinkLoading(true);
+      setDeepLinkErrorCode(null);
+
+      try {
+        const [fetchedLevel, voteState] = await Promise.all([
+          fetchCommunityLevelById(targetId),
+          getCommunityVoteState(),
+        ]);
+
+        if (deepLinkFetchSeqRef.current !== reqSeq) return;
+        setLikedCommunityIds(voteState.likedLevelIds);
+        setReportedBrokenCommunityIds(voteState.reportedBrokenLevelIds);
+        setCompletedCommunityIds(voteState.completedLevelIds);
+        setDeepLinkTargetId(null);
+        setIsDeepLinkLoading(false);
+        await handlePlayCommunityLevel(fetchedLevel);
+      } catch (err) {
+        if (deepLinkFetchSeqRef.current !== reqSeq) return;
+        const classified =
+          err instanceof CommunityServiceError
+            ? err
+            : classifySupabaseError(err);
+        setDeepLinkErrorCode(classified.code);
+        setIsDeepLinkLoading(false);
+      }
+    },
+    [handlePlayCommunityLevel],
+  );
+
+  const handleRetryDeepLink = useCallback(() => {
+    if (!deepLinkTargetId) return;
+    void loadAndOpenDeepLinkedCommunityLevel(deepLinkTargetId);
+  }, [deepLinkTargetId, loadAndOpenDeepLinkedCommunityLevel]);
+
+  const handleCloseDeepLinkModal = useCallback(() => {
+    deepLinkFetchSeqRef.current += 1;
+    setDeepLinkTargetId(null);
+    setIsDeepLinkLoading(false);
+    setDeepLinkErrorCode(null);
+  }, []);
+
+  // Подписка на холодный старт и фоновые переходы по cablivery://community/<id>
+  useEffect(() => {
+    let active = true;
+
+    Linking.getInitialURL()
+      .then((initialUrl) => {
+        if (!active || !initialUrl) return;
+        const parsedId = parseCommunityLevelDeepLink(initialUrl);
+        if (parsedId) {
+          void loadAndOpenDeepLinkedCommunityLevel(parsedId);
+        }
+      })
+      .catch(() => undefined);
+
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      const parsedId = parseCommunityLevelDeepLink(url);
+      if (parsedId) {
+        void loadAndOpenDeepLinkedCommunityLevel(parsedId);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [loadAndOpenDeepLinkedCommunityLevel]);
+
   const handleLikeActiveCommunityLevel = useCallback(async () => {
     if (
       !activeCommunityMeta ||
@@ -849,9 +1151,14 @@ export function useGameStudio() {
     } finally {
       setIsVotingCommunity(false);
     }
-  }, [activeCommunityMeta, likedCommunityIds, isVotingCommunity, showTemporaryBanner, t]);
+  }, [
+    activeCommunityMeta,
+    likedCommunityIds,
+    isVotingCommunity,
+    showTemporaryBanner,
+    t,
+  ]);
 
-  /** Открывает диалог подтверждения перед отправкой пометки «Непроходимо». */
   const handleRequestReportBroken = useCallback(() => {
     if (
       !activeCommunityMeta ||
@@ -863,7 +1170,6 @@ export function useGameStudio() {
     setConfirmBrokenModalOpen(true);
   }, [activeCommunityMeta, reportedBrokenCommunityIds]);
 
-  /** Выполняет RPC `report_level_broken` строго после подтверждения в `ConfirmBrokenModal`. */
   const handleConfirmReportBroken = useCallback(async () => {
     if (!activeCommunityMeta || isReportingBroken) {
       return;
@@ -957,12 +1263,14 @@ export function useGameStudio() {
       setCurrentLevelId(item.id);
       setCurrentTitle(item.title);
       setLevelSource('local');
+      setActiveCampaignStageId(null);
       setIsCommunitySavedLocally(true);
       setActiveCommunityMeta(null);
       setEditorLevel(cloned);
       setEditOriginShift({ x: 0, y: 0 });
       setSelectedPortalColor(null);
       setSaveIndicator('SAVED');
+      setActiveScreen('GAME');
 
       if (preferredMode === 'PLAY') {
         const check = validateLevelForPlay(cloned);
@@ -1215,14 +1523,36 @@ export function useGameStudio() {
     ? reportedBrokenCommunityIds.has(activeCommunityMeta.id)
     : false;
 
+  const campaignStagesCount = CAMPAIGN_LEVELS.length;
+  const campaignCompletedCount = useMemo(
+    () =>
+      CAMPAIGN_LEVELS.filter((stage) => completedCampaignIds.has(stage.id))
+        .length,
+    [completedCampaignIds],
+  );
+
+  const resolvedCampaignPointerId = useMemo(
+    () => resolveTargetCampaignStage(CAMPAIGN_LEVELS, campaignProgress)?.id ?? null,
+    [campaignProgress],
+  );
+
   return {
+    activeScreen,
     mode,
     levels,
     currentLevelId,
-    currentTitle,
+    currentTitle: displayTitle,
     editorLevel,
     gameState,
     levelSource,
+    isCampaignLevel,
+    hasNextCampaignStage: nextCampaignStage !== null,
+    campaignStages: CAMPAIGN_LEVELS,
+    campaignModalOpen,
+    completedCampaignIds,
+    campaignCompletedCount,
+    campaignStagesCount,
+    resolvedCampaignPointerId,
     isCommunityUnsaved,
     isActiveCommunityLevel,
     activeCommunityLikesCount,
@@ -1237,6 +1567,9 @@ export function useGameStudio() {
     bannerMessage,
     appMenuOpen,
     appSettingsOpen,
+    settingsOpenedFromMenu,
+    achievementsModalOpen,
+    legalDocKind,
     levelsModalOpen,
     newGridSize,
     settingsModalOpen,
@@ -1258,6 +1591,9 @@ export function useGameStudio() {
     communityErrorCode,
     likedCommunityIds,
     completedCommunityIds,
+    deepLinkModalVisible: deepLinkTargetId !== null,
+    isDeepLinkLoading,
+    deepLinkErrorCode,
     confirmBrokenModalOpen,
     confirmBrokenErrorCode,
     isReportingBroken,
@@ -1275,14 +1611,24 @@ export function useGameStudio() {
     setNewGridSize,
     setAppMenuOpen,
     setAppSettingsOpen,
+    setAchievementsModalOpen,
+    setLegalDocKind,
+    setCampaignModalOpen,
     setLevelsModalOpen,
     setSettingsModalOpen,
     setImportModalOpen,
     setShareModalOpen,
     setCommunityModalOpen,
     setConfirmBrokenModalOpen,
+    handleContinueCampaign,
+    handleOpenCampaignModal,
+    launchCampaignStage,
+    handleNextCampaignStage,
+    handleOpenWorkshop,
+    handleReturnToStartScreen,
     handleOpenAppMenu,
-    handleOpenAppSettings,
+    handleOpenAppSettingsFromMenu,
+    handleOpenAppSettingsFromStart,
     handleBackFromAppSettingsToMenu,
     handleSwitchMode,
     handleSaveCommunityCopy,
@@ -1304,12 +1650,15 @@ export function useGameStudio() {
     handlePublishStoredLevel,
     handleChangeShareTitleDraft,
     handleSystemShareCode,
+    handleShareCommunityLevelLink,
     handlePublishToCommunity,
     handleOpenCommunityModal,
     handleChangeCommunitySortMode,
     handleToggleHideProblematic,
     loadCommunityCatalog,
     handlePlayCommunityLevel,
+    handleRetryDeepLink,
+    handleCloseDeepLinkModal,
     handleLikeActiveCommunityLevel,
     handleRequestReportBroken,
     handleConfirmReportBroken,

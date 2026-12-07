@@ -248,6 +248,7 @@ export type CommunityErrorCode =
   | 'NOT_CONFIGURED'
   | 'TIMEOUT_OR_PAUSED'
   | 'NETWORK_ERROR'
+  | 'LEVEL_NOT_FOUND'
   | 'INVALID_TITLE'
   | 'INVALID_LEVEL'
   | 'ALREADY_VOTED'

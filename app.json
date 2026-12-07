@@ -2,6 +2,7 @@
   "expo": {
     "name": "Cablivery",
     "slug": "cablivery",
+    "scheme": "cablivery",
     "version": "1.0.0",
     "orientation": "portrait",
     "backgroundColor": "#F4F4F0",

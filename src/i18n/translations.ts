@@ -42,6 +42,7 @@ export interface Translations {
     readonly undoWithCount: (count: number) => string;
     readonly levelParamsBtn: string;
     readonly saveCommunityShort: string;
+    readonly campaignStagesShort: string;
     readonly reportBrokenShort: (reported: boolean) => string;
   };
 
@@ -55,6 +56,8 @@ export interface Translations {
     readonly defeatMonsterCaught: string;
     readonly undoBtn: string;
     readonly restartBtn: string;
+    readonly nextLevelBtn: string;
+    readonly campaignStagesBtn: string;
     readonly editBtn: string;
     readonly saveBtn: string;
     readonly likeBtn: (count: number, liked: boolean) => string;
@@ -81,8 +84,95 @@ export interface Translations {
     readonly defaultControls: string;
   };
 
+  readonly startScreen: {
+    readonly tagline: string;
+    readonly campaignTitle: string;
+    readonly campaignSubtitle: string;
+    readonly campaignProgressBadge: (
+      completed: number,
+      total: number,
+    ) => string;
+    readonly campaignStartBtn: string;
+    readonly campaignContinueBtn: string;
+    readonly campaignStagesBtn: string;
+    readonly communityTitle: string;
+    readonly communitySubtitle: string;
+    readonly communityClearedBadge: (count: number) => string;
+    readonly workshopTitle: string;
+    readonly workshopSubtitle: string;
+    readonly workshopCountBadge: (count: number) => string;
+    readonly achievementsBtn: string;
+    readonly settingsBtn: string;
+    readonly privacyLink: string;
+    readonly termsLink: string;
+  };
+
+  readonly campaignModal: {
+    readonly title: (completed: number, total: number) => string;
+    readonly emptyTitle: string;
+    readonly emptySubtitle: string;
+    readonly currentBadge: string;
+    readonly completedBadge: string;
+    readonly stageMeta: (
+      cols: number,
+      rows: number,
+      tilesCount: number,
+      maxCable: number | null,
+    ) => string;
+    readonly playStageBtn: string;
+  };
+
+  readonly achievementsModal: {
+    readonly title: string;
+    readonly soonBadge: string;
+    readonly soonDescription: string;
+    readonly statCampaign: string;
+    readonly statCommunity: string;
+    readonly statLikes: string;
+    readonly statWorkshop: string;
+    readonly upcomingSectionTitle: string;
+    readonly lockedTag: string;
+    readonly items: readonly {
+      readonly id: string;
+      readonly title: string;
+      readonly description: string;
+    }[];
+    readonly closeBtn: string;
+  };
+
+  readonly legalModal: {
+    readonly privacyTitle: string;
+    readonly termsTitle: string;
+    readonly placeholderNotice: string;
+    readonly privacySections: readonly {
+      readonly heading: string;
+      readonly body: string;
+    }[];
+    readonly termsSections: readonly {
+      readonly heading: string;
+      readonly body: string;
+    }[];
+    readonly closeBtn: string;
+  };
+
+  readonly communityPreviewModal: {
+    readonly title: string;
+    readonly playBtn: string;
+    readonly shareLinkBtn: string;
+    readonly closeBtn: string;
+  };
+
+  readonly deepLinkModal: {
+    readonly title: string;
+    readonly loadingText: string;
+    readonly retryBtn: string;
+    readonly closeBtn: string;
+  };
+
   readonly appMenu: {
     readonly title: string;
+    readonly homeTitle: string;
+    readonly homeSubtitle: string;
     readonly communityTitle: string;
     readonly communitySubtitle: string;
     readonly settingsTitle: string;
@@ -161,6 +251,7 @@ export interface Translations {
     readonly completedBadge: string;
     readonly likesStat: (count: number) => string;
     readonly brokenBadge: (count: number) => string;
+    readonly previewBtn: string;
     readonly playBtn: string;
   };
 
@@ -273,13 +364,14 @@ const RU_TRANSLATIONS: Translations = {
     editStands: (count) => `СТОЙКИ: ${count}`,
     editButtons: (count) => `КНОПКИ: ${count}`,
     editExitChannel: (channel) => `ВЫХОД:${channel}`,
-    editPortalGun: 'ПУШКА',
+    editPortalGun: 'ТУНН. ПУШКА',
     editBudget: (meters) => `СМЕТА ${meters} М`,
     saving: 'СОХРАНЕНИЕ...',
     autosaved: 'АВТОСОХР.',
     undoWithCount: (count) => `↶ ОТМЕНА (${count})`,
     levelParamsBtn: 'ПАРАМ.',
     saveCommunityShort: 'СОХР.',
+    campaignStagesShort: 'ЭТАПЫ',
     reportBrokenShort: (reported) =>
       reported ? 'НЕПРОХ. ✓' : 'НЕПРОХОДИМО',
   },
@@ -314,8 +406,8 @@ const RU_TRANSLATIONS: Translations = {
       hint: 'ТАП ПО ПЛИТКЕ: КНОПКА КАНАЛА A → B → C → УДАЛИТЬ',
     },
     PORTAL_GUN: {
-      label: 'Пушка',
-      hint: 'ТАП ПО СВОБОДНОЙ ПЛИТКЕ: ПОСТАВИТЬ / ПЕРЕНЕСТИ / УБРАТЬ ПУШКУ',
+      label: 'Тунн. пушка',
+      hint: 'ТАП ПО СВОБОДНОЙ ПЛИТКЕ: ПОСТАВИТЬ / ПЕРЕНЕСТИ / УБРАТЬ ТУННЕЛЬНУЮ ПУШКУ',
     },
     CRATE: {
       label: 'Ящик',
@@ -340,6 +432,8 @@ const RU_TRANSLATIONS: Translations = {
     defeatMonsterCaught: 'Монстр перехватил игрока',
     undoBtn: '↶ ОТМЕНА',
     restartBtn: '↻ ЗАНОВО',
+    nextLevelBtn: 'СЛЕДУЮЩИЙ УРОВЕНЬ →',
+    campaignStagesBtn: 'ЭТАПЫ',
     editBtn: 'РЕДАКТОР',
     saveBtn: 'СОХРАНИТЬ',
     likeBtn: (count, liked) =>
@@ -361,7 +455,7 @@ const RU_TRANSLATIONS: Translations = {
     aimWithTargets: (color, count) =>
       `ВЫСТРЕЛ (${color === 'ORANGE' ? 'ОРАНЖЕВЫЙ' : 'СИНИЙ'}): ТАП ПО ПУНКТИРНОЙ ПЛИТКЕ (${count})`,
     aimNoTargets: 'НЕТ СВОБОДНЫХ ЧИСТЫХ ПЛИТОК НА ЛИНИИ ПРЯМОЙ ВИДИМОСТИ',
-    portalGunPicked: 'ПОРТАЛЬНАЯ ПУШКА ПОЛУЧЕНА',
+    portalGunPicked: 'ТУННЕЛЬНАЯ ПУШКА ПОЛУЧЕНА',
     exitLockedRepeaters: (connected, total) =>
       `ПОДКЛЮЧИТЕ ВСЕ УЗЛЫ (${connected}/${total})`,
     exitLockedChannel: (channel) =>
@@ -373,8 +467,133 @@ const RU_TRANSLATIONS: Translations = {
       '1 ПАЛЕЦ: ХОД · 2 ПАЛЬЦА: ЗУМ / ОБЗОР · ДОВЕДИТЕ КАБЕЛЬ ДО ВЫХОДА',
   },
 
+  startScreen: {
+    tagline: 'ИЗОМЕТРИЧЕСКАЯ ПРОКЛАДКА КАБЕЛЯ И СТУДИЯ УРОВНЕЙ',
+    campaignTitle: 'КАМПАНИЯ',
+    campaignSubtitle:
+      'Последовательные этапы от базового контура до туннелей и строгой сметы',
+    campaignProgressBadge: (completed, total) => `ЭТАПЫ: ${completed}/${total}`,
+    campaignStartBtn: 'НАЧАТЬ КАМПАНИЮ',
+    campaignContinueBtn: 'ПРОДОЛЖИТЬ',
+    campaignStagesBtn: 'ЭТАПЫ',
+    communityTitle: 'КОМЬЮНИТИ',
+    communitySubtitle:
+      'Онлайн-каталог уровней игроков, предпросмотр карт и обмен ссылками',
+    communityClearedBadge: (count) => `ПРОЙДЕНО: ${count}`,
+    workshopTitle: 'РЕДАКТОР УРОВНЕЙ',
+    workshopSubtitle:
+      'Конструктор карт, мои уровни, коды CABLIVERY:... и публикация',
+    workshopCountBadge: (count) => `КАРТ: ${count}`,
+    achievementsBtn: 'ДОСТИЖЕНИЯ',
+    settingsBtn: 'НАСТРОЙКИ',
+    privacyLink: 'Политика конфиденциальности',
+    termsLink: 'Условия использования и публикации',
+  },
+
+  campaignModal: {
+    title: (completed, total) =>
+      `CABLIVERY · КАМПАНИЯ (${completed}/${total})`,
+    emptyTitle: 'ЭТАПЫ КАМПАНИИ ГОТОВЯТСЯ',
+    emptySubtitle:
+      'Новые задания появятся в ближайшем обновлении. Пока можно играть в комьюнити или собрать свою карту в редакторе.',
+    currentBadge: 'ТЕКУЩИЙ',
+    completedBadge: '✓ ПРОЙДЕНО',
+    stageMeta: (cols, rows, tilesCount, maxCable) =>
+      `${cols}×${rows} · ${tilesCount} пл.` +
+      (maxCable !== null ? ` · смета ≤${maxCable} м` : ''),
+    playStageBtn: 'ИГРАТЬ',
+  },
+
+  achievementsModal: {
+    title: 'CABLIVERY · ДОСТИЖЕНИЯ',
+    soonBadge: 'В РАЗРАБОТКЕ · СКОРО',
+    soonDescription:
+      'Полная система испытаний появится в следующих обновлениях. Ваша локальная статистика уже сохраняется на устройстве:',
+    statCampaign: 'Пройдено этапов кампании',
+    statCommunity: 'Пройдено карт комьюнити',
+    statLikes: 'Отмечено лайками уровней',
+    statWorkshop: 'Уровней в локальной мастерской',
+    upcomingSectionTitle: 'БУДУЩИЕ ИСПЫТАНИЯ',
+    lockedTag: 'СКОРО',
+    items: [
+      {
+        id: 'ach-first-line',
+        title: 'Первый монтаж',
+        description: 'Завершите начальную серию уровней кампании',
+      },
+      {
+        id: 'ach-tunnel-gun',
+        title: 'Инженер туннелей',
+        description: 'Проложите кабель под фальшполом с помощью туннельной пушки',
+      },
+      {
+        id: 'ach-strict-budget',
+        title: 'Точный расчёт',
+        description: 'Пройдите уровень в режиме сметы без единого лишнего метра',
+      },
+      {
+        id: 'ach-architect',
+        title: 'Архитектор сети',
+        description: 'Соберите и опубликуйте собственный уровень в комьюнити',
+      },
+    ],
+    closeBtn: 'ЗАКРЫТЬ',
+  },
+
+  legalModal: {
+    privacyTitle: 'CABLIVERY · КОНФИДЕНЦИАЛЬНОСТЬ',
+    termsTitle: 'CABLIVERY · УСЛОВИЯ И ПУБЛИКАЦИЯ',
+    placeholderNotice:
+      'Предварительный шаблон документа — готов к подмене на финальный юридический текст или внешнюю ссылку перед публикацией.',
+    privacySections: [
+      {
+        heading: '1. ЛОКАЛЬНЫЕ ДАННЫЕ УСТРОЙСТВА',
+        body: 'Созданные уровни, прогресс прохождения кампании, выбранный язык интерфейса, тема оформления и отметки пройденных карт хранятся локально в памяти вашего устройства.',
+      },
+      {
+        heading: '2. ОБЛАЧНЫЙ КАТАЛОГ КОМЬЮНИТИ',
+        body: 'При публикации уровня в комьюнити на сервер передаются только структура игрового поля и указанное вами название карты без привязки к персональному аккаунту.',
+      },
+      {
+        heading: '3. ОБНОВЛЕНИЕ ДОКУМЕНТА И КОНТАКТЫ',
+        body: 'Актуальная версия политики конфиденциальности и контактный адрес разработчика будут размещены здесь к моменту релиза.',
+      },
+    ],
+    termsSections: [
+      {
+        heading: '1. ОБЩИЕ ПРАВИЛА ИСПОЛЬЗОВАНИЯ',
+        body: 'Приложение Cablivery предоставляется для личного некоммерческого использования, прохождения головоломок и создания пользовательских карт.',
+      },
+      {
+        heading: '2. ПРАВИЛА ПУБЛИКАЦИИ УРОВНЕЙ',
+        body: 'Публикуя карту в каталог комьюнити, вы подтверждаете, что её название не содержит оскорбительных, незаконных или нарушающих чужие права материалов.',
+      },
+      {
+        heading: '3. МОДЕРАЦИЯ КАТАЛОГА',
+        body: 'Уровни с некорректным названием или большим числом подтверждённых жалоб о непроходимости могут быть понижены в рейтинге или удалены из публичного каталога.',
+      },
+    ],
+    closeBtn: 'ПОНЯТНО',
+  },
+
+  communityPreviewModal: {
+    title: 'CABLIVERY · ПРЕДПРОСМОТР',
+    playBtn: 'ИГРАТЬ',
+    shareLinkBtn: 'ПОДЕЛИТЬСЯ ССЫЛКОЙ',
+    closeBtn: 'НАЗАД К СПИСКУ',
+  },
+
+  deepLinkModal: {
+    title: 'CABLIVERY · ЗАГРУЗКА УРОВНЯ',
+    loadingText: 'ЗАГРУЗКА УРОВНЯ КОМЬЮНИТИ ПО ССЫЛКЕ...',
+    retryBtn: '↻ ПОВТОРИТЬ',
+    closeBtn: 'ЗАКРЫТЬ',
+  },
+
   appMenu: {
     title: 'CABLIVERY · МЕНЮ',
+    homeTitle: '← ГЛАВНЫЙ ЭКРАН',
+    homeSubtitle: 'Кампания, комьюнити, редактор и достижения',
     communityTitle: 'КОМЬЮНИТИ',
     communitySubtitle: 'Каталог уровней игроков, рейтинг и публикация',
     settingsTitle: 'НАСТРОЙКИ',
@@ -464,6 +683,7 @@ const RU_TRANSLATIONS: Translations = {
     completedBadge: '✓ ПРОЙДЕНО',
     likesStat: (count) => `ЛАЙКИ: ${count}`,
     brokenBadge: (count) => `ЖАЛОБЫ: ${count}`,
+    previewBtn: 'ОБЗОР',
     playBtn: 'ИГРАТЬ',
   },
 
@@ -543,7 +763,7 @@ const RU_TRANSLATIONS: Translations = {
     },
     decodeErrorFallback: 'Ошибка чтения кода уровня',
     portalGunNeedsFreeTile:
-      'Пушку можно ставить только на свободную плитку пола',
+      'Туннельную пушку можно ставить только на свободную плитку пола',
     entityClearedAt: (x, y) => `Объект убран с клетки (${x}, ${y})`,
     shareOpenFailed: 'Не удалось открыть системное меню отправки',
     importedAndSaved: (title) => `Импортирован и сохранён: ${title}`,
@@ -556,6 +776,8 @@ const RU_TRANSLATIONS: Translations = {
         'Сервер не отвечает или бесплатный проект на паузе после неактивности. Подождите несколько секунд и нажмите «Повторить».',
       NETWORK_ERROR:
         'Нет соединения с сервером комьюнити. Проверьте подключение к интернету и попробуйте снова.',
+      LEVEL_NOT_FOUND:
+        'Уровень по этой ссылке не найден или был удалён из каталога комьюнити.',
       INVALID_TITLE: 'Введите название уровня (от 1 до 80 символов).',
       INVALID_LEVEL:
         'Уровень должен содержать плитку пола, старт игрока и терминал выхода.',
@@ -588,13 +810,14 @@ const EN_TRANSLATIONS: Translations = {
     editStands: (count) => `STANDS: ${count}`,
     editButtons: (count) => `BUTTONS: ${count}`,
     editExitChannel: (channel) => `EXIT:${channel}`,
-    editPortalGun: 'GUN',
+    editPortalGun: 'TUNNEL GUN',
     editBudget: (meters) => `BUDGET ${meters} M`,
     saving: 'SAVING...',
     autosaved: 'AUTOSAVED',
     undoWithCount: (count) => `↶ UNDO (${count})`,
     levelParamsBtn: 'SETUP',
     saveCommunityShort: 'SAVE',
+    campaignStagesShort: 'STAGES',
     reportBrokenShort: (reported) => (reported ? 'REPORTED ✓' : 'UNBEATABLE'),
   },
 
@@ -628,8 +851,8 @@ const EN_TRANSLATIONS: Translations = {
       hint: 'TAP TILE: CHANNEL PLATE A → B → C → REMOVE',
     },
     PORTAL_GUN: {
-      label: 'Portal Gun',
-      hint: 'TAP FREE TILE: PLACE / MOVE / REMOVE PORTAL GUN',
+      label: 'Tunnel Gun',
+      hint: 'TAP FREE TILE: PLACE / MOVE / REMOVE TUNNEL GUN',
     },
     CRATE: {
       label: 'Crate',
@@ -654,6 +877,8 @@ const EN_TRANSLATIONS: Translations = {
     defeatMonsterCaught: 'Monster intercepted the player',
     undoBtn: '↶ UNDO',
     restartBtn: '↻ RESTART',
+    nextLevelBtn: 'NEXT LEVEL →',
+    campaignStagesBtn: 'STAGES',
     editBtn: 'EDIT',
     saveBtn: 'SAVE',
     likeBtn: (count, liked) => (liked ? `LIKED (${count})` : `LIKE (${count})`),
@@ -673,7 +898,7 @@ const EN_TRANSLATIONS: Translations = {
     aimWithTargets: (color, count) =>
       `FIRE (${color === 'ORANGE' ? 'ORANGE' : 'BLUE'}): TAP HIGHLIGHTED TILE (${count})`,
     aimNoTargets: 'NO CLEAR TILES IN LINE OF SIGHT',
-    portalGunPicked: 'PORTAL GUN ACQUIRED',
+    portalGunPicked: 'TUNNEL GUN ACQUIRED',
     exitLockedRepeaters: (connected, total) =>
       `CONNECT ALL REPEATER NODES (${connected}/${total})`,
     exitLockedChannel: (channel) =>
@@ -685,8 +910,134 @@ const EN_TRANSLATIONS: Translations = {
       '1 FINGER: MOVE · 2 FINGERS: ZOOM / PAN · ROUTE CABLE TO EXIT',
   },
 
+  startScreen: {
+    tagline: 'ISOMETRIC CABLE-ROUTING PUZZLE & LEVEL STUDIO',
+    campaignTitle: 'CAMPAIGN',
+    campaignSubtitle:
+      'Progressive stages from basic circuits to tunnels and strict budgets',
+    campaignProgressBadge: (completed, total) =>
+      `STAGES: ${completed}/${total}`,
+    campaignStartBtn: 'START CAMPAIGN',
+    campaignContinueBtn: 'CONTINUE',
+    campaignStagesBtn: 'STAGES',
+    communityTitle: 'COMMUNITY',
+    communitySubtitle:
+      'Online player levels catalog, map preview, and link sharing',
+    communityClearedBadge: (count) => `CLEARED: ${count}`,
+    workshopTitle: 'LEVEL EDITOR',
+    workshopSubtitle:
+      'Map builder, local library, CABLIVERY:... codes, and publishing',
+    workshopCountBadge: (count) => `MAPS: ${count}`,
+    achievementsBtn: 'ACHIEVEMENTS',
+    settingsBtn: 'SETTINGS',
+    privacyLink: 'Privacy Policy',
+    termsLink: 'Terms of Use & Publishing',
+  },
+
+  campaignModal: {
+    title: (completed, total) =>
+      `CABLIVERY · CAMPAIGN (${completed}/${total})`,
+    emptyTitle: 'CAMPAIGN STAGES COMING SOON',
+    emptySubtitle:
+      'New campaign stages will arrive in an upcoming update. Explore Community levels or build a map in the Level Editor.',
+    currentBadge: 'CURRENT',
+    completedBadge: '✓ COMPLETED',
+    stageMeta: (cols, rows, tilesCount, maxCable) =>
+      `${cols}×${rows} · ${tilesCount} tiles` +
+      (maxCable !== null ? ` · budget ≤${maxCable} m` : ''),
+    playStageBtn: 'PLAY',
+  },
+
+  achievementsModal: {
+    title: 'CABLIVERY · ACHIEVEMENTS',
+    soonBadge: 'COMING SOON',
+    soonDescription:
+      'Challenges and unlockable badges will arrive in future updates. Your local progress is already tracked on this device:',
+    statCampaign: 'Campaign stages completed',
+    statCommunity: 'Community levels completed',
+    statLikes: 'Community levels liked',
+    statWorkshop: 'Levels in local workshop',
+    upcomingSectionTitle: 'UPCOMING CHALLENGES',
+    lockedTag: 'SOON',
+    items: [
+      {
+        id: 'ach-first-line',
+        title: 'First Installation',
+        description: 'Complete the opening series of Campaign stages',
+      },
+      {
+        id: 'ach-tunnel-gun',
+        title: 'Tunnel Engineer',
+        description: 'Route fiber beneath the subfloor using the Tunnel Gun',
+      },
+      {
+        id: 'ach-strict-budget',
+        title: 'Zero Waste',
+        description: 'Beat a Hardcore Budget level without a single spare meter',
+      },
+      {
+        id: 'ach-architect',
+        title: 'Network Architect',
+        description: 'Design and publish your own puzzle to Community',
+      },
+    ],
+    closeBtn: 'CLOSE',
+  },
+
+  legalModal: {
+    privacyTitle: 'CABLIVERY · PRIVACY POLICY',
+    termsTitle: 'CABLIVERY · TERMS & PUBLISHING',
+    placeholderNotice:
+      'Draft legal document template — ready to be replaced with final legal copy or external URL before release.',
+    privacySections: [
+      {
+        heading: '1. LOCAL DEVICE STORAGE',
+        body: 'Your custom levels, Campaign progress, selected UI language, theme preference, and completed map records are stored locally on your device.',
+      },
+      {
+        heading: '2. COMMUNITY CATALOG DATA',
+        body: 'When you publish a level to Community, only the puzzle geometry and the level title you enter are transmitted to the server without personal account credentials.',
+      },
+      {
+        heading: '3. UPDATES & CONTACT',
+        body: 'The finalized Privacy Policy URL and developer contact address will be published here prior to release.',
+      },
+    ],
+    termsSections: [
+      {
+        heading: '1. GENERAL USE',
+        body: 'Cablivery is provided for personal puzzle gameplay and user-generated level creation.',
+      },
+      {
+        heading: '2. LEVEL PUBLISHING RULES',
+        body: 'By publishing a level to the public Community catalog, you confirm that the level title contains no offensive, unlawful, or infringing content.',
+      },
+      {
+        heading: '3. CATALOG MODERATION',
+        body: 'Levels with inappropriate titles or repeated unbeatable reports may be demoted in rankings or removed from the public catalog.',
+      },
+    ],
+    closeBtn: 'CLOSE',
+  },
+
+  communityPreviewModal: {
+    title: 'CABLIVERY · LEVEL PREVIEW',
+    playBtn: 'PLAY',
+    shareLinkBtn: 'SHARE LINK',
+    closeBtn: 'BACK TO LIST',
+  },
+
+  deepLinkModal: {
+    title: 'CABLIVERY · LOADING LEVEL',
+    loadingText: 'FETCHING COMMUNITY LEVEL FROM LINK...',
+    retryBtn: '↻ RETRY',
+    closeBtn: 'CLOSE',
+  },
+
   appMenu: {
     title: 'CABLIVERY · MENU',
+    homeTitle: '← START SCREEN',
+    homeSubtitle: 'Campaign, community, level editor, and achievements',
     communityTitle: 'COMMUNITY',
     communitySubtitle: 'Player levels catalog, ratings, and publishing',
     settingsTitle: 'SETTINGS',
@@ -776,6 +1127,7 @@ const EN_TRANSLATIONS: Translations = {
     completedBadge: '✓ COMPLETED',
     likesStat: (count) => `LIKES: ${count}`,
     brokenBadge: (count) => `BROKEN: ${count}`,
+    previewBtn: 'PREVIEW',
     playBtn: 'PLAY',
   },
 
@@ -855,7 +1207,7 @@ const EN_TRANSLATIONS: Translations = {
     },
     decodeErrorFallback: 'Failed to read level code',
     portalGunNeedsFreeTile:
-      'Portal gun can only be placed on an empty floor tile',
+      'Tunnel Gun can only be placed on an empty floor tile',
     entityClearedAt: (x, y) => `Cleared entity at (${x}, ${y})`,
     shareOpenFailed: 'Could not open system Share sheet',
     importedAndSaved: (title) => `Imported and saved: ${title}`,
@@ -868,6 +1220,8 @@ const EN_TRANSLATIONS: Translations = {
         'Server timed out or the free-tier project is paused after inactivity. Wait a few seconds and tap Retry.',
       NETWORK_ERROR:
         'Could not connect to the community server. Check your internet connection and try again.',
+      LEVEL_NOT_FOUND:
+        'The linked community level could not be found or was removed.',
       INVALID_TITLE: 'Enter a level title (1 to 80 characters).',
       INVALID_LEVEL:
         'Level must contain floor tiles, a player start, and an exit terminal.',

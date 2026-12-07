@@ -8,6 +8,8 @@ import { BrokenFlagIcon, HeartIcon, SpoolIcon } from './StudioIcons';
 
 export interface OutcomeCardProps {
   readonly gameState: GameState;
+  readonly isCampaignLevel: boolean;
+  readonly hasNextCampaignStage: boolean;
   readonly isCommunityLevel: boolean;
   readonly isCommunityUnsaved: boolean;
   readonly communityLikesCount: number;
@@ -16,6 +18,8 @@ export interface OutcomeCardProps {
   readonly isVotingCommunity: boolean;
   readonly onUndo: () => void;
   readonly onRestart: () => void;
+  readonly onNextCampaignStage: () => void;
+  readonly onOpenCampaignStages: () => void;
   readonly onEdit: () => void;
   readonly onSaveCommunityCopy: () => void;
   readonly onLikeCommunityLevel: () => void;
@@ -29,6 +33,8 @@ export interface OutcomeCardProps {
  */
 export const OutcomeCard: React.FC<OutcomeCardProps> = ({
   gameState,
+  isCampaignLevel,
+  hasNextCampaignStage,
   isCommunityLevel,
   isCommunityUnsaved,
   communityLikesCount,
@@ -37,6 +43,8 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
   isVotingCommunity,
   onUndo,
   onRestart,
+  onNextCampaignStage,
+  onOpenCampaignStages,
   onEdit,
   onSaveCommunityCopy,
   onLikeCommunityLevel,
@@ -96,6 +104,21 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
           </Pressable>
         )}
 
+        {isVictory && isCampaignLevel && hasNextCampaignStage && (
+          <Pressable
+            onPress={onNextCampaignStage}
+            style={({ pressed }) => [
+              styles.outcomeBtn,
+              styles.outcomeBtnPrimary,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <Text style={styles.outcomeBtnPrimaryText}>
+              {t.playDeck.nextLevelBtn}
+            </Text>
+          </Pressable>
+        )}
+
         {isVictory && isCommunityLevel && (
           <Pressable
             disabled={isCommunityLiked || isVotingCommunity}
@@ -130,13 +153,17 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
           onPress={onRestart}
           style={({ pressed }) => [
             styles.outcomeBtn,
-            isVictory && styles.outcomeBtnPrimary,
+            isVictory &&
+              !(isCampaignLevel && hasNextCampaignStage) &&
+              styles.outcomeBtnPrimary,
             pressed && styles.btnPressed,
           ]}
         >
           <Text
             style={
-              isVictory ? styles.outcomeBtnPrimaryText : styles.outcomeBtnText
+              isVictory && !(isCampaignLevel && hasNextCampaignStage)
+                ? styles.outcomeBtnPrimaryText
+                : styles.outcomeBtnText
             }
           >
             {t.playDeck.restartBtn}
@@ -174,7 +201,19 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
           </Pressable>
         )}
 
-        {isCommunityUnsaved ? (
+        {isCampaignLevel ? (
+          <Pressable
+            onPress={onOpenCampaignStages}
+            style={({ pressed }) => [
+              styles.outcomeBtn,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <Text style={styles.outcomeBtnText}>
+              {t.playDeck.campaignStagesBtn}
+            </Text>
+          </Pressable>
+        ) : isCommunityUnsaved ? (
           <Pressable
             onPress={onSaveCommunityCopy}
             style={({ pressed }) => [

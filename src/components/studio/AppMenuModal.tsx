@@ -7,6 +7,7 @@ import {
   CommunityGlobeIcon,
   FolderListIcon,
   GearIcon,
+  HomeGridIcon,
   ImportBoxIcon,
   ShareBoxIcon,
 } from './StudioIcons';
@@ -16,6 +17,7 @@ export interface AppMenuModalProps {
   readonly mode: StudioMode;
   readonly levelsCount: number;
   readonly onClose: () => void;
+  readonly onReturnToStartScreen: () => void;
   readonly onOpenCommunityModal: () => void;
   readonly onOpenAppSettings: () => void;
   readonly onOpenLevelsModal: () => void;
@@ -34,6 +36,7 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
   mode,
   levelsCount,
   onClose,
+  onReturnToStartScreen,
   onOpenCommunityModal,
   onOpenAppSettings,
   onOpenLevelsModal,
@@ -62,10 +65,30 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
 
           <View style={styles.menuBody}>
             <Pressable
-              onPress={onOpenCommunityModal}
+              onPress={onReturnToStartScreen}
               style={({ pressed }) => [
                 styles.menuCard,
                 styles.menuCardFeatured,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <View style={styles.menuIconWrap}>
+                <HomeGridIcon color={shellTheme.textPrimary} size={16} />
+              </View>
+              <View style={styles.menuTextCol}>
+                <Text style={styles.menuItemTitle}>
+                  {t.appMenu.homeTitle}
+                </Text>
+                <Text style={styles.menuItemSubtitle}>
+                  {t.appMenu.homeSubtitle}
+                </Text>
+              </View>
+            </Pressable>
+
+            <Pressable
+              onPress={onOpenCommunityModal}
+              style={({ pressed }) => [
+                styles.menuCard,
                 pressed && styles.btnPressed,
               ]}
             >

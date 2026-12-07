@@ -561,6 +561,161 @@ export const BrokenFlagIcon: React.FC<{
   </Svg>
 );
 
+export const CampaignRouteIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 18 }) => (
+  <Svg width={size} height={size} viewBox="0 0 18 18">
+    <Polygon
+      points="9,2 16,6 9,10 2,6"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinejoin="miter"
+    />
+    <Path
+      d="M2 10 L9 14 L16 10"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinejoin="miter"
+    />
+    <Circle cx={9} cy={6} r={1.8} fill={BOARD_COLORS.orangePortal} />
+  </Svg>
+);
+
+export const WorkshopGridIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 18 }) => (
+  <Svg width={size} height={size} viewBox="0 0 18 18">
+    <Rect
+      x={2.2}
+      y={2.2}
+      width={6}
+      height={6}
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+    />
+    <Rect
+      x={9.8}
+      y={2.2}
+      width={6}
+      height={6}
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+    />
+    <Rect
+      x={2.2}
+      y={9.8}
+      width={6}
+      height={6}
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+    />
+    <Rect
+      x={9.8}
+      y={9.8}
+      width={6}
+      height={6}
+      fill={BOARD_COLORS.orangePortal}
+      stroke={color}
+      strokeWidth={1.7}
+    />
+  </Svg>
+);
+
+export const TrophyIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 16 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M4.5 2.5 H11.5 V6.8 A3.5 3.5 0 0 1 4.5 6.8 Z"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.6}
+    />
+    <Path
+      d="M4.5 4 H2.2 V6.2 A2 2 0 0 0 4.5 8"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.4}
+    />
+    <Path
+      d="M11.5 4 H13.8 V6.2 A2 2 0 0 1 11.5 8"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.4}
+    />
+    <Line x1={8} y1={10.3} x2={8} y2={13.5} stroke={color} strokeWidth={1.6} />
+    <Line
+      x1={5}
+      y1={13.5}
+      x2={11}
+      y2={13.5}
+      stroke={color}
+      strokeWidth={1.8}
+    />
+  </Svg>
+);
+
+export const LinkShareIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 14 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M6.5 9.5 L9.5 6.5"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+    />
+    <Path
+      d="M8.8 4.4 L10.6 2.6 A2.4 2.4 0 0 1 14 6 L12.2 7.8"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+    />
+    <Path
+      d="M7.2 11.6 L5.4 13.4 A2.4 2.4 0 0 1 2 10 L3.8 8.2"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+    />
+  </Svg>
+);
+
+export const HomeGridIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 16 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M2 7.4 L8 2.4 L14 7.4 V13.8 H2 Z"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinejoin="miter"
+    />
+    <Rect
+      x={6.3}
+      y={9.4}
+      width={3.4}
+      height={4.4}
+      fill="none"
+      stroke={color}
+      strokeWidth={1.5}
+    />
+  </Svg>
+);
+
 export const SpoolIcon: React.FC<{
   readonly disabled?: boolean;
   readonly inverted?: boolean;

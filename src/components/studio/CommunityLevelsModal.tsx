@@ -1,9 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -15,8 +16,9 @@ import {
 } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
+import { IsoLevelPreviewCanvas } from '../preview/IsoLevelPreviewCanvas';
 import { MiniLevelPreview } from '../preview/MiniLevelPreview';
-import { BrokenFlagIcon, HeartIcon } from './StudioIcons';
+import { BrokenFlagIcon, HeartIcon, LinkShareIcon } from './StudioIcons';
 
 function formatCommunityDate(iso: string): string {
   const ts = Date.parse(iso);
@@ -41,13 +43,13 @@ export interface CommunityLevelsModalProps {
   readonly onRefresh: () => void;
   readonly onOpenPublishCurrent: () => void;
   readonly onPlayLevel: (item: CommunityLevel) => void;
+  readonly onShareLevelLink: (item: CommunityLevel) => void;
 }
 
 /**
- * Модальное окно облачного каталога комьюнити (`public.community_levels`):
- * переключение сортировки «Новые / Топ», фильтр проблемных уровней,
- * обработка таймаутов/паузы Supabase с кнопкой «Повторить», бейдж «Пройдено» (`Completed`)
- * и запуск уровней в режим `PLAY` (голосование доступно только после запуска/победы).
+ * Модальное окно облачного каталога комьюнити (`public.community_levels`)
+ * со встроенным полноэкранным оверлеем предпросмотра выбранной карты поверх ленты:
+ * лента `FlatList` остаётся смонтированной и сохраняет точную позицию прокрутки при закрытии предпросмотра.
  */
 export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
   visible,
@@ -64,16 +66,36 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
   onRefresh,
   onOpenPublishCurrent,
   onPlayLevel,
+  onShareLevelLink,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
+  const [previewItem, setPreviewItem] = useState<CommunityLevel | null>(null);
+
+  const handleModalCloseRequest = () => {
+    if (previewItem) {
+      setPreviewItem(null);
+      return;
+    }
+    onClose();
+  };
+
+  const handleFullClose = () => {
+    setPreviewItem(null);
+    onClose();
+  };
+
+  const activePreview = useMemo(() => {
+    if (!previewItem) return null;
+    return levels.find((lvl) => lvl.id === previewItem.id) ?? previewItem;
+  }, [levels, previewItem]);
 
   return (
     <Modal
       visible={visible}
       animationType="slide"
       transparent
-      onRequestClose={onClose}
+      onRequestClose={handleModalCloseRequest}
     >
       <View style={styles.modalBackdrop}>
         <View style={styles.modalSheet}>
@@ -94,7 +116,7 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
                 <Text style={styles.modalCloseText}>↻</Text>
               </Pressable>
 
-              <Pressable onPress={onClose} style={styles.headerIconBtn}>
+              <Pressable onPress={handleFullClose} style={styles.headerIconBtn}>
                 <Text style={styles.modalCloseText}>✕</Text>
               </Pressable>
             </View>
@@ -222,10 +244,12 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
                 const isLiked = likedIds.has(item.id);
 
                 return (
-                  <View
-                    style={[
+                  <Pressable
+                    onPress={() => setPreviewItem(item)}
+                    style={({ pressed }) => [
                       styles.levelCard,
                       isCompleted && styles.levelCardCompleted,
+                      pressed && styles.btnPressed,
                     ]}
                   >
                     <View style={styles.cardTopRow}>
@@ -297,24 +321,165 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
                         </View>
                       </View>
 
-                      <Pressable
-                        onPress={() => onPlayLevel(item)}
-                        style={({ pressed }) => [
-                          styles.playBtnPrimary,
-                          pressed && styles.btnPressed,
-                        ]}
-                      >
-                        <Text style={styles.playBtnPrimaryText}>
-                          {t.communityModal.playBtn}
+                      <View style={styles.previewChip}>
+                        <Text style={styles.previewChipText}>
+                          {t.communityModal.previewBtn}
                         </Text>
-                      </Pressable>
+                      </View>
                     </View>
-                  </View>
+                  </Pressable>
                 );
               }}
             />
           )}
         </View>
+
+        {/* Оверлей предпросмотра уровня поверх открытого списка комьюнити */}
+        {activePreview && (
+          <Pressable
+            style={styles.previewOverlayBackdrop}
+            onPress={() => setPreviewItem(null)}
+          >
+            <Pressable
+              style={styles.previewDialog}
+              onPress={() => undefined}
+            >
+              <View style={styles.modalHeader}>
+                <Text numberOfLines={1} style={styles.modalTitle}>
+                  {t.communityPreviewModal.title}
+                </Text>
+                <Pressable
+                  onPress={() => setPreviewItem(null)}
+                  style={styles.headerIconBtn}
+                >
+                  <Text style={styles.modalCloseText}>✕</Text>
+                </Pressable>
+              </View>
+
+              <ScrollView contentContainerStyle={styles.previewBody}>
+                <IsoLevelPreviewCanvas
+                  level={activePreview.levelData}
+                  height={216}
+                />
+
+                <View style={styles.previewMetaBlock}>
+                  <View style={styles.titleAndBadgeRow}>
+                    <Text style={styles.previewLevelTitle}>
+                      {activePreview.title}
+                    </Text>
+                    {completedIds.has(activePreview.id) && (
+                      <View style={styles.completedBadge}>
+                        <Text style={styles.completedBadgeText}>
+                          {t.communityModal.completedBadge}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+
+                  <Text style={styles.cardMetaText}>
+                    {t.communityModal.cardMeta({
+                      width: activePreview.gridCols,
+                      height: activePreview.gridRows,
+                      tilesCount: activePreview.levelData.tiles.length,
+                      repeatersCount: activePreview.levelData.repeaters.length,
+                      maxCable:
+                        activePreview.levelData.hardcoreMode &&
+                        activePreview.levelData.maxCableLength
+                          ? activePreview.levelData.maxCableLength
+                          : null,
+                      formattedDate: formatCommunityDate(
+                        activePreview.createdAt,
+                      ),
+                    })}
+                  </Text>
+
+                  <View style={styles.statsRow}>
+                    <View style={styles.statItem}>
+                      <HeartIcon
+                        filled={
+                          likedIds.has(activePreview.id) ||
+                          activePreview.likesCount > 0
+                        }
+                        color={
+                          likedIds.has(activePreview.id)
+                            ? BOARD_COLORS.orangePortal
+                            : shellTheme.textSecondary
+                        }
+                        size={13}
+                      />
+                      <Text
+                        style={[
+                          styles.likesStatText,
+                          likedIds.has(activePreview.id) &&
+                            styles.likesStatTextActive,
+                        ]}
+                      >
+                        {t.communityModal.likesStat(activePreview.likesCount)}
+                      </Text>
+                    </View>
+
+                    {activePreview.brokenReportsCount > 0 && (
+                      <View style={styles.statItem}>
+                        <BrokenFlagIcon
+                          color={shellTheme.dangerText}
+                          size={13}
+                        />
+                        <Text style={styles.brokenIndicatorText}>
+                          {t.communityModal.brokenBadge(
+                            activePreview.brokenReportsCount,
+                          )}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+
+                <View style={styles.previewActionsCol}>
+                  <Pressable
+                    onPress={() => {
+                      const chosen = activePreview;
+                      setPreviewItem(null);
+                      onPlayLevel(chosen);
+                    }}
+                    style={({ pressed }) => [
+                      styles.previewPlayBtn,
+                      pressed && styles.btnPressed,
+                    ]}
+                  >
+                    <Text style={styles.previewPlayBtnText}>
+                      {t.communityPreviewModal.playBtn}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => onShareLevelLink(activePreview)}
+                    style={({ pressed }) => [
+                      styles.previewSecondaryBtn,
+                      pressed && styles.btnPressed,
+                    ]}
+                  >
+                    <LinkShareIcon color={shellTheme.textPrimary} size={14} />
+                    <Text style={styles.previewSecondaryBtnText}>
+                      {t.communityPreviewModal.shareLinkBtn}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => setPreviewItem(null)}
+                    style={({ pressed }) => [
+                      styles.previewBackBtn,
+                      pressed && styles.btnPressed,
+                    ]}
+                  >
+                    <Text style={styles.previewBackBtnText}>
+                      {t.communityPreviewModal.closeBtn}
+                    </Text>
+                  </Pressable>
+                </View>
+              </ScrollView>
+            </Pressable>
+          </Pressable>
+        )}
       </View>
     </Modal>
   );
@@ -591,19 +756,97 @@ function createStyles(shell: ShellTheme) {
       color: shell.dangerText,
       letterSpacing: 0.3,
     },
-    playBtnPrimary: {
-      paddingVertical: 8,
-      paddingHorizontal: 12,
+    previewChip: {
+      paddingVertical: 7,
+      paddingHorizontal: 10,
+      borderWidth: 1.8,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    previewChipText: {
+      fontSize: 10,
+      fontWeight: '900',
+      color: shell.textPrimary,
+      letterSpacing: 0.5,
+    },
+    previewOverlayBackdrop: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      backgroundColor: shell.backdrop,
+      justifyContent: 'center',
+      padding: 16,
+    },
+    previewDialog: {
+      maxHeight: '90%',
+      backgroundColor: shell.bg,
+      borderWidth: 2.5,
+      borderColor: shell.modalBorder,
+    },
+    previewBody: {
+      padding: 14,
+      gap: 12,
+    },
+    previewMetaBlock: {
+      padding: 11,
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+      gap: 5,
+    },
+    previewLevelTitle: {
+      fontSize: 16,
+      fontWeight: '900',
+      color: shell.textPrimary,
+      letterSpacing: 0.3,
+    },
+    previewActionsCol: {
+      gap: 8,
+    },
+    previewPlayBtn: {
+      paddingVertical: 12,
       borderWidth: 2,
       borderColor: shell.accentFill,
       backgroundColor: shell.accentFill,
       alignItems: 'center',
-      justifyContent: 'center',
     },
-    playBtnPrimaryText: {
-      fontSize: 10,
+    previewPlayBtnText: {
+      fontSize: 12,
       fontWeight: '900',
       color: shell.accentText,
+      letterSpacing: 0.8,
+    },
+    previewSecondaryBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 7,
+      paddingVertical: 10,
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+    },
+    previewSecondaryBtnText: {
+      fontSize: 11,
+      fontWeight: '900',
+      color: shell.textPrimary,
+      letterSpacing: 0.6,
+    },
+    previewBackBtn: {
+      paddingVertical: 9,
+      borderWidth: 1.6,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surfaceSubtle,
+      alignItems: 'center',
+    },
+    previewBackBtnText: {
+      fontSize: 10,
+      fontWeight: '800',
+      color: shell.textSecondary,
       letterSpacing: 0.6,
     },
   });

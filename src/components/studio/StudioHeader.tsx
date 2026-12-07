@@ -27,11 +27,13 @@ export interface StudioHeaderProps {
   readonly activePlayChannels: Readonly<Record<SignalChannel, boolean>>;
   readonly saveIndicator: 'IDLE' | 'SAVING' | 'SAVED';
   readonly bannerMessage: string | null;
+  readonly isCampaignLevel: boolean;
   readonly isCommunityUnsaved: boolean;
   readonly showReportBrokenBtn: boolean;
   readonly isBrokenReported: boolean;
   readonly onOpenAppMenu: () => void;
   readonly onSwitchMode: (mode: StudioMode) => void;
+  readonly onOpenCampaignStages: () => void;
   readonly onSaveCommunityCopy: () => void;
   readonly onOpenLevelsModal: () => void;
   readonly onOpenImportModal: () => void;
@@ -60,11 +62,13 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   activePlayChannels,
   saveIndicator,
   bannerMessage,
+  isCampaignLevel,
   isCommunityUnsaved,
   showReportBrokenBtn,
   isBrokenReported,
   onOpenAppMenu,
   onSwitchMode,
+  onOpenCampaignStages,
   onSaveCommunityCopy,
   onOpenLevelsModal,
   onOpenImportModal,
@@ -100,7 +104,19 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           </Pressable>
 
           <View style={styles.modeSwitch}>
-            {isCommunityUnsaved ? (
+            {isCampaignLevel ? (
+              <Pressable
+                onPress={onOpenCampaignStages}
+                style={({ pressed }) => [
+                  styles.modeBtn,
+                  pressed && styles.btnPressed,
+                ]}
+              >
+                <Text style={styles.modeBtnText}>
+                  {t.header.campaignStagesShort}
+                </Text>
+              </Pressable>
+            ) : isCommunityUnsaved ? (
               <Pressable
                 onPress={onSaveCommunityCopy}
                 style={({ pressed }) => [
