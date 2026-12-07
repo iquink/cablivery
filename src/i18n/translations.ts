@@ -1,5 +1,6 @@
 import {
   AppLanguage,
+  CommunityErrorCode,
   EditorTool,
   LevelDecodeErrorCode,
   LevelValidationReasonCode,
@@ -40,6 +41,8 @@ export interface Translations {
     readonly autosaved: string;
     readonly undoWithCount: (count: number) => string;
     readonly levelParamsBtn: string;
+    readonly saveCommunityShort: string;
+    readonly reportBrokenShort: (reported: boolean) => string;
   };
 
   readonly tools: Readonly<Record<EditorTool, ToolTranslation>>;
@@ -53,6 +56,9 @@ export interface Translations {
     readonly undoBtn: string;
     readonly restartBtn: string;
     readonly editBtn: string;
+    readonly saveBtn: string;
+    readonly likeBtn: (count: number, liked: boolean) => string;
+    readonly reportBrokenBtn: (reported: boolean) => string;
     readonly dropSpool: string;
     readonly dropSpoolNeedStand: string;
     readonly pickUpSpool: string;
@@ -77,6 +83,8 @@ export interface Translations {
 
   readonly appMenu: {
     readonly title: string;
+    readonly communityTitle: string;
+    readonly communitySubtitle: string;
     readonly settingsTitle: string;
     readonly settingsSubtitle: string;
     readonly settingsBadge: (lang: AppLanguage, theme: ThemeMode) => string;
@@ -123,11 +131,69 @@ export interface Translations {
     }) => string;
     readonly playAction: string;
     readonly editAction: string;
+    readonly publishAction: string;
     readonly renameAction: string;
     readonly duplicateAction: string;
     readonly deleteAction: string;
+    readonly openCommunityBtn: string;
     readonly defaultLevelTitle: (index: number) => string;
     readonly copyTitle: (originalTitle: string) => string;
+  };
+
+  readonly communityModal: {
+    readonly title: string;
+    readonly sortNew: string;
+    readonly sortTop: string;
+    readonly hideProblematicFilter: string;
+    readonly publishCurrentBtn: string;
+    readonly loadingText: string;
+    readonly retryBtn: string;
+    readonly emptyListTitle: string;
+    readonly emptyListSubtitle: string;
+    readonly cardMeta: (params: {
+      readonly width: number;
+      readonly height: number;
+      readonly tilesCount: number;
+      readonly repeatersCount: number;
+      readonly maxCable: number | null;
+      readonly formattedDate: string;
+    }) => string;
+    readonly completedBadge: string;
+    readonly likesStat: (count: number) => string;
+    readonly brokenBadge: (count: number) => string;
+    readonly playBtn: string;
+  };
+
+  readonly confirmBrokenModal: {
+    readonly title: string;
+    readonly question: (levelTitle: string) => string;
+    readonly hint: string;
+    readonly cancelBtn: string;
+    readonly confirmBtn: string;
+    readonly submittingBtn: string;
+    readonly retryBtn: string;
+  };
+
+  readonly shareModal: {
+    readonly title: string;
+    readonly communitySectionLabel: string;
+    readonly communitySectionHint: string;
+    readonly croppedGridInfo: (
+      cols: number,
+      rows: number,
+      tilesCount: number,
+    ) => string;
+    readonly levelTitleLabel: (len: number, max: number) => string;
+    readonly levelTitlePlaceholder: string;
+    readonly publishBtn: string;
+    readonly publishingBtn: string;
+    readonly publishedSuccess: string;
+    readonly openCommunityAfterPublishBtn: string;
+    readonly retryPublishBtn: string;
+    readonly localCodeSectionLabel: string;
+    readonly localCodeSectionHint: string;
+    readonly systemShareBtn: string;
+    readonly closeBtn: string;
   };
 
   readonly levelSettingsModal: {
@@ -166,6 +232,11 @@ export interface Translations {
     readonly importedAndSaved: (title: string) => string;
     readonly openedInEditorForSetup: string;
     readonly createdNewLevel: (title: string, size: number) => string;
+    readonly communityErrors: Readonly<Record<CommunityErrorCode, string>>;
+    readonly communityLevelLoaded: (title: string) => string;
+    readonly communityCopySaved: (title: string) => string;
+    readonly autosavedToLibrary: string;
+    readonly thankYouForReport: string;
   };
 }
 
@@ -208,6 +279,9 @@ const RU_TRANSLATIONS: Translations = {
     autosaved: 'АВТОСОХР.',
     undoWithCount: (count) => `↶ ОТМЕНА (${count})`,
     levelParamsBtn: 'ПАРАМ.',
+    saveCommunityShort: 'СОХР.',
+    reportBrokenShort: (reported) =>
+      reported ? 'НЕПРОХ. ✓' : 'НЕПРОХОДИМО',
   },
 
   tools: {
@@ -267,6 +341,11 @@ const RU_TRANSLATIONS: Translations = {
     undoBtn: '↶ ОТМЕНА',
     restartBtn: '↻ ЗАНОВО',
     editBtn: 'РЕДАКТОР',
+    saveBtn: 'СОХРАНИТЬ',
+    likeBtn: (count, liked) =>
+      liked ? `ЛАЙК (${count}) ✓` : `ЛАЙК (${count})`,
+    reportBrokenBtn: (reported) =>
+      reported ? 'НЕПРОХОДИМО ✓' : 'НЕПРОХОДИМО',
     dropSpool: 'ПОЛОЖИТЬ КАТУШКУ',
     dropSpoolNeedStand: 'ПОЛОЖИТЬ КАТУШКУ · НУЖНА СТОЙКА',
     pickUpSpool: 'ВЗЯТЬ КАТУШКУ',
@@ -296,6 +375,8 @@ const RU_TRANSLATIONS: Translations = {
 
   appMenu: {
     title: 'CABLIVERY · МЕНЮ',
+    communityTitle: 'КОМЬЮНИТИ',
+    communitySubtitle: 'Каталог уровней игроков, рейтинг и публикация',
     settingsTitle: 'НАСТРОЙКИ',
     settingsSubtitle: 'Язык интерфейса и тема оболочки',
     settingsBadge: (_lang, theme) =>
@@ -304,8 +385,8 @@ const RU_TRANSLATIONS: Translations = {
     levelsSubtitle: 'Коллекция, создание и выбор уровней',
     importTitle: 'ИМПОРТ УРОВНЯ',
     importSubtitle: 'Загрузить уровень из кода CABLIVERY:...',
-    shareTitle: 'ПОДЕЛИТЬСЯ УРОВНЕМ',
-    shareSubtitle: 'Отправить текстовый код текущего уровня',
+    shareTitle: 'ЭКСПОРТ И ПУБЛИКАЦИЯ',
+    shareSubtitle: 'Отправить код уровня или опубликовать в комьюнити',
     levelParamsTitle: 'ПАРАМЕТРЫ УРОВНЯ',
     levelParamsSubtitle: 'Размер сетки, канал выхода и лимит бухты',
     closeBtn: 'ЗАКРЫТЬ',
@@ -348,11 +429,74 @@ const RU_TRANSLATIONS: Translations = {
       ` · изм. ${formattedDate}`,
     playAction: 'ИГРАТЬ',
     editAction: 'РЕД.',
+    publishAction: 'ПУБЛ.',
     renameAction: 'ИМЯ',
     duplicateAction: 'КОПИЯ',
     deleteAction: 'УДАЛ.',
+    openCommunityBtn: 'КОМЬЮНИТИ →',
     defaultLevelTitle: (index) => `Уровень #${index}`,
     copyTitle: (originalTitle) => `${originalTitle} (копия)`,
+  },
+
+  communityModal: {
+    title: 'CABLIVERY · КОМЬЮНИТИ',
+    sortNew: 'НОВЫЕ',
+    sortTop: 'ТОП',
+    hideProblematicFilter: 'СКРЫТЬ ПРОБЛЕМНЫЕ',
+    publishCurrentBtn: '+ ОПУБЛИКОВАТЬ',
+    loadingText: 'ЗАГРУЗКА УРОВНЕЙ КОМЬЮНИТИ...',
+    retryBtn: '↻ ПОВТОРИТЬ',
+    emptyListTitle: 'УРОВНЕЙ ПОКА НЕТ',
+    emptyListSubtitle:
+      'Опубликуйте первый уровень в каталог или отключите фильтр проблемных карт',
+    cardMeta: ({
+      width,
+      height,
+      tilesCount,
+      repeatersCount,
+      maxCable,
+      formattedDate,
+    }) =>
+      `${width}×${height} · ${tilesCount} пл.` +
+      (repeatersCount > 0 ? ` · ${repeatersCount} узл.` : '') +
+      (maxCable !== null ? ` · ≤${maxCable}м` : '') +
+      ` · ${formattedDate}`,
+    completedBadge: '✓ ПРОЙДЕНО',
+    likesStat: (count) => `ЛАЙКИ: ${count}`,
+    brokenBadge: (count) => `ЖАЛОБЫ: ${count}`,
+    playBtn: 'ИГРАТЬ',
+  },
+
+  confirmBrokenModal: {
+    title: 'CABLIVERY · НЕПРОХОДИМЫЙ УРОВЕНЬ',
+    question: (levelTitle) =>
+      `Вы действительно хотите пометить уровень «${levelTitle}» как непроходимый?`,
+    hint: 'Отметка поможет опустить некорректную карту в рейтинге комьюнити.',
+    cancelBtn: 'ОТМЕНА',
+    confirmBtn: 'ПОДТВЕРДИТЬ',
+    submittingBtn: 'ОТПРАВКА...',
+    retryBtn: '↻ ПОВТОРИТЬ',
+  },
+
+  shareModal: {
+    title: 'CABLIVERY · ЭКСПОРТ И ПУБЛИКАЦИЯ',
+    communitySectionLabel: 'ОПУБЛИКОВАТЬ В КОМЬЮНИТИ',
+    communitySectionHint:
+      'Уровень появится в общем каталоге карт для всех игроков',
+    croppedGridInfo: (cols, rows, tilesCount) =>
+      `РЕАЛЬНЫЙ РАЗМЕР ПОЛЯ: ${cols}×${rows} (${tilesCount} ПЛ.)`,
+    levelTitleLabel: (len, max) => `НАЗВАНИЕ УРОВНЯ (${len}/${max}):`,
+    levelTitlePlaceholder: 'Введите название уровня',
+    publishBtn: 'ОПУБЛИКОВАТЬ В КОМЬЮНИТИ',
+    publishingBtn: 'ПУБЛИКАЦИЯ...',
+    publishedSuccess: 'Уровень опубликован в каталоге комьюнити',
+    openCommunityAfterPublishBtn: 'ОТКРЫТЬ КОМЬЮНИТИ →',
+    retryPublishBtn: '↻ ПОВТОРИТЬ',
+    localCodeSectionLabel: 'ЛОКАЛЬНЫЙ КОД УРОВНЯ (CABLIVERY:...)',
+    localCodeSectionHint:
+      'Отправьте текстовый код напрямую в мессенджер или заметки',
+    systemShareBtn: 'ОТПРАВИТЬ КОД',
+    closeBtn: 'ЗАКРЫТЬ',
   },
 
   levelSettingsModal: {
@@ -405,6 +549,24 @@ const RU_TRANSLATIONS: Translations = {
     importedAndSaved: (title) => `Импортирован и сохранён: ${title}`,
     openedInEditorForSetup: 'Уровень открыт в редакторе для доработки',
     createdNewLevel: (title, size) => `Создан ${title} (${size}×${size})`,
+    communityErrors: {
+      NOT_CONFIGURED:
+        'Облачный каталог комьюнити не настроен в конфигурации сборки.',
+      TIMEOUT_OR_PAUSED:
+        'Сервер не отвечает или бесплатный проект на паузе после неактивности. Подождите несколько секунд и нажмите «Повторить».',
+      NETWORK_ERROR:
+        'Нет соединения с сервером комьюнити. Проверьте подключение к интернету и попробуйте снова.',
+      INVALID_TITLE: 'Введите название уровня (от 1 до 80 символов).',
+      INVALID_LEVEL:
+        'Уровень должен содержать плитку пола, старт игрока и терминал выхода.',
+      ALREADY_VOTED: 'Голос с этого устройства уже учтён.',
+      SERVER_ERROR:
+        'Не удалось выполнить запрос к серверу комьюнити. Попробуйте повторить.',
+    },
+    communityLevelLoaded: (title) => `Комьюнити: ${title}`,
+    communityCopySaved: (title) => `Сохранено в «Мои уровни»: ${title}`,
+    autosavedToLibrary: 'Изменения сохранены в библиотеку',
+    thankYouForReport: 'Отметка «Непроходимо» отправлена',
   },
 };
 
@@ -432,6 +594,8 @@ const EN_TRANSLATIONS: Translations = {
     autosaved: 'AUTOSAVED',
     undoWithCount: (count) => `↶ UNDO (${count})`,
     levelParamsBtn: 'SETUP',
+    saveCommunityShort: 'SAVE',
+    reportBrokenShort: (reported) => (reported ? 'REPORTED ✓' : 'UNBEATABLE'),
   },
 
   tools: {
@@ -491,6 +655,9 @@ const EN_TRANSLATIONS: Translations = {
     undoBtn: '↶ UNDO',
     restartBtn: '↻ RESTART',
     editBtn: 'EDIT',
+    saveBtn: 'SAVE',
+    likeBtn: (count, liked) => (liked ? `LIKED (${count})` : `LIKE (${count})`),
+    reportBrokenBtn: (reported) => (reported ? 'REPORTED ✓' : 'UNBEATABLE'),
     dropSpool: 'DROP SPOOL',
     dropSpoolNeedStand: 'DROP SPOOL · STAND REQUIRED',
     pickUpSpool: 'PICK UP SPOOL',
@@ -520,6 +687,8 @@ const EN_TRANSLATIONS: Translations = {
 
   appMenu: {
     title: 'CABLIVERY · MENU',
+    communityTitle: 'COMMUNITY',
+    communitySubtitle: 'Player levels catalog, ratings, and publishing',
     settingsTitle: 'SETTINGS',
     settingsSubtitle: 'Interface language and shell UI theme',
     settingsBadge: (_lang, theme) =>
@@ -528,8 +697,8 @@ const EN_TRANSLATIONS: Translations = {
     levelsSubtitle: 'Browse, create, and manage saved levels',
     importTitle: 'IMPORT LEVEL',
     importSubtitle: 'Load a level from a CABLIVERY:... code',
-    shareTitle: 'SHARE LEVEL',
-    shareSubtitle: 'Export and share current level code',
+    shareTitle: 'SHARE & PUBLISH',
+    shareSubtitle: 'Export level code or publish to community',
     levelParamsTitle: 'LEVEL SETTINGS',
     levelParamsSubtitle: 'Grid dimensions, exit channel, and cable budget',
     closeBtn: 'CLOSE',
@@ -572,11 +741,74 @@ const EN_TRANSLATIONS: Translations = {
       ` · upd. ${formattedDate}`,
     playAction: 'PLAY',
     editAction: 'EDIT',
+    publishAction: 'PUBLISH',
     renameAction: 'RENAME',
     duplicateAction: 'CLONE',
     deleteAction: 'DELETE',
+    openCommunityBtn: 'COMMUNITY →',
     defaultLevelTitle: (index) => `Level #${index}`,
     copyTitle: (originalTitle) => `${originalTitle} (Copy)`,
+  },
+
+  communityModal: {
+    title: 'CABLIVERY · COMMUNITY',
+    sortNew: 'NEW',
+    sortTop: 'TOP',
+    hideProblematicFilter: 'HIDE BROKEN',
+    publishCurrentBtn: '+ PUBLISH',
+    loadingText: 'LOADING COMMUNITY LEVELS...',
+    retryBtn: '↻ RETRY',
+    emptyListTitle: 'NO COMMUNITY LEVELS YET',
+    emptyListSubtitle:
+      'Publish the first level to the catalog or disable the broken levels filter',
+    cardMeta: ({
+      width,
+      height,
+      tilesCount,
+      repeatersCount,
+      maxCable,
+      formattedDate,
+    }) =>
+      `${width}×${height} · ${tilesCount} tiles` +
+      (repeatersCount > 0 ? ` · ${repeatersCount} nodes` : '') +
+      (maxCable !== null ? ` · ≤${maxCable}m` : '') +
+      ` · ${formattedDate}`,
+    completedBadge: '✓ COMPLETED',
+    likesStat: (count) => `LIKES: ${count}`,
+    brokenBadge: (count) => `BROKEN: ${count}`,
+    playBtn: 'PLAY',
+  },
+
+  confirmBrokenModal: {
+    title: 'CABLIVERY · REPORT UNBEATABLE',
+    question: (levelTitle) =>
+      `Are you sure you want to mark "${levelTitle}" as unbeatable?`,
+    hint: 'Reports help lower broken maps in community rankings.',
+    cancelBtn: 'CANCEL',
+    confirmBtn: 'REPORT',
+    submittingBtn: 'SENDING...',
+    retryBtn: '↻ RETRY',
+  },
+
+  shareModal: {
+    title: 'CABLIVERY · SHARE & PUBLISH',
+    communitySectionLabel: 'PUBLISH TO COMMUNITY',
+    communitySectionHint:
+      'Your map will appear in the public community catalog for all players',
+    croppedGridInfo: (cols, rows, tilesCount) =>
+      `ACTUAL BOARD SIZE: ${cols}×${rows} (${tilesCount} TILES)`,
+    levelTitleLabel: (len, max) => `LEVEL TITLE (${len}/${max}):`,
+    levelTitlePlaceholder: 'Enter level title',
+    publishBtn: 'PUBLISH TO COMMUNITY',
+    publishingBtn: 'PUBLISHING...',
+    publishedSuccess: 'Level published to community catalog',
+    openCommunityAfterPublishBtn: 'OPEN COMMUNITY →',
+    retryPublishBtn: '↻ RETRY',
+    localCodeSectionLabel: 'LOCAL LEVEL CODE (CABLIVERY:...)',
+    localCodeSectionHint:
+      'Send the compact text code directly via messenger or notes',
+    systemShareBtn: 'SHARE CODE',
+    closeBtn: 'CLOSE',
   },
 
   levelSettingsModal: {
@@ -629,6 +861,24 @@ const EN_TRANSLATIONS: Translations = {
     importedAndSaved: (title) => `Imported and saved: ${title}`,
     openedInEditorForSetup: 'Level opened in editor to finish setup',
     createdNewLevel: (title, size) => `Created ${title} (${size}×${size})`,
+    communityErrors: {
+      NOT_CONFIGURED:
+        'Community cloud catalog is not configured in this build.',
+      TIMEOUT_OR_PAUSED:
+        'Server timed out or the free-tier project is paused after inactivity. Wait a few seconds and tap Retry.',
+      NETWORK_ERROR:
+        'Could not connect to the community server. Check your internet connection and try again.',
+      INVALID_TITLE: 'Enter a level title (1 to 80 characters).',
+      INVALID_LEVEL:
+        'Level must contain floor tiles, a player start, and an exit terminal.',
+      ALREADY_VOTED: 'Vote from this device has already been recorded.',
+      SERVER_ERROR:
+        'Community server request failed. Please try again.',
+    },
+    communityLevelLoaded: (title) => `Community: ${title}`,
+    communityCopySaved: (title) => `Saved to My Levels: ${title}`,
+    autosavedToLibrary: 'Changes saved to library',
+    thankYouForReport: 'Unbeatable level report submitted',
   },
 };
 

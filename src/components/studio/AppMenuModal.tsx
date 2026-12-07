@@ -4,6 +4,7 @@ import { StudioMode } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
 import {
+  CommunityGlobeIcon,
   FolderListIcon,
   GearIcon,
   ImportBoxIcon,
@@ -15,6 +16,7 @@ export interface AppMenuModalProps {
   readonly mode: StudioMode;
   readonly levelsCount: number;
   readonly onClose: () => void;
+  readonly onOpenCommunityModal: () => void;
   readonly onOpenAppSettings: () => void;
   readonly onOpenLevelsModal: () => void;
   readonly onOpenImportModal: () => void;
@@ -32,6 +34,7 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
   mode,
   levelsCount,
   onClose,
+  onOpenCommunityModal,
   onOpenAppSettings,
   onOpenLevelsModal,
   onOpenImportModal,
@@ -59,10 +62,30 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
 
           <View style={styles.menuBody}>
             <Pressable
-              onPress={onOpenAppSettings}
+              onPress={onOpenCommunityModal}
               style={({ pressed }) => [
                 styles.menuCard,
                 styles.menuCardFeatured,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <View style={styles.menuIconWrap}>
+                <CommunityGlobeIcon color={shellTheme.textPrimary} size={17} />
+              </View>
+              <View style={styles.menuTextCol}>
+                <Text style={styles.menuItemTitle}>
+                  {t.appMenu.communityTitle}
+                </Text>
+                <Text style={styles.menuItemSubtitle}>
+                  {t.appMenu.communitySubtitle}
+                </Text>
+              </View>
+            </Pressable>
+
+            <Pressable
+              onPress={onOpenAppSettings}
+              style={({ pressed }) => [
+                styles.menuCard,
                 pressed && styles.btnPressed,
               ]}
             >
@@ -127,10 +150,7 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
             </Pressable>
 
             <Pressable
-              onPress={() => {
-                onClose();
-                onShareLevel();
-              }}
+              onPress={onShareLevel}
               style={({ pressed }) => [
                 styles.menuCard,
                 pressed && styles.btnPressed,

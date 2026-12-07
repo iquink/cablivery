@@ -502,6 +502,65 @@ export const MoonIcon: React.FC<{
   </Svg>
 );
 
+export const CommunityGlobeIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 16 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Circle
+      cx={8}
+      cy={8}
+      r={6.2}
+      fill="none"
+      stroke={color}
+      strokeWidth={1.6}
+    />
+    <Ellipse
+      cx={8}
+      cy={8}
+      rx={3.1}
+      ry={6.2}
+      fill="none"
+      stroke={color}
+      strokeWidth={1.4}
+    />
+    <Line x1={2} y1={8} x2={14} y2={8} stroke={color} strokeWidth={1.4} />
+  </Svg>
+);
+
+export const HeartIcon: React.FC<{
+  readonly color?: string;
+  readonly filled?: boolean;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, filled = false, size = 13 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M8 13.8 L2.6 8.5 A3.3 3.3 0 0 1 7.3 3.9 L8 4.6 L8.7 3.9 A3.3 3.3 0 0 1 13.4 8.5 Z"
+      fill={filled ? color : 'none'}
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinejoin="miter"
+    />
+  </Svg>
+);
+
+export const BrokenFlagIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 13 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Polygon
+      points="8,2 14.5,13.5 1.5,13.5"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinejoin="miter"
+    />
+    <Line x1={8} y1={6.2} x2={8} y2={9.8} stroke={color} strokeWidth={1.7} />
+    <Circle cx={8} cy={11.7} r={0.95} fill={color} />
+  </Svg>
+);
+
 export const SpoolIcon: React.FC<{
   readonly disabled?: boolean;
   readonly inverted?: boolean;

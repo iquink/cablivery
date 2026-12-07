@@ -1,0 +1,610 @@
+import React, { useMemo } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
+  CommunityErrorCode,
+  CommunityLevel,
+  CommunitySortMode,
+} from '../../types/game';
+import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
+import { useAppPreferences } from '../../i18n';
+import { MiniLevelPreview } from '../preview/MiniLevelPreview';
+import { BrokenFlagIcon, HeartIcon } from './StudioIcons';
+
+function formatCommunityDate(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export interface CommunityLevelsModalProps {
+  readonly visible: boolean;
+  readonly levels: readonly CommunityLevel[];
+  readonly sortMode: CommunitySortMode;
+  readonly hideProblematic: boolean;
+  readonly isLoading: boolean;
+  readonly errorCode: CommunityErrorCode | null;
+  readonly completedIds: ReadonlySet<string>;
+  readonly likedIds: ReadonlySet<string>;
+  readonly onClose: () => void;
+  readonly onChangeSortMode: (mode: CommunitySortMode) => void;
+  readonly onToggleHideProblematic: () => void;
+  readonly onRefresh: () => void;
+  readonly onOpenPublishCurrent: () => void;
+  readonly onPlayLevel: (item: CommunityLevel) => void;
+}
+
+/**
+ * Модальное окно облачного каталога комьюнити (`public.community_levels`):
+ * переключение сортировки «Новые / Топ», фильтр проблемных уровней,
+ * обработка таймаутов/паузы Supabase с кнопкой «Повторить», бейдж «Пройдено» (`Completed`)
+ * и запуск уровней в режим `PLAY` (голосование доступно только после запуска/победы).
+ */
+export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
+  visible,
+  levels,
+  sortMode,
+  hideProblematic,
+  isLoading,
+  errorCode,
+  completedIds,
+  likedIds,
+  onClose,
+  onChangeSortMode,
+  onToggleHideProblematic,
+  onRefresh,
+  onOpenPublishCurrent,
+  onPlayLevel,
+}) => {
+  const { shellTheme, t } = useAppPreferences();
+  const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      onRequestClose={onClose}
+    >
+      <View style={styles.modalBackdrop}>
+        <View style={styles.modalSheet}>
+          <View style={styles.modalHeader}>
+            <Text numberOfLines={1} style={styles.modalTitle}>
+              {t.communityModal.title}
+            </Text>
+
+            <View style={styles.headerRightRow}>
+              <Pressable
+                onPress={onRefresh}
+                disabled={isLoading}
+                style={({ pressed }) => [
+                  styles.headerIconBtn,
+                  pressed && styles.btnPressed,
+                ]}
+              >
+                <Text style={styles.modalCloseText}>↻</Text>
+              </Pressable>
+
+              <Pressable onPress={onClose} style={styles.headerIconBtn}>
+                <Text style={styles.modalCloseText}>✕</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.toolbarBox}>
+            <View style={styles.toolbarTopRow}>
+              <View style={styles.sortSwitch}>
+                <Pressable
+                  onPress={() => onChangeSortMode('NEW')}
+                  style={[
+                    styles.sortBtn,
+                    sortMode === 'NEW' && styles.sortBtnActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.sortBtnText,
+                      sortMode === 'NEW' && styles.sortBtnTextActive,
+                    ]}
+                  >
+                    {t.communityModal.sortNew}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => onChangeSortMode('TOP')}
+                  style={[
+                    styles.sortBtn,
+                    sortMode === 'TOP' && styles.sortBtnActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.sortBtnText,
+                      sortMode === 'TOP' && styles.sortBtnTextActive,
+                    ]}
+                  >
+                    {t.communityModal.sortTop}
+                  </Text>
+                </Pressable>
+              </View>
+
+              <Pressable
+                onPress={onOpenPublishCurrent}
+                style={({ pressed }) => [
+                  styles.publishQuickBtn,
+                  pressed && styles.btnPressed,
+                ]}
+              >
+                <Text style={styles.publishQuickBtnText}>
+                  {t.communityModal.publishCurrentBtn}
+                </Text>
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={onToggleHideProblematic}
+              style={[
+                styles.filterToggleRow,
+                hideProblematic && styles.filterToggleRowActive,
+              ]}
+            >
+              <View
+                style={[
+                  styles.checkboxBox,
+                  hideProblematic && styles.checkboxBoxChecked,
+                ]}
+              >
+                {hideProblematic && (
+                  <Text style={styles.checkboxMark}>✓</Text>
+                )}
+              </View>
+              <Text style={styles.filterToggleText}>
+                {t.communityModal.hideProblematicFilter}
+              </Text>
+            </Pressable>
+          </View>
+
+          {errorCode && (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorBannerText}>
+                {t.messages.communityErrors[errorCode]}
+              </Text>
+              <Pressable
+                onPress={onRefresh}
+                disabled={isLoading}
+                style={({ pressed }) => [
+                  styles.retryBtn,
+                  pressed && styles.btnPressed,
+                ]}
+              >
+                <Text style={styles.retryBtnText}>
+                  {t.communityModal.retryBtn}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
+          {isLoading && levels.length === 0 ? (
+            <View style={styles.centerStateBox}>
+              <ActivityIndicator size="small" color={shellTheme.textPrimary} />
+              <Text style={styles.centerStateTitle}>
+                {t.communityModal.loadingText}
+              </Text>
+            </View>
+          ) : !errorCode && levels.length === 0 ? (
+            <View style={styles.centerStateBox}>
+              <Text style={styles.centerStateTitle}>
+                {t.communityModal.emptyListTitle}
+              </Text>
+              <Text style={styles.centerStateSubtitle}>
+                {t.communityModal.emptyListSubtitle}
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={levels}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.listContent}
+              onRefresh={onRefresh}
+              refreshing={isLoading}
+              renderItem={({ item }) => {
+                const isCompleted = completedIds.has(item.id);
+                const isLiked = likedIds.has(item.id);
+
+                return (
+                  <View
+                    style={[
+                      styles.levelCard,
+                      isCompleted && styles.levelCardCompleted,
+                    ]}
+                  >
+                    <View style={styles.cardTopRow}>
+                      <MiniLevelPreview level={item.levelData} size={54} />
+
+                      <View style={styles.cardInfoCol}>
+                        <View style={styles.titleAndBadgeRow}>
+                          <Text numberOfLines={1} style={styles.cardTitleText}>
+                            {item.title}
+                          </Text>
+                          {isCompleted && (
+                            <View style={styles.completedBadge}>
+                              <Text style={styles.completedBadgeText}>
+                                {t.communityModal.completedBadge}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+
+                        <Text style={styles.cardMetaText}>
+                          {t.communityModal.cardMeta({
+                            width: item.gridCols,
+                            height: item.gridRows,
+                            tilesCount: item.levelData.tiles.length,
+                            repeatersCount: item.levelData.repeaters.length,
+                            maxCable:
+                              item.levelData.hardcoreMode &&
+                              item.levelData.maxCableLength
+                                ? item.levelData.maxCableLength
+                                : null,
+                            formattedDate: formatCommunityDate(item.createdAt),
+                          })}
+                        </Text>
+
+                        <View style={styles.statsRow}>
+                          <View style={styles.statItem}>
+                            <HeartIcon
+                              filled={isLiked || item.likesCount > 0}
+                              color={
+                                isLiked
+                                  ? BOARD_COLORS.orangePortal
+                                  : shellTheme.textSecondary
+                              }
+                              size={12}
+                            />
+                            <Text
+                              style={[
+                                styles.likesStatText,
+                                isLiked && styles.likesStatTextActive,
+                              ]}
+                            >
+                              {t.communityModal.likesStat(item.likesCount)}
+                            </Text>
+                          </View>
+
+                          {item.brokenReportsCount > 0 && (
+                            <View style={styles.statItem}>
+                              <BrokenFlagIcon
+                                color={shellTheme.dangerText}
+                                size={12}
+                              />
+                              <Text style={styles.brokenIndicatorText}>
+                                {t.communityModal.brokenBadge(
+                                  item.brokenReportsCount,
+                                )}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+
+                      <Pressable
+                        onPress={() => onPlayLevel(item)}
+                        style={({ pressed }) => [
+                          styles.playBtnPrimary,
+                          pressed && styles.btnPressed,
+                        ]}
+                      >
+                        <Text style={styles.playBtnPrimaryText}>
+                          {t.communityModal.playBtn}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              }}
+            />
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+function createStyles(shell: ShellTheme) {
+  return StyleSheet.create({
+    btnPressed: {
+      opacity: 0.74,
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: shell.backdrop,
+      justifyContent: 'center',
+      padding: 14,
+    },
+    modalSheet: {
+      maxHeight: '88%',
+      minHeight: '55%',
+      backgroundColor: shell.bg,
+      borderWidth: 2.5,
+      borderColor: shell.modalBorder,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      borderBottomWidth: 2,
+      borderBottomColor: shell.borderStrong,
+      backgroundColor: shell.surfaceElevated,
+      gap: 8,
+    },
+    modalTitle: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: '900',
+      color: shell.textPrimary,
+      letterSpacing: 0.8,
+    },
+    headerRightRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    headerIconBtn: {
+      width: 28,
+      height: 28,
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: shell.surfaceSubtle,
+    },
+    modalCloseText: {
+      fontSize: 13,
+      fontWeight: '900',
+      color: shell.textPrimary,
+    },
+    toolbarBox: {
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderBottomWidth: 2,
+      borderBottomColor: shell.borderStrong,
+      backgroundColor: shell.bg,
+      gap: 8,
+    },
+    toolbarTopRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    sortSwitch: {
+      flexDirection: 'row',
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+    },
+    sortBtn: {
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      backgroundColor: shell.surface,
+    },
+    sortBtnActive: {
+      backgroundColor: shell.accentFill,
+    },
+    sortBtnText: {
+      fontSize: 11,
+      fontWeight: '900',
+      letterSpacing: 0.6,
+      color: shell.textPrimary,
+    },
+    sortBtnTextActive: {
+      color: shell.accentText,
+    },
+    publishQuickBtn: {
+      paddingVertical: 7,
+      paddingHorizontal: 10,
+      borderWidth: 2,
+      borderColor: BOARD_COLORS.orangePortal,
+      backgroundColor: BOARD_COLORS.orangePortal,
+    },
+    publishQuickBtnText: {
+      fontSize: 10,
+      fontWeight: '900',
+      color: BOARD_COLORS.white,
+      letterSpacing: 0.5,
+    },
+    filterToggleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 7,
+      paddingVertical: 5,
+      paddingHorizontal: 8,
+      borderWidth: 1.5,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+    },
+    filterToggleRowActive: {
+      borderColor: shell.orangeAccent,
+    },
+    checkboxBox: {
+      width: 15,
+      height: 15,
+      borderWidth: 1.6,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.inputBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkboxBoxChecked: {
+      backgroundColor: shell.accentFill,
+      borderColor: shell.accentFill,
+    },
+    checkboxMark: {
+      fontSize: 10,
+      fontWeight: '900',
+      color: shell.accentText,
+      lineHeight: 12,
+    },
+    filterToggleText: {
+      fontSize: 10,
+      fontWeight: '800',
+      color: shell.textPrimary,
+      letterSpacing: 0.4,
+    },
+    errorBanner: {
+      marginHorizontal: 12,
+      marginTop: 10,
+      padding: 11,
+      borderWidth: 2,
+      borderColor: shell.dangerText,
+      backgroundColor: shell.dangerSurface,
+      gap: 9,
+    },
+    errorBannerText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: shell.dangerText,
+      lineHeight: 16,
+    },
+    retryBtn: {
+      alignSelf: 'flex-start',
+      paddingVertical: 7,
+      paddingHorizontal: 12,
+      borderWidth: 1.8,
+      borderColor: shell.dangerText,
+      backgroundColor: shell.surface,
+    },
+    retryBtnText: {
+      fontSize: 11,
+      fontWeight: '900',
+      color: shell.dangerText,
+      letterSpacing: 0.6,
+    },
+    centerStateBox: {
+      paddingVertical: 42,
+      paddingHorizontal: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    centerStateTitle: {
+      fontSize: 12,
+      fontWeight: '900',
+      color: shell.textPrimary,
+      letterSpacing: 0.6,
+      textAlign: 'center',
+    },
+    centerStateSubtitle: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: shell.textSecondary,
+      textAlign: 'center',
+    },
+    listContent: {
+      padding: 12,
+      gap: 10,
+    },
+    levelCard: {
+      backgroundColor: shell.surface,
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+      padding: 10,
+    },
+    levelCardCompleted: {
+      borderLeftWidth: 6,
+      borderLeftColor: shell.successBadgeBg,
+    },
+    cardTopRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    cardInfoCol: {
+      flex: 1,
+      gap: 3,
+    },
+    titleAndBadgeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    cardTitleText: {
+      flexShrink: 1,
+      fontSize: 14,
+      fontWeight: '800',
+      color: shell.textPrimary,
+    },
+    completedBadge: {
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      backgroundColor: shell.successBadgeBg,
+    },
+    completedBadgeText: {
+      fontSize: 9,
+      fontWeight: '900',
+      color: BOARD_COLORS.white,
+      letterSpacing: 0.5,
+    },
+    cardMetaText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: shell.textSecondary,
+    },
+    statsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 10,
+      marginTop: 2,
+    },
+    statItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    likesStatText: {
+      fontSize: 10,
+      fontWeight: '800',
+      color: shell.textSecondary,
+      letterSpacing: 0.3,
+    },
+    likesStatTextActive: {
+      color: shell.orangeAccent,
+    },
+    brokenIndicatorText: {
+      fontSize: 10,
+      fontWeight: '800',
+      color: shell.dangerText,
+      letterSpacing: 0.3,
+    },
+    playBtnPrimary: {
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      borderWidth: 2,
+      borderColor: shell.accentFill,
+      backgroundColor: shell.accentFill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    playBtnPrimaryText: {
+      fontSize: 10,
+      fontWeight: '900',
+      color: shell.accentText,
+      letterSpacing: 0.6,
+    },
+  });
+}

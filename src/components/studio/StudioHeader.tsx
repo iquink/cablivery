@@ -8,7 +8,12 @@ import {
 } from '../../types/game';
 import { CHANNEL_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
-import { FolderListIcon, GearIcon, MenuBurgerIcon } from './StudioIcons';
+import {
+  BrokenFlagIcon,
+  FolderListIcon,
+  GearIcon,
+  MenuBurgerIcon,
+} from './StudioIcons';
 
 export interface StudioHeaderProps {
   readonly mode: StudioMode;
@@ -22,21 +27,26 @@ export interface StudioHeaderProps {
   readonly activePlayChannels: Readonly<Record<SignalChannel, boolean>>;
   readonly saveIndicator: 'IDLE' | 'SAVING' | 'SAVED';
   readonly bannerMessage: string | null;
+  readonly isCommunityUnsaved: boolean;
+  readonly showReportBrokenBtn: boolean;
+  readonly isBrokenReported: boolean;
   readonly onOpenAppMenu: () => void;
   readonly onSwitchMode: (mode: StudioMode) => void;
+  readonly onSaveCommunityCopy: () => void;
   readonly onOpenLevelsModal: () => void;
   readonly onOpenImportModal: () => void;
   readonly onShareLevel: () => void;
   readonly onUndo: () => void;
   readonly onRestart: () => void;
+  readonly onRequestReportBroken: () => void;
   readonly onOpenSettingsModal: () => void;
 }
 
 /**
  * Верхняя шапка студии Cablivery:
- * кнопка меню `☰ CABLIVERY` (точка входа в глобальные настройки приложения),
- * переключатель режимов, действия коллекции/импорта/экспорта, строка телеметрии
- * активного уровня и всплывающая плашка уведомлений.
+ * кнопка меню `☰ CABLIVERY`, переключатель режимов (для несохранённого уровня комьюнити
+ * вместо `EDIT` отображается `SAVE` для сохранения копии в локальную библиотеку),
+ * быстрые действия и строка телеметрии с кнопкой «Непроходимо» рядом с `Restart`.
  */
 export const StudioHeader: React.FC<StudioHeaderProps> = ({
   mode,
@@ -50,18 +60,25 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   activePlayChannels,
   saveIndicator,
   bannerMessage,
+  isCommunityUnsaved,
+  showReportBrokenBtn,
+  isBrokenReported,
   onOpenAppMenu,
   onSwitchMode,
+  onSaveCommunityCopy,
   onOpenLevelsModal,
   onOpenImportModal,
   onShareLevel,
   onUndo,
   onRestart,
+  onRequestReportBroken,
   onOpenSettingsModal,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
 
+  // В режиме PLAY отображается реальный (обрезанный) размер игровой копии,
+  // а в режиме EDIT — рабочая сетка конструктора.
   const gridWidth = mode === 'PLAY' ? gameState.width : editorLevel.width;
   const gridHeight = mode === 'PLAY' ? gameState.height : editorLevel.height;
 
@@ -83,19 +100,34 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           </Pressable>
 
           <View style={styles.modeSwitch}>
-            <Pressable
-              onPress={() => onSwitchMode('EDIT')}
-              style={[styles.modeBtn, mode === 'EDIT' && styles.modeBtnActive]}
-            >
-              <Text
-                style={[
-                  styles.modeBtnText,
-                  mode === 'EDIT' && styles.modeBtnTextActive,
+            {isCommunityUnsaved ? (
+              <Pressable
+                onPress={onSaveCommunityCopy}
+                style={({ pressed }) => [
+                  styles.modeBtn,
+                  pressed && styles.btnPressed,
                 ]}
               >
-                {t.header.modeEdit}
-              </Text>
-            </Pressable>
+                <Text style={styles.modeBtnText}>
+                  {t.header.saveCommunityShort}
+                </Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={() => onSwitchMode('EDIT')}
+                style={[styles.modeBtn, mode === 'EDIT' && styles.modeBtnActive]}
+              >
+                <Text
+                  style={[
+                    styles.modeBtnText,
+                    mode === 'EDIT' && styles.modeBtnTextActive,
+                  ]}
+                >
+                  {t.header.modeEdit}
+                </Text>
+              </Pressable>
+            )}
+
             <Pressable
               onPress={() => onSwitchMode('PLAY')}
               style={[styles.modeBtn, mode === 'PLAY' && styles.modeBtnActive]}
@@ -256,6 +288,35 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             >
               <Text style={styles.smallActionText}>↻</Text>
             </Pressable>
+
+            {showReportBrokenBtn && (
+              <Pressable
+                disabled={isBrokenReported}
+                onPress={onRequestReportBroken}
+                style={({ pressed }) => [
+                  styles.reportBrokenBtn,
+                  isBrokenReported && styles.smallActionBtnDisabled,
+                  pressed && !isBrokenReported && styles.btnPressed,
+                ]}
+              >
+                <BrokenFlagIcon
+                  color={
+                    isBrokenReported
+                      ? shellTheme.textDisabled
+                      : shellTheme.dangerText
+                  }
+                  size={11}
+                />
+                <Text
+                  style={[
+                    styles.reportBrokenText,
+                    isBrokenReported && styles.smallActionTextDisabled,
+                  ]}
+                >
+                  {t.header.reportBrokenShort(isBrokenReported)}
+                </Text>
+              </Pressable>
+            )}
           </View>
         ) : (
           <View style={styles.editSubActions}>
@@ -382,12 +443,12 @@ function createStyles(shell: ShellTheme) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 14,
+      paddingHorizontal: 12,
       paddingVertical: 7,
       borderBottomWidth: 1,
       borderBottomColor: shell.border,
       backgroundColor: shell.bg,
-      gap: 8,
+      gap: 6,
     },
     levelMetaBlock: {
       flex: 1,
@@ -431,7 +492,7 @@ function createStyles(shell: ShellTheme) {
     playQuickRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: 5,
     },
     editSubActions: {
       flexDirection: 'row',
@@ -450,7 +511,7 @@ function createStyles(shell: ShellTheme) {
     },
     smallActionBtn: {
       paddingVertical: 5,
-      paddingHorizontal: 9,
+      paddingHorizontal: 8,
       borderWidth: 1.5,
       borderColor: shell.borderStrong,
       backgroundColor: shell.surface,
@@ -460,13 +521,29 @@ function createStyles(shell: ShellTheme) {
       backgroundColor: shell.surfaceDisabled,
     },
     smallActionText: {
-      fontSize: 10,
+      fontSize: 9.5,
       fontWeight: '800',
       color: shell.textPrimary,
-      letterSpacing: 0.5,
+      letterSpacing: 0.4,
     },
     smallActionTextDisabled: {
       color: shell.textDisabled,
+    },
+    reportBrokenBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingVertical: 5,
+      paddingHorizontal: 7,
+      borderWidth: 1.5,
+      borderColor: shell.dangerText,
+      backgroundColor: shell.dangerSurface,
+    },
+    reportBrokenText: {
+      fontSize: 9.5,
+      fontWeight: '900',
+      color: shell.dangerText,
+      letterSpacing: 0.3,
     },
     toastBanner: {
       marginHorizontal: 14,

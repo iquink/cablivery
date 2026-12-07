@@ -117,8 +117,27 @@ function ensureTileWithAutoEdges(level: LevelData, pos: GridPos): LevelData {
   };
 }
 
-/** Полностью очищает клетку `pos` от всех игровых объектов, сохраняя саму плитку пола. */
+/**
+ * Полностью очищает клетку `pos` от всех игровых объектов, сохраняя саму плитку пола.
+ * Если на клетке не было ни одной сущности, возвращает исходную ссылку `level` без создания копии,
+ * чтобы автосохранение срабатывало строго при реальном изменении уровня.
+ */
 export function removeEntitiesAt(level: LevelData, pos: GridPos): LevelData {
+  const hasAnyEntity =
+    samePos(level.playerStart, pos) ||
+    samePos(level.exitPos, pos) ||
+    samePos(level.portalGunPos, pos) ||
+    hasCrateAt(level.crates, pos) ||
+    hasWallAt(level.walls, pos) ||
+    hasMonsterAt(level.monsters, pos) ||
+    hasRepeaterPosAt(level.repeaters, pos) ||
+    hasSpoolStandAt(level.spoolStands, pos) ||
+    getPressurePlateAt(level.pressurePlates, pos) !== null;
+
+  if (!hasAnyEntity) {
+    return level;
+  }
+
   return {
     ...level,
     playerStart: samePos(level.playerStart, pos) ? null : level.playerStart,
@@ -211,6 +230,130 @@ export function shiftLevelCoordinates(
       pos: shiftPos(p.pos, dx, dy),
     })),
   };
+}
+
+export interface UsedLevelBounds {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
+  readonly cols: number;
+  readonly rows: number;
+}
+
+/**
+ * Вычисляет плотный ограничивающий прямоугольник всех реально задействованных элементов уровня:
+ * плиток пола, мостиков, управляемых барьеров, старта, выхода, портальной пушки, ящиков, стен,
+ * монстров-багов, репитеров, монтажных стоек и нажимных кнопок.
+ */
+export function computeUsedLevelBounds(
+  level: LevelData,
+): UsedLevelBounds | null {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  const visit = (pos: GridPos | null | undefined) => {
+    if (!pos) return;
+    if (pos.x < minX) minX = pos.x;
+    if (pos.x > maxX) maxX = pos.x;
+    if (pos.y < minY) minY = pos.y;
+    if (pos.y > maxY) maxY = pos.y;
+  };
+
+  for (const t of level.tiles) visit(t);
+  for (const edgeKey of level.edges) {
+    const parsed = parseEdgeKey(edgeKey);
+    if (parsed) {
+      visit(parsed[0]);
+      visit(parsed[1]);
+    }
+  }
+  for (const br of level.barriers) {
+    const parsed = parseEdgeKey(br.key);
+    if (parsed) {
+      visit(parsed[0]);
+      visit(parsed[1]);
+    }
+  }
+  visit(level.playerStart);
+  visit(level.exitPos);
+  visit(level.portalGunPos);
+  for (const c of level.crates) visit(c.pos);
+  for (const w of level.walls) visit(w);
+  for (const m of level.monsters) visit(m.pos);
+  for (const r of level.repeaters) visit(r);
+  for (const s of level.spoolStands) visit(s);
+  for (const p of level.pressurePlates) visit(p.pos);
+
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+    return null;
+  }
+
+  return {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    cols: Math.max(1, maxX - minX + 1),
+    rows: Math.max(1, maxY - minY + 1),
+  };
+}
+
+/**
+ * Возвращает реальные габариты застроенной части уровня (`cols × rows`) без пустых внешних полей.
+ * Для полностью пустого черновика (0 плиток и объектов) возвращает текущий размер сетки редактора.
+ */
+export function getUsedLevelDimensions(level: LevelData): {
+  readonly cols: number;
+  readonly rows: number;
+} {
+  const bounds = computeUsedLevelBounds(level);
+  if (!bounds) {
+    return { cols: level.width, rows: level.height };
+  }
+  return { cols: bounds.cols, rows: bounds.rows };
+}
+
+/**
+ * Обрезает копию уровня под фактические границы задействованных клеток и пересчитывает
+ * все координаты в диапазон `[0..cols-1] × [0..rows-1]` для режима `PLAY` и публикации в комьюнити,
+ * не затрагивая рабочую сетку конструктора `EDIT`.
+ */
+export function cropLevelToUsedBounds(level: LevelData): LevelData {
+  const bounds = computeUsedLevelBounds(level);
+  if (!bounds) {
+    return level;
+  }
+  return shiftLevelCoordinates(
+    level,
+    -bounds.minX,
+    -bounds.minY,
+    bounds.cols,
+    bounds.rows,
+  );
+}
+
+/**
+ * Гарантирует минимальный размер рабочей области конструктора (`4×4`) при сохранении
+ * компактно обрезанного уровня комьюнити (например, `3×2`) в локальную библиотеку для редактирования.
+ */
+export function ensureEditorWorkspaceGrid(level: LevelData): LevelData {
+  const nextW = Math.max(
+    MIN_GRID_SIZE,
+    Math.min(MAX_GRID_SIZE, level.width),
+  );
+  const nextH = Math.max(
+    MIN_GRID_SIZE,
+    Math.min(MAX_GRID_SIZE, level.height),
+  );
+  if (nextW === level.width && nextH === level.height) {
+    return level;
+  }
+  const dx = Math.floor((nextW - level.width) * 0.5);
+  const dy = Math.floor((nextH - level.height) * 0.5);
+  return shiftLevelCoordinates(level, dx, dy, nextW, nextH);
 }
 
 /**

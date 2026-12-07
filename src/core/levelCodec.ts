@@ -12,7 +12,6 @@ import {
 } from '../types/game';
 import {
   MAX_GRID_SIZE,
-  MIN_GRID_SIZE,
   areOrthogonalNeighbors,
   isInBounds,
   makeEdgeKey,
@@ -274,12 +273,14 @@ export function decodeBase64ToUtf8(base64Input: string): string {
  *   не сталкивался с битыми инвариантами (например, стеной и кнопкой на одной клетке).
  */
 export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
+  // Допускаем обрезанные игровые сетки от 1×1 до MAX_GRID_SIZE (10×10),
+  // чтобы опубликованные компактные уровни (например, 3×2) сохраняли точный реальный размер.
   const width = Math.max(
-    MIN_GRID_SIZE,
+    1,
     Math.min(MAX_GRID_SIZE, Math.floor(Number(raw.width) || 6)),
   );
   const height = Math.max(
-    MIN_GRID_SIZE,
+    1,
     Math.min(MAX_GRID_SIZE, Math.floor(Number(raw.height) || 6)),
   );
 
@@ -635,49 +636,76 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
     );
   }
 
+  for (const tileTuple of obj.t) {
+    if (!Array.isArray(tileTuple) || tileTuple.length < 2) {
+      throw new LevelDecodeError(
+        'INVALID_FORMAT',
+        'Некорректный формат координат плиток уровня',
+      );
+    }
+  }
+
   const compact = obj as unknown as CompactLevelPayload;
+  const asCoordPairs = (arr: unknown): [number, number][] =>
+    Array.isArray(arr)
+      ? arr.filter(
+          (item): item is [number, number] =>
+            Array.isArray(item) && item.length >= 2,
+        )
+      : [];
+
   const rawLevel: Partial<LevelData> = {
     width: compact.w,
     height: compact.h,
-    tiles: compact.t.map(([x, y]) => ({ x, y })),
+    tiles: asCoordPairs(compact.t).map(([x, y]) => ({ x, y })),
     edges: Array.isArray(compact.e) ? compact.e : [],
     barriers: Array.isArray(compact.br)
-      ? compact.br.map(([key, channel]) => ({ key, channel }))
+      ? compact.br
+          .filter(
+            (item): item is [string, SignalChannel] =>
+              Array.isArray(item) && item.length >= 2,
+          )
+          .map(([key, channel]) => ({ key, channel }))
       : [],
-    playerStart: Array.isArray(compact.p)
-      ? { x: compact.p[0], y: compact.p[1] }
-      : null,
-    exitPos: Array.isArray(compact.x)
-      ? { x: compact.x[0], y: compact.x[1] }
-      : null,
+    playerStart:
+      Array.isArray(compact.p) && compact.p.length >= 2
+        ? { x: compact.p[0], y: compact.p[1] }
+        : null,
+    exitPos:
+      Array.isArray(compact.x) && compact.x.length >= 2
+        ? { x: compact.x[0], y: compact.x[1] }
+        : null,
     exitChannel: isValidSignalChannel(compact.xc) ? compact.xc : null,
-    portalGunPos: Array.isArray(compact.pg)
-      ? { x: compact.pg[0], y: compact.pg[1] }
-      : null,
-    crates: Array.isArray(compact.c)
-      ? compact.c.map(([x, y], idx) => ({
-          id: `crate-${idx}-${x}-${y}`,
-          pos: { x, y },
-        }))
-      : [],
-    walls: Array.isArray(compact.wl)
-      ? compact.wl.map(([x, y]) => ({ x, y }))
-      : [],
+    portalGunPos:
+      Array.isArray(compact.pg) && compact.pg.length >= 2
+        ? { x: compact.pg[0], y: compact.pg[1] }
+        : null,
+    crates: asCoordPairs(compact.c).map(([x, y], idx) => ({
+      id: `crate-${idx}-${x}-${y}`,
+      pos: { x, y },
+    })),
+    walls: asCoordPairs(compact.wl).map(([x, y]) => ({ x, y })),
     monsters: Array.isArray(compact.m)
-      ? compact.m.map(([x, y, d], idx) => ({
-          id: `mon-${idx}-${x}-${y}`,
-          pos: { x, y },
-          dir: SHORT_TO_DIR[d] ?? 'UP_LEFT',
-        }))
+      ? compact.m
+          .filter(
+            (item): item is [number, number, ShortDir] =>
+              Array.isArray(item) && item.length >= 2,
+          )
+          .map(([x, y, d], idx) => ({
+            id: `mon-${idx}-${x}-${y}`,
+            pos: { x, y },
+            dir: SHORT_TO_DIR[d] ?? 'UP_LEFT',
+          }))
       : [],
-    repeaters: Array.isArray(compact.r)
-      ? compact.r.map(([x, y]) => ({ x, y }))
-      : [],
-    spoolStands: Array.isArray(compact.ss)
-      ? compact.ss.map(([x, y]) => ({ x, y }))
-      : [],
+    repeaters: asCoordPairs(compact.r).map(([x, y]) => ({ x, y })),
+    spoolStands: asCoordPairs(compact.ss).map(([x, y]) => ({ x, y })),
     pressurePlates: Array.isArray(compact.pp)
-      ? compact.pp.map(([x, y, channel]) => ({ pos: { x, y }, channel }))
+      ? compact.pp
+          .filter(
+            (item): item is [number, number, SignalChannel] =>
+              Array.isArray(item) && item.length >= 3,
+          )
+          .map(([x, y, channel]) => ({ pos: { x, y }, channel }))
       : [],
     maxCableLength: compact.mc ?? null,
     hardcoreMode: Boolean(compact.hc),

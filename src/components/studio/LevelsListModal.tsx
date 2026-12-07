@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { StoredLevel, StudioMode } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
+import { getUsedLevelDimensions } from '../../core';
 import { useAppPreferences } from '../../i18n';
 import { MiniLevelPreview } from '../preview/MiniLevelPreview';
 
@@ -29,10 +30,12 @@ export interface LevelsListModalProps {
   readonly currentLevelId: string;
   readonly newGridSize: number;
   readonly onClose: () => void;
+  readonly onOpenCommunityModal: () => void;
   readonly onSelectNewGridSize: (size: number) => void;
   readonly onCreateNewLevel: () => void;
   readonly onCreateStarterDemo: () => void;
   readonly onSelectLevel: (item: StoredLevel, mode: StudioMode) => void;
+  readonly onPublishLevel: (item: StoredLevel) => void;
   readonly onRenameLevel: (item: StoredLevel, newTitle: string) => void;
   readonly onDuplicateLevel: (id: string) => void;
   readonly onDeleteLevel: (id: string) => void;
@@ -49,10 +52,12 @@ export const LevelsListModal: React.FC<LevelsListModalProps> = ({
   currentLevelId,
   newGridSize,
   onClose,
+  onOpenCommunityModal,
   onSelectNewGridSize,
   onCreateNewLevel,
   onCreateStarterDemo,
   onSelectLevel,
+  onPublishLevel,
   onRenameLevel,
   onDuplicateLevel,
   onDeleteLevel,
@@ -89,12 +94,25 @@ export const LevelsListModal: React.FC<LevelsListModalProps> = ({
       >
         <View style={styles.modalSheet}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>
+            <Text numberOfLines={1} style={styles.modalTitle}>
               {t.levelsModal.title(levels.length)}
             </Text>
-            <Pressable onPress={handleClose} style={styles.modalCloseBtn}>
-              <Text style={styles.modalCloseText}>✕</Text>
-            </Pressable>
+            <View style={styles.headerActionsRow}>
+              <Pressable
+                onPress={onOpenCommunityModal}
+                style={({ pressed }) => [
+                  styles.communitySwitchBtn,
+                  pressed && styles.btnPressed,
+                ]}
+              >
+                <Text style={styles.communitySwitchText}>
+                  {t.levelsModal.openCommunityBtn}
+                </Text>
+              </Pressable>
+              <Pressable onPress={handleClose} style={styles.modalCloseBtn}>
+                <Text style={styles.modalCloseText}>✕</Text>
+              </Pressable>
+            </View>
           </View>
 
           <View style={styles.newLevelBox}>
@@ -157,6 +175,7 @@ export const LevelsListModal: React.FC<LevelsListModalProps> = ({
             renderItem={({ item }) => {
               const isCurrent = item.id === currentLevelId;
               const isRenaming = renamingId === item.id;
+              const usedDims = getUsedLevelDimensions(item.data);
 
               return (
                 <View
@@ -210,8 +229,8 @@ export const LevelsListModal: React.FC<LevelsListModalProps> = ({
 
                       <Text style={styles.levelCardMeta}>
                         {t.levelsModal.cardMeta({
-                          width: item.data.width,
-                          height: item.data.height,
+                          width: usedDims.cols,
+                          height: usedDims.rows,
                           tilesCount: item.data.tiles.length,
                           repeatersCount: item.data.repeaters.length,
                           maxCable:
@@ -240,6 +259,15 @@ export const LevelsListModal: React.FC<LevelsListModalProps> = ({
                     >
                       <Text style={styles.cardBtnText}>
                         {t.levelsModal.editAction}
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => onPublishLevel(item)}
+                      style={styles.cardBtn}
+                    >
+                      <Text style={styles.cardBtnText}>
+                        {t.levelsModal.publishAction}
                       </Text>
                     </Pressable>
 
@@ -304,6 +332,7 @@ function createStyles(shell: ShellTheme) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: 8,
       paddingHorizontal: 14,
       paddingVertical: 11,
       borderBottomWidth: 2,
@@ -311,10 +340,29 @@ function createStyles(shell: ShellTheme) {
       backgroundColor: shell.surfaceElevated,
     },
     modalTitle: {
+      flex: 1,
       fontSize: 13,
       fontWeight: '900',
       color: shell.textPrimary,
       letterSpacing: 0.8,
+    },
+    headerActionsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    communitySwitchBtn: {
+      paddingVertical: 5,
+      paddingHorizontal: 8,
+      borderWidth: 1.8,
+      borderColor: BOARD_COLORS.orangePortal,
+      backgroundColor: BOARD_COLORS.orangePortal,
+    },
+    communitySwitchText: {
+      fontSize: 9.5,
+      fontWeight: '900',
+      color: BOARD_COLORS.white,
+      letterSpacing: 0.5,
     },
     modalCloseBtn: {
       width: 28,

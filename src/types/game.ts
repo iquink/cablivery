@@ -239,3 +239,34 @@ export type LevelDecodeErrorCode =
   | 'INVALID_JSON'
   | 'INVALID_FORMAT'
   | 'UNSUPPORTED_VERSION';
+
+/** Режим сортировки каталога уровней комьюнити: «Новые» или «Топ» по формуле рейтинга. */
+export type CommunitySortMode = 'NEW' | 'TOP';
+
+/** Коды ошибок при обращении к облачному каталогу комьюнити (Supabase). */
+export type CommunityErrorCode =
+  | 'NOT_CONFIGURED'
+  | 'TIMEOUT_OR_PAUSED'
+  | 'NETWORK_ERROR'
+  | 'INVALID_TITLE'
+  | 'INVALID_LEVEL'
+  | 'ALREADY_VOTED'
+  | 'SERVER_ERROR';
+
+/**
+ * Десериализованная карточка уровня из таблицы `public.community_levels`,
+ * обогащённая проверенным `LevelData` и вычисленным рейтингом `score`.
+ */
+export interface CommunityLevel {
+  readonly id: string;
+  readonly rpcId: string | number;
+  readonly title: string;
+  readonly levelCode: string;
+  readonly levelData: LevelData;
+  readonly gridCols: number;
+  readonly gridRows: number;
+  readonly likesCount: number;
+  readonly brokenReportsCount: number;
+  readonly score: number;
+  readonly createdAt: string;
+}

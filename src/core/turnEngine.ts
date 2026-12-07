@@ -24,6 +24,7 @@ import {
   oppositeDirection,
   samePos,
 } from './grid';
+import { cropLevelToUsedBounds } from './levelEditor';
 import {
   areAllRepeatersConnected,
   findCrateAt,
@@ -145,9 +146,13 @@ function connectRepeaterAt(
   }
 }
 
-/** Создаёт начальное состояние раунда `PLAY` из описания уровня `LevelData`. */
+/**
+ * Создаёт начальное состояние раунда `PLAY` из описания уровня `LevelData`.
+ * Игровая копия автоматически обрезается до реального используемого прямоугольника (`cropLevelToUsedBounds`)
+ * со сдвигом координат к `(0, 0)`, чтобы пустые внешние поля сетки редактора не влияли на обзор и метрику размера.
+ */
 export function createGameStateFromLevel(level: LevelData): GameState {
-  const cloned = cloneLevelData(level);
+  const cloned = cloneLevelData(cropLevelToUsedBounds(level));
   const fallbackPos: GridPos = cloned.tiles[0] ?? { x: 0, y: 0 };
   const initialPlayer: GridPos = cloned.playerStart ?? fallbackPos;
 

@@ -5,6 +5,7 @@ import { LevelData } from '../../types/game';
 import { BOARD_COLORS, CHANNEL_COLORS } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
 import {
+  cropLevelToUsedBounds,
   getPressurePlateAt,
   hasCrateAt,
   hasMonsterAt,
@@ -25,10 +26,11 @@ export interface MiniLevelPreviewProps {
  * Компактная изометрическая миниатюра уровня для карточек в модальном окне «Мои уровни».
  */
 export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
-  level,
+  level: rawLevel,
   size = 56,
 }) => {
   const { shellTheme } = useAppPreferences();
+  const level = useMemo(() => cropLevelToUsedBounds(rawLevel), [rawLevel]);
   const stepX = useMemo(() => {
     const span = Math.max(4, level.width + level.height);
     return (size - 8) / span;

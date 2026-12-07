@@ -4,21 +4,43 @@ import Svg, { Ellipse } from 'react-native-svg';
 import { GameState, PortalColor } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
-import { SpoolIcon } from './StudioIcons';
+import { BrokenFlagIcon, HeartIcon, SpoolIcon } from './StudioIcons';
 
 export interface OutcomeCardProps {
   readonly gameState: GameState;
+  readonly isCommunityLevel: boolean;
+  readonly isCommunityUnsaved: boolean;
+  readonly communityLikesCount: number;
+  readonly isCommunityLiked: boolean;
+  readonly isCommunityBrokenReported: boolean;
+  readonly isVotingCommunity: boolean;
   readonly onUndo: () => void;
   readonly onRestart: () => void;
   readonly onEdit: () => void;
+  readonly onSaveCommunityCopy: () => void;
+  readonly onLikeCommunityLevel: () => void;
+  readonly onRequestReportBroken: () => void;
 }
 
-/** Карточка завершения раунда (`VICTORY` / `DEFEAT`) поверх нижней кромки изометрической сцены. */
+/**
+ * Карточка завершения раунда (`VICTORY` / `DEFEAT`) поверх нижней кромки изометрической сцены.
+ * На уровне из комьюнити в окне победы отображает кнопку «Лайк» (со счётчиком и защитой от повтора)
+ * и кнопку «Сохранить» вместо `Edit` до сохранения копии в локальную библиотеку (без кнопки «Непроходимо»).
+ */
 export const OutcomeCard: React.FC<OutcomeCardProps> = ({
   gameState,
+  isCommunityLevel,
+  isCommunityUnsaved,
+  communityLikesCount,
+  isCommunityLiked,
+  isCommunityBrokenReported,
+  isVotingCommunity,
   onUndo,
   onRestart,
   onEdit,
+  onSaveCommunityCopy,
+  onLikeCommunityLevel,
+  onRequestReportBroken,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
@@ -74,6 +96,36 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
           </Pressable>
         )}
 
+        {isVictory && isCommunityLevel && (
+          <Pressable
+            disabled={isCommunityLiked || isVotingCommunity}
+            onPress={onLikeCommunityLevel}
+            style={({ pressed }) => [
+              styles.outcomeBtn,
+              isCommunityLiked && styles.outcomeLikeBtnActive,
+              pressed && !isCommunityLiked && styles.btnPressed,
+            ]}
+          >
+            <HeartIcon
+              filled={isCommunityLiked}
+              color={
+                isCommunityLiked
+                  ? BOARD_COLORS.orangePortal
+                  : shellTheme.textPrimary
+              }
+              size={13}
+            />
+            <Text
+              style={[
+                styles.outcomeBtnText,
+                isCommunityLiked && styles.outcomeLikeBtnTextActive,
+              ]}
+            >
+              {t.playDeck.likeBtn(communityLikesCount, isCommunityLiked)}
+            </Text>
+          </Pressable>
+        )}
+
         <Pressable
           onPress={onRestart}
           style={({ pressed }) => [
@@ -91,15 +143,58 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
           </Text>
         </Pressable>
 
-        <Pressable
-          onPress={onEdit}
-          style={({ pressed }) => [
-            styles.outcomeBtn,
-            pressed && styles.btnPressed,
-          ]}
-        >
-          <Text style={styles.outcomeBtnText}>{t.playDeck.editBtn}</Text>
-        </Pressable>
+        {!isVictory && isCommunityLevel && (
+          <Pressable
+            disabled={isCommunityBrokenReported || isVotingCommunity}
+            onPress={onRequestReportBroken}
+            style={({ pressed }) => [
+              styles.outcomeBtn,
+              styles.outcomeReportBtn,
+              isCommunityBrokenReported && styles.outcomeReportBtnDisabled,
+              pressed && !isCommunityBrokenReported && styles.btnPressed,
+            ]}
+          >
+            <BrokenFlagIcon
+              color={
+                isCommunityBrokenReported
+                  ? shellTheme.textDisabled
+                  : shellTheme.dangerText
+              }
+              size={12}
+            />
+            <Text
+              style={[
+                styles.outcomeReportBtnText,
+                isCommunityBrokenReported &&
+                  styles.outcomeReportBtnTextDisabled,
+              ]}
+            >
+              {t.playDeck.reportBrokenBtn(isCommunityBrokenReported)}
+            </Text>
+          </Pressable>
+        )}
+
+        {isCommunityUnsaved ? (
+          <Pressable
+            onPress={onSaveCommunityCopy}
+            style={({ pressed }) => [
+              styles.outcomeBtn,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <Text style={styles.outcomeBtnText}>{t.playDeck.saveBtn}</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={onEdit}
+            style={({ pressed }) => [
+              styles.outcomeBtn,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <Text style={styles.outcomeBtnText}>{t.playDeck.editBtn}</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -118,7 +213,8 @@ export interface PlayDeckProps {
 /**
  * Нижняя командная дека режима `PLAY`:
  * контекстная строка-подсказка, кнопка установки/снятия катушки со стойки
- * и кнопки прицеливания оранжевым/синим порталом (появляются после подбора `PORTAL_GUN`).
+ * (отображается только если на уровне есть хотя бы одна монтажная стойка `spoolStands.length > 0`)
+ * и кнопки прицеливания оранжевым/синим порталом (после подбора `PORTAL_GUN`).
  */
 export const PlayDeck: React.FC<PlayDeckProps> = ({
   gameState,
@@ -131,6 +227,7 @@ export const PlayDeck: React.FC<PlayDeckProps> = ({
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
+  const hasAnySpoolStands = gameState.spoolStands.length > 0;
   const spoolButtonEnabled = dropSpoolReady || pickupSpoolReady;
 
   return (
@@ -148,44 +245,48 @@ export const PlayDeck: React.FC<PlayDeckProps> = ({
         {playHintText}
       </Text>
 
-      <Pressable
-        disabled={!spoolButtonEnabled}
-        onPress={onToggleSpool}
-        style={({ pressed }) => [
-          styles.spoolControlBtn,
-          !gameState.hasSpool && pickupSpoolReady && styles.spoolPickupReadyBtn,
-          !spoolButtonEnabled && styles.spoolControlBtnDisabled,
-          pressed && spoolButtonEnabled && styles.btnPressed,
-        ]}
-      >
-        <SpoolIcon
+      {hasAnySpoolStands && (
+        <Pressable
           disabled={!spoolButtonEnabled}
-          inverted={!gameState.hasSpool && pickupSpoolReady}
-          shellTheme={shellTheme}
-        />
-        <Text
-          style={[
-            styles.spoolControlText,
+          onPress={onToggleSpool}
+          style={({ pressed }) => [
+            styles.spoolControlBtn,
             !gameState.hasSpool &&
               pickupSpoolReady &&
-              styles.spoolControlTextInverted,
-            !spoolButtonEnabled && styles.spoolControlTextDisabled,
+              styles.spoolPickupReadyBtn,
+            !spoolButtonEnabled && styles.spoolControlBtnDisabled,
+            pressed && spoolButtonEnabled && styles.btnPressed,
           ]}
         >
-          {gameState.hasSpool
-            ? dropSpoolReady
-              ? t.playDeck.dropSpool
-              : t.playDeck.dropSpoolNeedStand
-            : pickupSpoolReady
-              ? t.playDeck.pickUpSpool
-              : gameState.spoolPos
-                ? t.playDeck.pickUpSpoolAtStand(
-                    gameState.spoolPos.x,
-                    gameState.spoolPos.y,
-                  )
-                : t.playDeck.pickUpSpool}
-        </Text>
-      </Pressable>
+          <SpoolIcon
+            disabled={!spoolButtonEnabled}
+            inverted={!gameState.hasSpool && pickupSpoolReady}
+            shellTheme={shellTheme}
+          />
+          <Text
+            style={[
+              styles.spoolControlText,
+              !gameState.hasSpool &&
+                pickupSpoolReady &&
+                styles.spoolControlTextInverted,
+              !spoolButtonEnabled && styles.spoolControlTextDisabled,
+            ]}
+          >
+            {gameState.hasSpool
+              ? dropSpoolReady
+                ? t.playDeck.dropSpool
+                : t.playDeck.dropSpoolNeedStand
+              : pickupSpoolReady
+                ? t.playDeck.pickUpSpool
+                : gameState.spoolPos
+                  ? t.playDeck.pickUpSpoolAtStand(
+                      gameState.spoolPos.x,
+                      gameState.spoolPos.y,
+                    )
+                  : t.playDeck.pickUpSpool}
+          </Text>
+        </Pressable>
+      )}
 
       {gameState.hasPortalGun && (
         <View style={styles.portalButtonsRow}>
@@ -356,15 +457,20 @@ function createStyles(shell: ShellTheme) {
     },
     outcomeButtonsRow: {
       flexDirection: 'row',
-      gap: 8,
+      flexWrap: 'wrap',
+      gap: 7,
     },
     outcomeBtn: {
-      flex: 1,
+      flexGrow: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 5,
       paddingVertical: 8,
+      paddingHorizontal: 10,
       borderWidth: 2,
       borderColor: shell.borderStrong,
       backgroundColor: shell.surface,
-      alignItems: 'center',
     },
     outcomeBtnPrimary: {
       backgroundColor: shell.accentFill,
@@ -374,13 +480,37 @@ function createStyles(shell: ShellTheme) {
       fontSize: 11,
       fontWeight: '800',
       color: shell.textPrimary,
-      letterSpacing: 0.6,
+      letterSpacing: 0.5,
     },
     outcomeBtnPrimaryText: {
       fontSize: 11,
       fontWeight: '800',
       color: shell.accentText,
-      letterSpacing: 0.6,
+      letterSpacing: 0.5,
+    },
+    outcomeLikeBtnActive: {
+      borderColor: BOARD_COLORS.orangePortal,
+    },
+    outcomeLikeBtnTextActive: {
+      color: shell.orangeAccent,
+      fontWeight: '900',
+    },
+    outcomeReportBtn: {
+      borderColor: shell.dangerText,
+      backgroundColor: shell.dangerSurface,
+    },
+    outcomeReportBtnDisabled: {
+      borderColor: shell.borderDisabled,
+      backgroundColor: shell.surfaceDisabled,
+    },
+    outcomeReportBtnText: {
+      fontSize: 11,
+      fontWeight: '800',
+      color: shell.dangerText,
+      letterSpacing: 0.4,
+    },
+    outcomeReportBtnTextDisabled: {
+      color: shell.textDisabled,
     },
     bottomPlayDeck: {
       paddingHorizontal: 14,

@@ -4,11 +4,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { IsoBoard } from '../components/board/IsoBoard';
 import { AppMenuModal } from '../components/studio/AppMenuModal';
 import { AppSettingsModal } from '../components/studio/AppSettingsModal';
+import { CommunityLevelsModal } from '../components/studio/CommunityLevelsModal';
+import { ConfirmBrokenModal } from '../components/studio/ConfirmBrokenModal';
 import { EditPalette } from '../components/studio/EditPalette';
 import { ImportLevelModal } from '../components/studio/ImportLevelModal';
 import { LevelSettingsModal } from '../components/studio/LevelSettingsModal';
 import { LevelsListModal } from '../components/studio/LevelsListModal';
 import { OutcomeCard, PlayDeck } from '../components/studio/PlayDeck';
+import { ShareLevelModal } from '../components/studio/ShareLevelModal';
 import { StudioHeader } from '../components/studio/StudioHeader';
 import { useGameStudio } from '../hooks/useGameStudio';
 import { useAppPreferences } from '../i18n';
@@ -16,13 +19,18 @@ import { useAppPreferences } from '../i18n';
 /**
  * Главный экран студии Cablivery, собирающий воедино верхнюю панель телеметрии,
  * всегда светлую изометрическую сцену `IsoBoard`, контекстные нижние панели `EDIT` / `PLAY`
- * и модальные окна меню, настроек и управления уровнями.
+ * и модальные окна меню, настроек, комьюнити, подтверждения репорта, шеринга и коллекции уровней.
  */
 export const GameStudioScreen: React.FC = () => {
   const { shellTheme } = useAppPreferences();
   const studio = useGameStudio();
   const boardData =
     studio.mode === 'PLAY' ? studio.gameState : studio.editorLevel;
+
+  const showHeaderReportBroken =
+    studio.mode === 'PLAY' &&
+    studio.isActiveCommunityLevel &&
+    studio.gameState.status !== 'VICTORY';
 
   return (
     <SafeAreaView
@@ -41,13 +49,18 @@ export const GameStudioScreen: React.FC = () => {
         activePlayChannels={studio.activePlayChannels}
         saveIndicator={studio.saveIndicator}
         bannerMessage={studio.bannerMessage}
+        isCommunityUnsaved={studio.isCommunityUnsaved}
+        showReportBrokenBtn={showHeaderReportBroken}
+        isBrokenReported={studio.isActiveCommunityBrokenReported}
         onOpenAppMenu={studio.handleOpenAppMenu}
         onSwitchMode={studio.handleSwitchMode}
+        onSaveCommunityCopy={studio.handleSaveCommunityCopy}
         onOpenLevelsModal={studio.handleOpenLevelsModal}
         onOpenImportModal={studio.handleOpenImportModal}
         onShareLevel={studio.handleShareLevel}
         onUndo={studio.handleUndo}
         onRestart={studio.handleRestart}
+        onRequestReportBroken={studio.handleRequestReportBroken}
         onOpenSettingsModal={studio.handleOpenSettingsModal}
       />
 
@@ -63,7 +76,7 @@ export const GameStudioScreen: React.FC = () => {
           barriers={boardData.barriers}
           spoolStands={boardData.spoolStands}
           pressurePlates={boardData.pressurePlates}
-          playerStart={studio.editorLevel.playerStart}
+          playerStart={boardData.playerStart}
           playerPos={
             studio.mode === 'PLAY'
               ? studio.gameState.playerPos
@@ -110,9 +123,18 @@ export const GameStudioScreen: React.FC = () => {
         {studio.mode === 'PLAY' && studio.gameState.status !== 'PLAYING' && (
           <OutcomeCard
             gameState={studio.gameState}
+            isCommunityLevel={studio.isActiveCommunityLevel}
+            isCommunityUnsaved={studio.isCommunityUnsaved}
+            communityLikesCount={studio.activeCommunityLikesCount}
+            isCommunityLiked={studio.isActiveCommunityLiked}
+            isCommunityBrokenReported={studio.isActiveCommunityBrokenReported}
+            isVotingCommunity={studio.isVotingCommunity}
             onUndo={studio.handleUndo}
             onRestart={studio.handleRestart}
             onEdit={() => studio.handleSwitchMode('EDIT')}
+            onSaveCommunityCopy={studio.handleSaveCommunityCopy}
+            onLikeCommunityLevel={studio.handleLikeActiveCommunityLevel}
+            onRequestReportBroken={studio.handleRequestReportBroken}
           />
         )}
       </View>
@@ -139,6 +161,7 @@ export const GameStudioScreen: React.FC = () => {
         mode={studio.mode}
         levelsCount={studio.levels.length}
         onClose={() => studio.setAppMenuOpen(false)}
+        onOpenCommunityModal={studio.handleOpenCommunityModal}
         onOpenAppSettings={studio.handleOpenAppSettings}
         onOpenLevelsModal={studio.handleOpenLevelsModal}
         onOpenImportModal={studio.handleOpenImportModal}
@@ -150,6 +173,48 @@ export const GameStudioScreen: React.FC = () => {
         visible={studio.appSettingsOpen}
         onBackToMenu={studio.handleBackFromAppSettingsToMenu}
         onClose={() => studio.setAppSettingsOpen(false)}
+      />
+
+      <CommunityLevelsModal
+        visible={studio.communityModalOpen}
+        levels={studio.displayedCommunityLevels}
+        sortMode={studio.communitySortMode}
+        hideProblematic={studio.hideProblematicLevels}
+        isLoading={studio.isCommunityLoading}
+        errorCode={studio.communityErrorCode}
+        completedIds={studio.completedCommunityIds}
+        likedIds={studio.likedCommunityIds}
+        onClose={() => studio.setCommunityModalOpen(false)}
+        onChangeSortMode={studio.handleChangeCommunitySortMode}
+        onToggleHideProblematic={studio.handleToggleHideProblematic}
+        onRefresh={() => {
+          void studio.loadCommunityCatalog();
+        }}
+        onOpenPublishCurrent={studio.handleShareLevel}
+        onPlayLevel={studio.handlePlayCommunityLevel}
+      />
+
+      <ConfirmBrokenModal
+        visible={studio.confirmBrokenModalOpen}
+        levelTitle={studio.currentTitle}
+        isSubmitting={studio.isReportingBroken}
+        errorCode={studio.confirmBrokenErrorCode}
+        onCancel={() => studio.setConfirmBrokenModalOpen(false)}
+        onConfirm={studio.handleConfirmReportBroken}
+      />
+
+      <ShareLevelModal
+        visible={studio.shareModalOpen}
+        level={studio.shareTargetLevel}
+        titleDraft={studio.shareTitleDraft}
+        isPublishing={studio.isPublishingCommunity}
+        publishErrorCode={studio.publishErrorCode}
+        publishSuccess={studio.publishSuccess}
+        onClose={() => studio.setShareModalOpen(false)}
+        onChangeTitleDraft={studio.handleChangeShareTitleDraft}
+        onPublishToCommunity={studio.handlePublishToCommunity}
+        onOpenCommunityCatalog={studio.handleOpenCommunityModal}
+        onSystemShareCode={studio.handleSystemShareCode}
       />
 
       <LevelSettingsModal
@@ -170,10 +235,12 @@ export const GameStudioScreen: React.FC = () => {
         currentLevelId={studio.currentLevelId}
         newGridSize={studio.newGridSize}
         onClose={() => studio.setLevelsModalOpen(false)}
+        onOpenCommunityModal={studio.handleOpenCommunityModal}
         onSelectNewGridSize={studio.setNewGridSize}
         onCreateNewLevel={studio.handleCreateNewLevel}
         onCreateStarterDemo={studio.handleCreateStarterDemo}
         onSelectLevel={studio.handleSelectStoredLevel}
+        onPublishLevel={studio.handlePublishStoredLevel}
         onRenameLevel={studio.handleRenameStoredLevel}
         onDuplicateLevel={studio.handleDuplicateStoredLevel}
         onDeleteLevel={studio.handleDeleteStoredLevel}
