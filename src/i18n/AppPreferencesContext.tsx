@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { AppLanguage, ThemeMode } from '../types/game';
@@ -12,6 +13,7 @@ import { TRANSLATIONS, Translations } from './translations';
 import {
   DEFAULT_LANGUAGE,
   DEFAULT_THEME_MODE,
+  detectSystemLanguage,
   loadPreferences,
   saveLanguagePreference,
   saveThemePreference,
@@ -38,25 +40,34 @@ const AppPreferencesContext = createContext<AppPreferencesContextValue>({
 /**
  * Провайдер глобальных пользовательских настроек оболочки (`language` + `themeMode`).
  *
- * Почему он вынесен над `GameStudioScreen`:
- * переключение языка и темы обновляет только контекст словаря `t` и токенов `shellTheme`,
- * не размонтируя экран студии, не сбрасывая текущий раунд `gameState`, стек `Undo`,
- * черновик редактора `editorLevel` и коллекцию уровней в `AsyncStorage`.
+ * Почему начальный стейт языка синхронно берётся из `detectSystemLanguage()`:
+ * при самом первом запуске до завершения чтения `AsyncStorage` интерфейс сразу рендерится
+ * на системном языке устройства без однокадрового мелькания чужой локали, а если в `AsyncStorage`
+ * уже сохранён ручной выбор пользователя, он имеет безусловный приоритет.
  */
 export const AppPreferencesProvider: React.FC<{
   readonly children: React.ReactNode;
 }> = ({ children }) => {
-  const [language, setLanguageState] = useState<AppLanguage>(DEFAULT_LANGUAGE);
+  const [language, setLanguageState] = useState<AppLanguage>(() =>
+    detectSystemLanguage(),
+  );
   const [themeMode, setThemeModeState] =
     useState<ThemeMode>(DEFAULT_THEME_MODE);
+
+  const manualLangChosenInSessionRef = useRef(false);
+  const manualThemeChosenInSessionRef = useRef(false);
 
   useEffect(() => {
     let active = true;
     (async () => {
       const stored = await loadPreferences();
       if (!active) return;
-      setLanguageState(stored.language);
-      setThemeModeState(stored.themeMode);
+      if (!manualLangChosenInSessionRef.current) {
+        setLanguageState(stored.language);
+      }
+      if (!manualThemeChosenInSessionRef.current) {
+        setThemeModeState(stored.themeMode);
+      }
     })();
     return () => {
       active = false;
@@ -64,11 +75,13 @@ export const AppPreferencesProvider: React.FC<{
   }, []);
 
   const setLanguage = useCallback((nextLang: AppLanguage) => {
+    manualLangChosenInSessionRef.current = true;
     setLanguageState(nextLang);
     void saveLanguagePreference(nextLang);
   }, []);
 
   const setThemeMode = useCallback((nextMode: ThemeMode) => {
+    manualThemeChosenInSessionRef.current = true;
     setThemeModeState(nextMode);
     void saveThemePreference(nextMode);
   }, []);
@@ -95,4 +108,3 @@ export const AppPreferencesProvider: React.FC<{
 export function useAppPreferences(): AppPreferencesContextValue {
   return useContext(AppPreferencesContext);
 }
-

@@ -13,9 +13,11 @@ import {
 export interface StartScreenViewProps {
   readonly campaignCompletedCount: number;
   readonly campaignTotalCount: number;
-  readonly communityCompletedCount: number;
+  readonly isCampaignAllCompleted: boolean;
+  readonly isCampaignReplayInProgress: boolean;
   readonly localLevelsCount: number;
   readonly onContinueCampaign: () => void;
+  readonly onReplayCampaignFromStart: () => void;
   readonly onOpenCampaignStages: () => void;
   readonly onOpenCommunity: () => void;
   readonly onOpenWorkshop: () => void;
@@ -33,9 +35,11 @@ export interface StartScreenViewProps {
 export const StartScreenView: React.FC<StartScreenViewProps> = ({
   campaignCompletedCount,
   campaignTotalCount,
-  communityCompletedCount,
+  isCampaignAllCompleted,
+  isCampaignReplayInProgress,
   localLevelsCount,
   onContinueCampaign,
+  onReplayCampaignFromStart,
   onOpenCampaignStages,
   onOpenCommunity,
   onOpenWorkshop,
@@ -81,8 +85,19 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
                   <Text style={styles.cardTitleText}>
                     {t.startScreen.campaignTitle}
                   </Text>
-                  <View style={styles.countBadge}>
-                    <Text style={styles.countBadgeText}>
+                  <View
+                    style={[
+                      styles.countBadge,
+                      isCampaignAllCompleted && styles.countBadgeCompleted,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.countBadgeText,
+                        isCampaignAllCompleted &&
+                          styles.countBadgeCompletedText,
+                      ]}
+                    >
                       {t.startScreen.campaignProgressBadge(
                         campaignCompletedCount,
                         campaignTotalCount,
@@ -96,36 +111,88 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
               </View>
             </View>
 
-            <View style={styles.campaignActionsRow}>
-              <Pressable
-                onPress={onContinueCampaign}
-                style={({ pressed }) => [
-                  styles.campaignPrimaryBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.campaignPrimaryBtnText}>
-                  {hasStartedCampaign
-                    ? t.startScreen.campaignContinueBtn
-                    : t.startScreen.campaignStartBtn}
-                </Text>
-              </Pressable>
+            {isCampaignAllCompleted ? (
+              <View style={styles.campaignActionsStack}>
+                {isCampaignReplayInProgress && (
+                  <Pressable
+                    onPress={onContinueCampaign}
+                    style={({ pressed }) => [
+                      styles.campaignFullWidthPrimaryBtn,
+                      pressed && styles.btnPressed,
+                    ]}
+                  >
+                    <Text style={styles.campaignPrimaryBtnText}>
+                      {t.startScreen.campaignContinueBtn}
+                    </Text>
+                  </Pressable>
+                )}
 
-              <Pressable
-                onPress={onOpenCampaignStages}
-                style={({ pressed }) => [
-                  styles.campaignSecondaryBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.campaignSecondaryBtnText}>
-                  {t.startScreen.campaignStagesBtn}
-                </Text>
-              </Pressable>
-            </View>
+                <View style={styles.campaignActionsRow}>
+                  <Pressable
+                    onPress={onReplayCampaignFromStart}
+                    style={({ pressed }) => [
+                      isCampaignReplayInProgress
+                        ? styles.campaignReplaySecondaryBtn
+                        : styles.campaignPrimaryBtn,
+                      pressed && styles.btnPressed,
+                    ]}
+                  >
+                    <Text
+                      style={
+                        isCampaignReplayInProgress
+                          ? styles.campaignSecondaryBtnText
+                          : styles.campaignPrimaryBtnText
+                      }
+                    >
+                      {t.startScreen.campaignReplayBtn}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={onOpenCampaignStages}
+                    style={({ pressed }) => [
+                      styles.campaignSecondaryBtn,
+                      pressed && styles.btnPressed,
+                    ]}
+                  >
+                    <Text style={styles.campaignSecondaryBtnText}>
+                      {t.startScreen.campaignStagesBtn}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.campaignActionsRow}>
+                <Pressable
+                  onPress={onContinueCampaign}
+                  style={({ pressed }) => [
+                    styles.campaignPrimaryBtn,
+                    pressed && styles.btnPressed,
+                  ]}
+                >
+                  <Text style={styles.campaignPrimaryBtnText}>
+                    {hasStartedCampaign
+                      ? t.startScreen.campaignContinueBtn
+                      : t.startScreen.campaignStartBtn}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={onOpenCampaignStages}
+                  style={({ pressed }) => [
+                    styles.campaignSecondaryBtn,
+                    pressed && styles.btnPressed,
+                  ]}
+                >
+                  <Text style={styles.campaignSecondaryBtnText}>
+                    {t.startScreen.campaignStagesBtn}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
           </View>
 
-          {/* 2. Комьюнити */}
+          {/* 2. Комьюнити (без счётчика пройденных карт на входной карточке) */}
           <Pressable
             onPress={onOpenCommunity}
             style={({ pressed }) => [
@@ -138,20 +205,9 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
                 <CommunityGlobeIcon color={shellTheme.textPrimary} size={19} />
               </View>
               <View style={styles.cardTitleCol}>
-                <View style={styles.titleWithBadgeRow}>
-                  <Text style={styles.cardTitleText}>
-                    {t.startScreen.communityTitle}
-                  </Text>
-                  {communityCompletedCount > 0 && (
-                    <View style={styles.completedMiniBadge}>
-                      <Text style={styles.completedMiniBadgeText}>
-                        {t.startScreen.communityClearedBadge(
-                          communityCompletedCount,
-                        )}
-                      </Text>
-                    </View>
-                  )}
-                </View>
+                <Text style={styles.cardTitleText}>
+                  {t.startScreen.communityTitle}
+                </Text>
                 <Text style={styles.cardSubtitleText}>
                   {t.startScreen.communitySubtitle}
                 </Text>
@@ -368,22 +424,17 @@ function createStyles(shell: ShellTheme) {
       paddingVertical: 2,
       backgroundColor: shell.accentFill,
     },
+    countBadgeCompleted: {
+      backgroundColor: shell.successBadgeBg,
+    },
     countBadgeText: {
       fontSize: 9.5,
       fontWeight: '900',
       color: shell.accentText,
       letterSpacing: 0.5,
     },
-    completedMiniBadge: {
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      backgroundColor: shell.successBadgeBg,
-    },
-    completedMiniBadgeText: {
-      fontSize: 9.5,
-      fontWeight: '900',
+    countBadgeCompletedText: {
       color: BOARD_COLORS.white,
-      letterSpacing: 0.5,
     },
     subtleCountBadge: {
       paddingHorizontal: 6,
@@ -403,9 +454,20 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '900',
       color: shell.textPrimary,
     },
+    campaignActionsStack: {
+      gap: 8,
+    },
     campaignActionsRow: {
       flexDirection: 'row',
       gap: 8,
+    },
+    campaignFullWidthPrimaryBtn: {
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      borderWidth: 2,
+      borderColor: shell.accentFill,
+      backgroundColor: shell.accentFill,
+      alignItems: 'center',
     },
     campaignPrimaryBtn: {
       flex: 1,
@@ -421,6 +483,15 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '900',
       color: shell.accentText,
       letterSpacing: 0.7,
+    },
+    campaignReplaySecondaryBtn: {
+      flex: 1,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surfaceSubtle,
+      alignItems: 'center',
     },
     campaignSecondaryBtn: {
       paddingVertical: 10,

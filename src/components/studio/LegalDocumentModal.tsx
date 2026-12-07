@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -8,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { ShellTheme } from '../../theme/swissTheme';
+import { LEGAL_DOCUMENT_URLS } from '../../legal/legalConfig';
 import { useAppPreferences } from '../../i18n';
 
 export type LegalDocKind = 'PRIVACY' | 'TERMS';
@@ -19,8 +21,8 @@ export interface LegalDocumentModalProps {
 
 /**
  * Модальное окно юридических документов («Политика конфиденциальности» и «Условия использования и публикации»).
- * Текстовые секции берутся из `src/i18n/translations.ts` (`legalModal`) и готовы к прямой замене
- * на финальные тексты или открытию внешнего URL перед релизом.
+ * Текстовые секции берутся из `src/i18n/translations.ts` (`legalModal`), а опциональные внешние веб-ссылки —
+ * из `src/legal/legalConfig.ts`, что позволяет заменить шаблон или подключить публичный URL в одну строку.
  */
 export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
   docKind,
@@ -34,6 +36,14 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
   const sections = isPrivacy
     ? t.legalModal.privacySections
     : t.legalModal.termsSections;
+  const externalUrl = isPrivacy
+    ? LEGAL_DOCUMENT_URLS.privacyPolicyUrl
+    : LEGAL_DOCUMENT_URLS.termsOfUseUrl;
+
+  const handleOpenExternalUrl = useCallback(() => {
+    if (!externalUrl) return;
+    void Linking.openURL(externalUrl);
+  }, [externalUrl]);
 
   return (
     <Modal
@@ -59,6 +69,20 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
                 {t.legalModal.placeholderNotice}
               </Text>
             </View>
+
+            {externalUrl && externalUrl.trim().length > 0 && (
+              <Pressable
+                onPress={handleOpenExternalUrl}
+                style={({ pressed }) => [
+                  styles.externalLinkBtn,
+                  pressed && styles.btnPressed,
+                ]}
+              >
+                <Text style={styles.externalLinkBtnText}>
+                  {t.legalModal.openExternalLinkBtn}
+                </Text>
+              </Pressable>
+            )}
 
             {sections.map((sec) => (
               <View key={sec.heading} style={styles.sectionBlock}>
@@ -95,7 +119,7 @@ function createStyles(shell: ShellTheme) {
       padding: 16,
     },
     dialogSheet: {
-      maxHeight: '84%',
+      maxHeight: '86%',
       backgroundColor: shell.bg,
       borderWidth: 2.5,
       borderColor: shell.modalBorder,
@@ -134,7 +158,7 @@ function createStyles(shell: ShellTheme) {
     },
     bodyContent: {
       padding: 14,
-      gap: 13,
+      gap: 12,
     },
     noticeBox: {
       padding: 10,
@@ -147,6 +171,20 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '600',
       color: shell.textSecondary,
       lineHeight: 16,
+    },
+    externalLinkBtn: {
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+      alignItems: 'center',
+    },
+    externalLinkBtnText: {
+      fontSize: 11,
+      fontWeight: '900',
+      color: shell.textPrimary,
+      letterSpacing: 0.6,
     },
     sectionBlock: {
       padding: 11,

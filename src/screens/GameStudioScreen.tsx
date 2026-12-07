@@ -46,9 +46,11 @@ export const GameStudioScreen: React.FC = () => {
         <StartScreenView
           campaignCompletedCount={studio.campaignCompletedCount}
           campaignTotalCount={studio.campaignStagesCount}
-          communityCompletedCount={studio.completedCommunityIds.size}
+          isCampaignAllCompleted={studio.isCampaignAllCompleted}
+          isCampaignReplayInProgress={studio.isCampaignReplayInProgress}
           localLevelsCount={studio.levels.length}
           onContinueCampaign={studio.handleContinueCampaign}
+          onReplayCampaignFromStart={studio.handleReplayCampaignFromStart}
           onOpenCampaignStages={studio.handleOpenCampaignModal}
           onOpenCommunity={studio.handleOpenCommunityModal}
           onOpenWorkshop={() => {
@@ -240,6 +242,7 @@ export const GameStudioScreen: React.FC = () => {
         communityCompleted={studio.completedCommunityIds.size}
         communityLiked={studio.likedCommunityIds.size}
         workshopCount={studio.levels.length}
+        achievementStats={studio.achievementStats}
         onClose={() => studio.setAchievementsModalOpen(false)}
       />
 

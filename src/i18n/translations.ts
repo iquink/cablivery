@@ -9,6 +9,13 @@ import {
   ThemeMode,
 } from '../types/game';
 
+export type AchievementChallengeId =
+  | 'ach-first-line'
+  | 'ach-no-tunnel-gun'
+  | 'ach-within-budget'
+  | 'ach-portal-logistics'
+  | 'ach-architect';
+
 export interface ToolTranslation {
   readonly label: string;
   readonly hint: string;
@@ -94,10 +101,10 @@ export interface Translations {
     ) => string;
     readonly campaignStartBtn: string;
     readonly campaignContinueBtn: string;
+    readonly campaignReplayBtn: string;
     readonly campaignStagesBtn: string;
     readonly communityTitle: string;
     readonly communitySubtitle: string;
-    readonly communityClearedBadge: (count: number) => string;
     readonly workshopTitle: string;
     readonly workshopSubtitle: string;
     readonly workshopCountBadge: (count: number) => string;
@@ -126,16 +133,26 @@ export interface Translations {
     readonly title: string;
     readonly soonBadge: string;
     readonly soonDescription: string;
+    readonly progressSectionTitle: string;
     readonly statCampaign: string;
     readonly statCommunity: string;
     readonly statLikes: string;
     readonly statWorkshop: string;
+    readonly gameplaySectionTitle: string;
+    readonly statNoTunnelGun: string;
+    readonly statWithinCableLimit: string;
+    readonly statPortalTeleports: string;
+    readonly statPortalTeleportsBreakdown: (
+      crates: number,
+      monsters: number,
+    ) => string;
     readonly upcomingSectionTitle: string;
     readonly lockedTag: string;
     readonly items: readonly {
-      readonly id: string;
+      readonly id: AchievementChallengeId;
       readonly title: string;
       readonly description: string;
+      readonly target: number;
     }[];
     readonly closeBtn: string;
   };
@@ -144,6 +161,7 @@ export interface Translations {
     readonly privacyTitle: string;
     readonly termsTitle: string;
     readonly placeholderNotice: string;
+    readonly openExternalLinkBtn: string;
     readonly privacySections: readonly {
       readonly heading: string;
       readonly body: string;
@@ -475,11 +493,11 @@ const RU_TRANSLATIONS: Translations = {
     campaignProgressBadge: (completed, total) => `ЭТАПЫ: ${completed}/${total}`,
     campaignStartBtn: 'НАЧАТЬ КАМПАНИЮ',
     campaignContinueBtn: 'ПРОДОЛЖИТЬ',
+    campaignReplayBtn: 'ПРОЙТИ СНАЧАЛА',
     campaignStagesBtn: 'ЭТАПЫ',
     communityTitle: 'КОМЬЮНИТИ',
     communitySubtitle:
       'Онлайн-каталог уровней игроков, предпросмотр карт и обмен ссылками',
-    communityClearedBadge: (count) => `ПРОЙДЕНО: ${count}`,
     workshopTitle: 'РЕДАКТОР УРОВНЕЙ',
     workshopSubtitle:
       'Конструктор карт, мои уровни, коды CABLIVERY:... и публикация',
@@ -506,35 +524,55 @@ const RU_TRANSLATIONS: Translations = {
 
   achievementsModal: {
     title: 'CABLIVERY · ДОСТИЖЕНИЯ',
-    soonBadge: 'В РАЗРАБОТКЕ · СКОРО',
+    soonBadge: 'СКОРО',
     soonDescription:
-      'Полная система испытаний появится в следующих обновлениях. Ваша локальная статистика уже сохраняется на устройстве:',
+      'Система наград готовится к следующим обновлениям. Локальные счётчики ваших действий и прохождений уже фиксируются на устройстве:',
+    progressSectionTitle: 'ОБЩИЙ ПРОГРЕСС',
     statCampaign: 'Пройдено этапов кампании',
     statCommunity: 'Пройдено карт комьюнити',
     statLikes: 'Отмечено лайками уровней',
     statWorkshop: 'Уровней в локальной мастерской',
-    upcomingSectionTitle: 'БУДУЩИЕ ИСПЫТАНИЯ',
+    gameplaySectionTitle: 'ТАКТИЧЕСКИЕ СЧЁТЧИКИ',
+    statNoTunnelGun: 'Побед без туннельной пушки (при её наличии)',
+    statWithinCableLimit: 'Побед в пределах лимита кабеля',
+    statPortalTeleports: 'Ящиков и багов перемещено через порталы',
+    statPortalTeleportsBreakdown: (crates, monsters) =>
+      `Ящики: ${crates} · Баги: ${monsters}`,
+    upcomingSectionTitle: 'ИСПЫТАНИЯ',
     lockedTag: 'СКОРО',
     items: [
       {
         id: 'ach-first-line',
         title: 'Первый монтаж',
-        description: 'Завершите начальную серию уровней кампании',
+        description: 'Завершите все этапы сюжетной кампании',
+        target: 5,
       },
       {
-        id: 'ach-tunnel-gun',
-        title: 'Инженер туннелей',
-        description: 'Проложите кабель под фальшполом с помощью туннельной пушки',
+        id: 'ach-no-tunnel-gun',
+        title: 'Чистая трасса',
+        description:
+          'Пройдите уровень с туннельной пушкой на поле, ни разу не выстрелив порталом',
+        target: 1,
       },
       {
-        id: 'ach-strict-budget',
-        title: 'Точный расчёт',
-        description: 'Пройдите уровень в режиме сметы без единого лишнего метра',
+        id: 'ach-within-budget',
+        title: 'Точная смета',
+        description:
+          'Уложитесь в заданный лимит длины кабеля на трёх уровнях со сметой',
+        target: 3,
+      },
+      {
+        id: 'ach-portal-logistics',
+        title: 'Грузовой туннель',
+        description:
+          'Переместите деревянные ящики или монстров-багов через порталы три раза',
+        target: 3,
       },
       {
         id: 'ach-architect',
         title: 'Архитектор сети',
-        description: 'Соберите и опубликуйте собственный уровень в комьюнити',
+        description: 'Создайте и сохраните собственные карты в редакторе уровней',
+        target: 3,
       },
     ],
     closeBtn: 'ЗАКРЫТЬ',
@@ -544,33 +582,42 @@ const RU_TRANSLATIONS: Translations = {
     privacyTitle: 'CABLIVERY · КОНФИДЕНЦИАЛЬНОСТЬ',
     termsTitle: 'CABLIVERY · УСЛОВИЯ И ПУБЛИКАЦИЯ',
     placeholderNotice:
-      'Предварительный шаблон документа — готов к подмене на финальный юридический текст или внешнюю ссылку перед публикацией.',
+      'Предварительный шаблон документа — текст или внешняя ссылка легко заменяются на финальную редакцию перед релизом.',
+    openExternalLinkBtn: 'ОТКРЫТЬ ПОЛНУЮ ВЕРСИЮ НА САЙТЕ ↗',
     privacySections: [
       {
-        heading: '1. ЛОКАЛЬНЫЕ ДАННЫЕ УСТРОЙСТВА',
-        body: 'Созданные уровни, прогресс прохождения кампании, выбранный язык интерфейса, тема оформления и отметки пройденных карт хранятся локально в памяти вашего устройства.',
+        heading: '1. ОТСУТСТВИЕ РЕГИСТРАЦИИ И ЛИЧНЫХ ДАННЫХ',
+        body: 'Приложение Cablivery не требует создания учётной записи или авторизации. Мы не запрашиваем и не собираем ваше имя, адрес электронной почты, номер телефона, список контактов, точную геолокацию или рекламные идентификаторы.',
       },
       {
-        heading: '2. ОБЛАЧНЫЙ КАТАЛОГ КОМЬЮНИТИ',
-        body: 'При публикации уровня в комьюнити на сервер передаются только структура игрового поля и указанное вами название карты без привязки к персональному аккаунту.',
+        heading: '2. ЛОКАЛЬНОЕ ХРАНЕНИЕ НА УСТРОЙСТВЕ',
+        body: 'Выбранный язык интерфейса, тема оформления, уровни в локальной мастерской, прогресс кампании, локальные счётчики достижений и отметки уже пройденных или оценённых карт хранятся исключительно в локальной памяти вашего устройства и удаляются вместе с данными приложения.',
       },
       {
-        heading: '3. ОБНОВЛЕНИЕ ДОКУМЕНТА И КОНТАКТЫ',
-        body: 'Актуальная версия политики конфиденциальности и контактный адрес разработчика будут размещены здесь к моменту релиза.',
+        heading: '3. КАТАЛОГ КОМЬЮНИТИ И АНОНИМНЫЕ СЧЁТЧИКИ',
+        body: 'При просмотре каталога комьюнити, открытии карты по ссылке или публикации собственного уровня передаются и считываются только название карты, код структуры уровня CABLIVERY:..., размеры сетки, время публикации и обезличенные счётчики лайков и пометок о непроходимости без привязки к личности игрока.',
+      },
+      {
+        heading: '4. ОБНОВЛЕНИЯ И КОНТАКТЫ РАЗРАБОТЧИКА',
+        body: 'Финальная веб-ссылка на политику конфиденциальности и контактный адрес разработчика для обращений размещаются в этом разделе к моменту релиза.',
       },
     ],
     termsSections: [
       {
-        heading: '1. ОБЩИЕ ПРАВИЛА ИСПОЛЬЗОВАНИЯ',
-        body: 'Приложение Cablivery предоставляется для личного некоммерческого использования, прохождения головоломок и создания пользовательских карт.',
+        heading: '1. НАЗНАЧЕНИЕ ПРИЛОЖЕНИЯ',
+        body: 'Приложение Cablivery предоставляется для личного некоммерческого использования: прохождения кампании, запуска карт комьюнити, обмена кодами CABLIVERY:... и создания собственных головоломок.',
       },
       {
-        heading: '2. ПРАВИЛА ПУБЛИКАЦИИ УРОВНЕЙ',
-        body: 'Публикуя карту в каталог комьюнити, вы подтверждаете, что её название не содержит оскорбительных, незаконных или нарушающих чужие права материалов.',
+        heading: '2. ПРАВА АВТОРА И ЛИЦЕНЗИЯ НА УРОВНИ КОМЬЮНИТИ',
+        body: 'Публикуя уровень в каталог комьюнити, автор сохраняет за собой права на созданный им уровень, но безвозмездно предоставляет приложению Cablivery и другим игрокам неисключительное разрешение на размещение, хранение и показ карты в публичном каталоге, передачу по ссылкам и кодам, а также локальное копирование, сохранение и редактирование уровня внутри приложения.',
       },
       {
-        heading: '3. МОДЕРАЦИЯ КАТАЛОГА',
-        body: 'Уровни с некорректным названием или большим числом подтверждённых жалоб о непроходимости могут быть понижены в рейтинге или удалены из публичного каталога.',
+        heading: '3. ПРАВИЛА ОФОРМЛЕНИЯ ПУБЛИКАЦИЙ',
+        body: 'Отправляя карту в комьюнити, вы подтверждаете, что её название и конструкция не содержат оскорбительных, незаконных, спам-материалов или сведений, нарушающих права третьих лиц.',
+      },
+      {
+        heading: '4. МОДЕРАЦИЯ И УДАЛЕНИЕ ЗАПИСЕЙ',
+        body: 'Администрация каталога вправе понижать в выдаче, скрывать фильтрами или удалять опубликованные записи уровней без предварительного уведомления при нарушении правил именования, техническом повреждении данных или накоплении подтверждённых отметок о непроходимости.',
       },
     ],
     closeBtn: 'ПОНЯТНО',
@@ -919,11 +966,11 @@ const EN_TRANSLATIONS: Translations = {
       `STAGES: ${completed}/${total}`,
     campaignStartBtn: 'START CAMPAIGN',
     campaignContinueBtn: 'CONTINUE',
+    campaignReplayBtn: 'REPLAY FROM START',
     campaignStagesBtn: 'STAGES',
     communityTitle: 'COMMUNITY',
     communitySubtitle:
       'Online player levels catalog, map preview, and link sharing',
-    communityClearedBadge: (count) => `CLEARED: ${count}`,
     workshopTitle: 'LEVEL EDITOR',
     workshopSubtitle:
       'Map builder, local library, CABLIVERY:... codes, and publishing',
@@ -952,33 +999,53 @@ const EN_TRANSLATIONS: Translations = {
     title: 'CABLIVERY · ACHIEVEMENTS',
     soonBadge: 'COMING SOON',
     soonDescription:
-      'Challenges and unlockable badges will arrive in future updates. Your local progress is already tracked on this device:',
+      'Unlockable badges will arrive in upcoming updates. Your gameplay counters and completions are already recorded locally on this device:',
+    progressSectionTitle: 'OVERALL PROGRESS',
     statCampaign: 'Campaign stages completed',
     statCommunity: 'Community levels completed',
     statLikes: 'Community levels liked',
     statWorkshop: 'Levels in local workshop',
-    upcomingSectionTitle: 'UPCOMING CHALLENGES',
-    lockedTag: 'SOON',
+    gameplaySectionTitle: 'GAMEPLAY COUNTERS',
+    statNoTunnelGun: 'Wins without Tunnel Gun (when present)',
+    statWithinCableLimit: 'Wins within cable length limit',
+    statPortalTeleports: 'Crates & bugs moved through portals',
+    statPortalTeleportsBreakdown: (crates, monsters) =>
+      `Crates: ${crates} · Bugs: ${monsters}`,
+    upcomingSectionTitle: 'CHALLENGES',
+    lockedTag: 'COMING SOON',
     items: [
       {
         id: 'ach-first-line',
         title: 'First Installation',
-        description: 'Complete the opening series of Campaign stages',
+        description: 'Complete all stages of the Campaign',
+        target: 5,
       },
       {
-        id: 'ach-tunnel-gun',
-        title: 'Tunnel Engineer',
-        description: 'Route fiber beneath the subfloor using the Tunnel Gun',
+        id: 'ach-no-tunnel-gun',
+        title: 'Pure Routing',
+        description:
+          'Beat a level that contains a Tunnel Gun without firing a single portal',
+        target: 1,
       },
       {
-        id: 'ach-strict-budget',
-        title: 'Zero Waste',
-        description: 'Beat a Hardcore Budget level without a single spare meter',
+        id: 'ach-within-budget',
+        title: 'Strict Estimate',
+        description:
+          'Finish within the cable length limit across three budgeted levels',
+        target: 3,
+      },
+      {
+        id: 'ach-portal-logistics',
+        title: 'Portal Logistics',
+        description:
+          'Send wooden crates or patrolling bugs through portals three times',
+        target: 3,
       },
       {
         id: 'ach-architect',
         title: 'Network Architect',
-        description: 'Design and publish your own puzzle to Community',
+        description: 'Design and save custom maps in the Level Editor',
+        target: 3,
       },
     ],
     closeBtn: 'CLOSE',
@@ -988,33 +1055,42 @@ const EN_TRANSLATIONS: Translations = {
     privacyTitle: 'CABLIVERY · PRIVACY POLICY',
     termsTitle: 'CABLIVERY · TERMS & PUBLISHING',
     placeholderNotice:
-      'Draft legal document template — ready to be replaced with final legal copy or external URL before release.',
+      'Structured legal template — text sections or external URL can be replaced directly prior to store release.',
+    openExternalLinkBtn: 'OPEN FULL DOCUMENT ONLINE ↗',
     privacySections: [
       {
-        heading: '1. LOCAL DEVICE STORAGE',
-        body: 'Your custom levels, Campaign progress, selected UI language, theme preference, and completed map records are stored locally on your device.',
+        heading: '1. NO REGISTRATION OR PERSONAL DATA',
+        body: 'Cablivery requires no account creation or sign-in. We do not collect or request your name, email address, phone number, contact list, precise geolocation, or advertising identifiers.',
       },
       {
-        heading: '2. COMMUNITY CATALOG DATA',
-        body: 'When you publish a level to Community, only the puzzle geometry and the level title you enter are transmitted to the server without personal account credentials.',
+        heading: '2. ON-DEVICE LOCAL STORAGE',
+        body: 'Your language choice, shell UI theme, custom levels in the workshop, Campaign progress, local achievement counters, and completed or voted level markers are stored locally on your device and removed when you clear app data or uninstall the app.',
       },
       {
-        heading: '3. UPDATES & CONTACT',
-        body: 'The finalized Privacy Policy URL and developer contact address will be published here prior to release.',
+        heading: '3. COMMUNITY CATALOG & ANONYMOUS COUNTERS',
+        body: 'When browsing the Community catalog, opening a shared level link, or publishing a map, only the level title, puzzle geometry code CABLIVERY:..., grid dimensions, creation timestamp, and anonymous like or unbeatable report counters are transmitted and read without personal identity data.',
+      },
+      {
+        heading: '4. UPDATES & DEVELOPER CONTACT',
+        body: 'The finalized public Privacy Policy URL and developer contact address for inquiries will be listed in this section upon release.',
       },
     ],
     termsSections: [
       {
         heading: '1. GENERAL USE',
-        body: 'Cablivery is provided for personal puzzle gameplay and user-generated level creation.',
+        body: 'Cablivery is provided for personal non-commercial puzzle gameplay, Campaign progression, Community catalog play, CABLIVERY:... code sharing, and custom level creation.',
       },
       {
-        heading: '2. LEVEL PUBLISHING RULES',
-        body: 'By publishing a level to the public Community catalog, you confirm that the level title contains no offensive, unlawful, or infringing content.',
+        heading: '2. AUTHOR OWNERSHIP & COMMUNITY LEVEL LICENSE',
+        body: 'By publishing a level to the Community catalog, the author retains ownership of their created level while granting Cablivery and its players a non-exclusive, royalty-free permission to host, store, and display the level in the catalog, share it via links and codes, and locally copy, save, and edit the level inside the app.',
       },
       {
-        heading: '3. CATALOG MODERATION',
-        body: 'Levels with inappropriate titles or repeated unbeatable reports may be demoted in rankings or removed from the public catalog.',
+        heading: '3. PUBLISHING & NAMING RULES',
+        body: 'When submitting a map to Community, you confirm that its title and layout contain no offensive, unlawful, spam, or third-party infringing material.',
+      },
+      {
+        heading: '4. CATALOG MODERATION & REMOVAL',
+        body: 'We may demote in rankings, filter out, or remove published level entries from the Community catalog without prior notice in cases of naming rule violations, corrupted payloads, or repeated unbeatable reports.',
       },
     ],
     closeBtn: 'CLOSE',

@@ -8,7 +8,8 @@ import {
   View,
 } from 'react-native';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
-import { useAppPreferences } from '../../i18n';
+import { AchievementChallengeId, useAppPreferences } from '../../i18n';
+import { AchievementStats } from '../../storage/achievementsStorage';
 import { TrophyIcon } from './StudioIcons';
 
 export interface AchievementsModalProps {
@@ -18,12 +19,15 @@ export interface AchievementsModalProps {
   readonly communityCompleted: number;
   readonly communityLiked: number;
   readonly workshopCount: number;
+  readonly achievementStats: AchievementStats;
   readonly onClose: () => void;
 }
 
 /**
  * Модальное окно раздела «Достижения» (`Achievements`):
- * выводит живые локальные счётчики игрока из `AsyncStorage` и превью будущих испытаний со статусом «Скоро».
+ * отображает общую статистику прогресса, накопительные тактические счётчики
+ * (победы без Туннельной пушки, соблюдение лимита кабеля, телепортации ящиков и багов)
+ * и список испытаний с живым прогрессом и статусом «СКОРО / COMING SOON».
  */
 export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   visible,
@@ -32,10 +36,44 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   communityCompleted,
   communityLiked,
   workshopCount,
+  achievementStats,
   onClose,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
+
+  const resolveChallengeProgress = (
+    id: AchievementChallengeId,
+    defaultTarget: number,
+  ): { current: number; target: number } => {
+    switch (id) {
+      case 'ach-first-line':
+        return {
+          current: campaignCompleted,
+          target: Math.max(1, campaignTotal),
+        };
+      case 'ach-no-tunnel-gun':
+        return {
+          current: achievementStats.noTunnelGunWins,
+          target: defaultTarget,
+        };
+      case 'ach-within-budget':
+        return {
+          current: achievementStats.withinCableLimitWins,
+          target: defaultTarget,
+        };
+      case 'ach-portal-logistics':
+        return {
+          current: achievementStats.portalEntityTeleports,
+          target: defaultTarget,
+        };
+      case 'ach-architect':
+        return {
+          current: workshopCount,
+          target: defaultTarget,
+        };
+    }
+  };
 
   return (
     <Modal
@@ -70,6 +108,11 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
               </Text>
             </View>
 
+            {/* Блок общего прогресса */}
+            <Text style={styles.sectionHeading}>
+              {t.achievementsModal.progressSectionTitle}
+            </Text>
+
             <View style={styles.statsGrid}>
               <View style={styles.statBox}>
                 <Text style={styles.statNumber}>
@@ -102,24 +145,110 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
               </View>
             </View>
 
+            {/* Тактические счётчики игровых механик */}
+            <Text style={styles.sectionHeading}>
+              {t.achievementsModal.gameplaySectionTitle}
+            </Text>
+
+            <View style={styles.tacticalList}>
+              <View style={styles.tacticalRowCard}>
+                <Text style={styles.tacticalLabel}>
+                  {t.achievementsModal.statNoTunnelGun}
+                </Text>
+                <View style={styles.tacticalCounterBadge}>
+                  <Text style={styles.tacticalCounterText}>
+                    {achievementStats.noTunnelGunWins}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.tacticalRowCard}>
+                <Text style={styles.tacticalLabel}>
+                  {t.achievementsModal.statWithinCableLimit}
+                </Text>
+                <View style={styles.tacticalCounterBadge}>
+                  <Text style={styles.tacticalCounterText}>
+                    {achievementStats.withinCableLimitWins}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.tacticalRowCard}>
+                <View style={styles.tacticalLabelCol}>
+                  <Text style={styles.tacticalLabel}>
+                    {t.achievementsModal.statPortalTeleports}
+                  </Text>
+                  <Text style={styles.tacticalSublabel}>
+                    {t.achievementsModal.statPortalTeleportsBreakdown(
+                      achievementStats.portalCrateTeleports,
+                      achievementStats.portalMonsterTeleports,
+                    )}
+                  </Text>
+                </View>
+                <View style={styles.tacticalCounterBadge}>
+                  <Text style={styles.tacticalCounterText}>
+                    {achievementStats.portalEntityTeleports}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Список испытаний со статусом СКОРО / COMING SOON */}
             <Text style={styles.sectionHeading}>
               {t.achievementsModal.upcomingSectionTitle}
             </Text>
 
             <View style={styles.upcomingList}>
-              {t.achievementsModal.items.map((ach) => (
-                <View key={ach.id} style={styles.achCard}>
-                  <View style={styles.achTextCol}>
-                    <Text style={styles.achTitle}>{ach.title}</Text>
-                    <Text style={styles.achDesc}>{ach.description}</Text>
+              {t.achievementsModal.items.map((ach) => {
+                const { current, target } = resolveChallengeProgress(
+                  ach.id,
+                  ach.target,
+                );
+                const clamped = Math.min(current, target);
+                const ratio = target > 0 ? clamped / target : 0;
+                const isTargetMet = current >= target;
+
+                return (
+                  <View key={ach.id} style={styles.achCard}>
+                    <View style={styles.achTopRow}>
+                      <View style={styles.achTextCol}>
+                        <Text style={styles.achTitle}>{ach.title}</Text>
+                        <Text style={styles.achDesc}>{ach.description}</Text>
+                      </View>
+
+                      <View style={styles.achRightCol}>
+                        <Text
+                          style={[
+                            styles.achProgressFraction,
+                            isTargetMet && styles.achProgressFractionDone,
+                          ]}
+                        >
+                          {clamped}/{target}
+                        </Text>
+                        <View style={styles.lockedTag}>
+                          <Text style={styles.lockedTagText}>
+                            {t.achievementsModal.lockedTag}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    <View style={styles.progressBarTrack}>
+                      <View
+                        style={[
+                          styles.progressBarFill,
+                          {
+                            width: `${Math.round(ratio * 100)}%`,
+                            backgroundColor: isTargetMet
+                              ? shellTheme.successBadgeBg
+                              : BOARD_COLORS.orangePortal,
+                          },
+                        ]}
+                      />
+                    </View>
                   </View>
-                  <View style={styles.lockedTag}>
-                    <Text style={styles.lockedTagText}>
-                      {t.achievementsModal.lockedTag}
-                    </Text>
-                  </View>
-                </View>
-              ))}
+                );
+              })}
             </View>
 
             <Pressable
@@ -152,7 +281,7 @@ function createStyles(shell: ShellTheme) {
       padding: 16,
     },
     dialogSheet: {
-      maxHeight: '86%',
+      maxHeight: '88%',
       backgroundColor: shell.bg,
       borderWidth: 2.5,
       borderColor: shell.modalBorder,
@@ -197,7 +326,7 @@ function createStyles(shell: ShellTheme) {
     },
     bodyContent: {
       padding: 14,
-      gap: 12,
+      gap: 11,
     },
     bannerCard: {
       padding: 12,
@@ -226,6 +355,13 @@ function createStyles(shell: ShellTheme) {
       color: shell.textSecondary,
       lineHeight: 16,
     },
+    sectionHeading: {
+      fontSize: 11,
+      fontWeight: '900',
+      color: shell.textPrimary,
+      letterSpacing: 0.7,
+      marginTop: 2,
+    },
     statsGrid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
@@ -249,24 +385,65 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '700',
       color: shell.textSecondary,
     },
-    sectionHeading: {
-      fontSize: 11,
+    tacticalList: {
+      gap: 7,
+    },
+    tacticalRowCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+      paddingVertical: 9,
+      paddingHorizontal: 11,
+      borderWidth: 1.8,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+    },
+    tacticalLabelCol: {
+      flex: 1,
+      gap: 2,
+    },
+    tacticalLabel: {
+      flex: 1,
+      fontSize: 11.5,
+      fontWeight: '800',
+      color: shell.textPrimary,
+      lineHeight: 15,
+    },
+    tacticalSublabel: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: shell.textSecondary,
+    },
+    tacticalCounterBadge: {
+      minWidth: 34,
+      paddingVertical: 4,
+      paddingHorizontal: 8,
+      borderWidth: 1.6,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tacticalCounterText: {
+      fontSize: 13,
       fontWeight: '900',
       color: shell.textPrimary,
-      letterSpacing: 0.7,
-      marginTop: 2,
     },
     upcomingList: {
       gap: 8,
     },
     achCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
       padding: 10,
       borderWidth: 1.6,
       borderColor: shell.borderStrong,
       backgroundColor: shell.surface,
+      gap: 8,
+    },
+    achTopRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 10,
     },
     achTextCol: {
       flex: 1,
@@ -281,6 +458,19 @@ function createStyles(shell: ShellTheme) {
       fontSize: 11,
       fontWeight: '600',
       color: shell.textSecondary,
+      lineHeight: 15,
+    },
+    achRightCol: {
+      alignItems: 'flex-end',
+      gap: 4,
+    },
+    achProgressFraction: {
+      fontSize: 11,
+      fontWeight: '900',
+      color: shell.textPrimary,
+    },
+    achProgressFractionDone: {
+      color: shell.successBadgeBg,
     },
     lockedTag: {
       paddingHorizontal: 6,
@@ -294,6 +484,17 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '900',
       color: shell.textSecondary,
       letterSpacing: 0.5,
+    },
+    progressBarTrack: {
+      height: 5,
+      width: '100%',
+      backgroundColor: shell.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: shell.border,
+      overflow: 'hidden',
+    },
+    progressBarFill: {
+      height: '100%',
     },
     closeBtn: {
       paddingVertical: 11,

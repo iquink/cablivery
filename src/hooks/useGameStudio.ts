@@ -50,6 +50,15 @@ import {
   saveCurrentCampaignLevel,
 } from '../storage/campaignStorage';
 import {
+  AchievementStats,
+  EMPTY_ACHIEVEMENT_STATS,
+  detectStepEntityPortalTeleport,
+  evaluateVictoryAchievements,
+  loadAchievementStats,
+  recordEntityPortalTeleport,
+  recordVictoryAchievementStats,
+} from '../storage/achievementsStorage';
+import {
   createNewBlankStoredLevel,
   deleteLevel,
   duplicateLevel,
@@ -128,7 +137,11 @@ export function useGameStudio() {
   const [activeCampaignStageId, setActiveCampaignStageId] = useState<
     string | null
   >(null);
+  const [campaignReplayActive, setCampaignReplayActive] = useState(false);
   const [campaignModalOpen, setCampaignModalOpen] = useState(false);
+  const [achievementStats, setAchievementStats] = useState<AchievementStats>(
+    EMPTY_ACHIEVEMENT_STATS,
+  );
 
   const [activeEditorTool, setActiveEditorTool] = useState<EditorTool>('TILE');
   const [editOriginShift, setEditOriginShift] = useState<GridPos>({
@@ -212,6 +225,9 @@ export function useGameStudio() {
   const savingCopyRef = useRef(false);
   const communityFetchSeqRef = useRef(0);
   const deepLinkFetchSeqRef = useRef(0);
+  const playRoundSeqRef = useRef(1);
+  const roundVictoryRecordedRef = useRef(false);
+  const recordedTeleportStepsRef = useRef<Set<string>>(new Set());
   const latestDraftRef = useRef<{
     id: string;
     title: string;
@@ -246,6 +262,13 @@ export function useGameStudio() {
     data: editorLevel,
   };
 
+  const startFreshPlayRound = useCallback((level: LevelData) => {
+    playRoundSeqRef.current += 1;
+    roundVictoryRecordedRef.current = false;
+    recordedTeleportStepsRef.current.clear();
+    setGameState(createGameStateFromLevel(level));
+  }, []);
+
   const showTemporaryBanner = useCallback((msg: string, durationMs = 3200) => {
     setBannerDurationMs(durationMs);
     setBannerMessage(msg);
@@ -262,16 +285,19 @@ export function useGameStudio() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [stored, voteState, storedCampaign] = await Promise.all([
-        getAllLevels(),
-        getCommunityVoteState(),
-        loadCampaignProgress(),
-      ]);
+      const [stored, voteState, storedCampaign, storedAchievements] =
+        await Promise.all([
+          getAllLevels(),
+          getCommunityVoteState(),
+          loadCampaignProgress(),
+          loadAchievementStats(),
+        ]);
       if (!mounted) return;
       setLikedCommunityIds(voteState.likedLevelIds);
       setReportedBrokenCommunityIds(voteState.reportedBrokenLevelIds);
       setCompletedCommunityIds(voteState.completedLevelIds);
       setCampaignProgress(storedCampaign);
+      setAchievementStats(storedAchievements);
       setLevels(stored);
       if (stored.length > 0) {
         const first = stored[0];
@@ -281,7 +307,7 @@ export function useGameStudio() {
         setEditorLevel(cloned);
         const check = validateLevelForPlay(cloned);
         if (check.valid) {
-          setGameState(createGameStateFromLevel(cloned));
+          startFreshPlayRound(cloned);
           setMode('PLAY');
         } else {
           setMode('EDIT');
@@ -291,7 +317,7 @@ export function useGameStudio() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [startFreshPlayRound]);
 
   // Автоматическая фиксация «Пройдено» для уровней комьюнити
   useEffect(() => {
@@ -342,6 +368,10 @@ export function useGameStudio() {
     const nextId =
       getNextCampaignStage(CAMPAIGN_LEVELS, stageId)?.id ?? null;
 
+    if (nextId === null) {
+      setCampaignReplayActive(false);
+    }
+
     if (
       completedCampaignIds.has(stageId) &&
       campaignProgress.currentLevelId === (nextId ?? stageId)
@@ -366,6 +396,55 @@ export function useGameStudio() {
     completedCampaignIds,
     campaignProgress.currentLevelId,
   ]);
+
+  // Фиксация локальных тактических счётчиков достижений (телепортации ящиков/багов и победные условия)
+  useEffect(() => {
+    if (mode !== 'PLAY') {
+      return;
+    }
+
+    const roundId = playRoundSeqRef.current;
+    for (let i = 0; i < gameState.history.length; i += 1) {
+      const prevSnap = gameState.history[i];
+      const nextSnap =
+        i + 1 < gameState.history.length ? gameState.history[i + 1] : gameState;
+      if (nextSnap.turnCount <= prevSnap.turnCount) {
+        continue;
+      }
+      const stepKey = `${roundId}:${nextSnap.turnCount}`;
+      if (recordedTeleportStepsRef.current.has(stepKey)) {
+        continue;
+      }
+      const teleportedKind = detectStepEntityPortalTeleport(prevSnap, nextSnap);
+      if (teleportedKind) {
+        recordedTeleportStepsRef.current.add(stepKey);
+        setAchievementStats((cur) => ({
+          ...cur,
+          portalCrateTeleports:
+            cur.portalCrateTeleports + (teleportedKind === 'CRATE' ? 1 : 0),
+          portalMonsterTeleports:
+            cur.portalMonsterTeleports + (teleportedKind === 'MONSTER' ? 1 : 0),
+          portalEntityTeleports: cur.portalEntityTeleports + 1,
+        }));
+        void recordEntityPortalTeleport(teleportedKind);
+      }
+    }
+
+    if (gameState.status === 'VICTORY' && !roundVictoryRecordedRef.current) {
+      roundVictoryRecordedRef.current = true;
+      const evalResult = evaluateVictoryAchievements(gameState);
+      if (evalResult.wonWithoutTunnelGun || evalResult.wonWithinCableLimit) {
+        setAchievementStats((cur) => ({
+          ...cur,
+          noTunnelGunWins:
+            cur.noTunnelGunWins + (evalResult.wonWithoutTunnelGun ? 1 : 0),
+          withinCableLimitWins:
+            cur.withinCableLimitWins + (evalResult.wonWithinCableLimit ? 1 : 0),
+        }));
+        void recordVictoryAchievementStats(evalResult);
+      }
+    }
+  }, [mode, gameState]);
 
   /** Немедленно записывает отложенный черновик в `AsyncStorage` перед переходами и шарингом. */
   const flushPendingSave = useCallback(async () => {
@@ -460,8 +539,8 @@ export function useGameStudio() {
       setEditOriginShift({ x: 0, y: 0 });
       setSelectedPortalColor(null);
       setSaveIndicator('SAVED');
-      // createGameStateFromLevel полностью сбрасывает ход, кабель, порталы и стек Undo
-      setGameState(createGameStateFromLevel(cloned));
+      // startFreshPlayRound полностью сбрасывает ход, кабель, порталы, стек Undo и маркеры раунда
+      startFreshPlayRound(cloned);
       setMode('PLAY');
       setCampaignModalOpen(false);
       setAppMenuOpen(false);
@@ -473,7 +552,7 @@ export function useGameStudio() {
       }));
       void saveCurrentCampaignLevel(stage.id);
     },
-    [flushPendingSave, language],
+    [flushPendingSave, language, startFreshPlayRound],
   );
 
   const handleContinueCampaign = useCallback(() => {
@@ -487,6 +566,20 @@ export function useGameStudio() {
     }
     void launchCampaignStage(target);
   }, [campaignProgress, launchCampaignStage]);
+
+  /**
+   * Запускает первый этап кампании с чистого листа («Пройти сначала»),
+   * сохраняя в `completedLevelIds` факт полного прохождения кампании и цепочку переходов `Next Level`.
+   */
+  const handleReplayCampaignFromStart = useCallback(() => {
+    const firstStage = CAMPAIGN_LEVELS[0] ?? null;
+    if (!firstStage) {
+      setCampaignModalOpen(true);
+      return;
+    }
+    setCampaignReplayActive(true);
+    void launchCampaignStage(firstStage);
+  }, [launchCampaignStage]);
 
   const handleOpenCampaignModal = useCallback(() => {
     setAppMenuOpen(false);
@@ -518,7 +611,7 @@ export function useGameStudio() {
       setSaveIndicator('SAVED');
       const check = validateLevelForPlay(cloned);
       if (check.valid) {
-        setGameState(createGameStateFromLevel(cloned));
+        startFreshPlayRound(cloned);
         setMode('PLAY');
       } else {
         setMode('EDIT');
@@ -526,7 +619,7 @@ export function useGameStudio() {
     }
 
     setActiveScreen('GAME');
-  }, [flushPendingSave, levelSource]);
+  }, [flushPendingSave, levelSource, startFreshPlayRound]);
 
   const handleReturnToStartScreen = useCallback(async () => {
     await flushPendingSave();
@@ -600,7 +693,7 @@ export function useGameStudio() {
         }
         await flushPendingSave();
         setSelectedPortalColor(null);
-        setGameState(createGameStateFromLevel(editorLevel));
+        startFreshPlayRound(editorLevel);
         setMode('PLAY');
       } else {
         if (isCommunityUnsaved || isCampaignLevel) {
@@ -617,6 +710,7 @@ export function useGameStudio() {
       isCampaignLevel,
       flushPendingSave,
       showTemporaryBanner,
+      startFreshPlayRound,
       t,
     ],
   );
@@ -708,8 +802,8 @@ export function useGameStudio() {
 
   const handleRestart = useCallback(() => {
     setSelectedPortalColor(null);
-    setGameState(createGameStateFromLevel(editorLevel));
-  }, [editorLevel]);
+    startFreshPlayRound(editorLevel);
+  }, [editorLevel, startFreshPlayRound]);
 
   const handleTogglePortalButton = useCallback(
     (color: PortalColor) => {
@@ -1016,7 +1110,7 @@ export function useGameStudio() {
       setEditOriginShift({ x: 0, y: 0 });
       setSelectedPortalColor(null);
       setSaveIndicator('SAVED');
-      setGameState(createGameStateFromLevel(cloned));
+      startFreshPlayRound(cloned);
       setMode('PLAY');
       setCommunityModalOpen(false);
       setAppMenuOpen(false);
@@ -1025,7 +1119,7 @@ export function useGameStudio() {
         tRef.current.messages.communityLevelLoaded(item.title),
       );
     },
-    [flushPendingSave, showTemporaryBanner],
+    [flushPendingSave, showTemporaryBanner, startFreshPlayRound],
   );
 
   const loadAndOpenDeepLinkedCommunityLevel = useCallback(
@@ -1275,7 +1369,7 @@ export function useGameStudio() {
       if (preferredMode === 'PLAY') {
         const check = validateLevelForPlay(cloned);
         if (check.valid) {
-          setGameState(createGameStateFromLevel(cloned));
+          startFreshPlayRound(cloned);
           setMode('PLAY');
         } else {
           setMode('EDIT');
@@ -1290,7 +1384,7 @@ export function useGameStudio() {
         setMode('EDIT');
       }
     },
-    [showTemporaryBanner, t],
+    [showTemporaryBanner, startFreshPlayRound, t],
   );
 
   const handleConfirmImport = useCallback(async () => {
@@ -1530,11 +1624,28 @@ export function useGameStudio() {
         .length,
     [completedCampaignIds],
   );
+  const isCampaignAllCompleted =
+    campaignStagesCount > 0 && campaignCompletedCount >= campaignStagesCount;
 
   const resolvedCampaignPointerId = useMemo(
     () => resolveTargetCampaignStage(CAMPAIGN_LEVELS, campaignProgress)?.id ?? null,
     [campaignProgress],
   );
+
+  const isCampaignReplayInProgress = useMemo(() => {
+    if (!isCampaignAllCompleted || !resolvedCampaignPointerId) {
+      return false;
+    }
+    const firstStageId = CAMPAIGN_LEVELS[0]?.id ?? null;
+    const lastStageId =
+      CAMPAIGN_LEVELS.length > 0
+        ? CAMPAIGN_LEVELS[CAMPAIGN_LEVELS.length - 1].id
+        : null;
+    if (resolvedCampaignPointerId === firstStageId) {
+      return false;
+    }
+    return resolvedCampaignPointerId !== lastStageId || campaignReplayActive;
+  }, [isCampaignAllCompleted, resolvedCampaignPointerId, campaignReplayActive]);
 
   return {
     activeScreen,
@@ -1552,7 +1663,10 @@ export function useGameStudio() {
     completedCampaignIds,
     campaignCompletedCount,
     campaignStagesCount,
+    isCampaignAllCompleted,
+    isCampaignReplayInProgress,
     resolvedCampaignPointerId,
+    achievementStats,
     isCommunityUnsaved,
     isActiveCommunityLevel,
     activeCommunityLikesCount,
@@ -1621,6 +1735,7 @@ export function useGameStudio() {
     setCommunityModalOpen,
     setConfirmBrokenModalOpen,
     handleContinueCampaign,
+    handleReplayCampaignFromStart,
     handleOpenCampaignModal,
     launchCampaignStage,
     handleNextCampaignStage,
