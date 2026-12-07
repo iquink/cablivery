@@ -53,8 +53,12 @@ export function parseCommunityLevelDeepLink(
 /** Максимальная допустимая длина названия публикуемого уровня. */
 export const MAX_COMMUNITY_TITLE_LENGTH = 80;
 
-/** Порог жалоб «непроходимо», начиная с которого фильтр «Скрыть проблемные» отсеивает карту. */
-export const PROBLEMATIC_REPORTS_THRESHOLD = 5;
+/**
+ * Порог жалоб «непроходимо», начиная с которого фильтр «Скрыть проблемные» отсеивает карту.
+ * Прежний порог 5 был недостижим для малого каталога: карты с реальными жалобами оставались
+ * в выдаче, и переключатель выглядел неработающим.
+ */
+export const PROBLEMATIC_REPORTS_THRESHOLD = 1;
 
 /** Ключи `AsyncStorage` для локального учёта голосов и пройденных карт комьюнити на устройстве. */
 export const LIKED_LEVELS_STORAGE_KEY = '@cablivery_liked_levels';
@@ -92,7 +96,7 @@ export function computeCommunityScore(
 
 /**
  * Определяет, считается ли уровень «проблемным» для пользовательского фильтра:
- * накопилось не менее 5 пометок «непроходимо», и число жалоб превышает число лайков.
+ * есть хотя бы `PROBLEMATIC_REPORTS_THRESHOLD` пометок «непроходимо», и жалоб больше, чем лайков.
  */
 export function isProblematicCommunityLevel(
   likesCount: number,
@@ -119,10 +123,14 @@ export function sortAndFilterCommunityLevels(
   levels: readonly CommunityLevel[],
   sortMode: CommunitySortMode,
   hideProblematic: boolean,
+  locallyReportedIds?: ReadonlySet<string>,
 ): CommunityLevel[] {
+  // Карту, которую пользователь сам пометил «непроходимо», скрываем сразу: серверный счётчик
+  // обновится только при следующей загрузке каталога, а владелец жалобы уже вынес вердикт.
   const filtered = hideProblematic
     ? levels.filter(
         (item) =>
+          !locallyReportedIds?.has(item.id) &&
           !isProblematicCommunityLevel(
             item.likesCount,
             item.brokenReportsCount,

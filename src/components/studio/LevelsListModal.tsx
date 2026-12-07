@@ -14,9 +14,15 @@ import { StoredLevel, StudioMode } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { getUsedLevelDimensions } from '../../core';
 import { useAppPreferences } from '../../i18n';
+import { usePagination } from '../../hooks/usePagination';
 import { MiniLevelPreview } from '../preview/MiniLevelPreview';
+import { PaginationBar } from './PaginationBar';
+import { useModalSheetMaxHeight } from './useModalSheetMaxHeight';
 
 const NEW_LEVEL_PRESETS = [4, 6, 8, 10] as const;
+
+/** Карточки локальных уровней высокие (панель действий), поэтому на странице их немного. */
+const LEVELS_PAGE_SIZE = 5;
 
 function formatShortDate(ts: number): string {
   const d = new Date(ts);
@@ -64,6 +70,11 @@ export const LevelsListModal: React.FC<LevelsListModalProps> = ({
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
+  const sheetMaxHeight = useModalSheetMaxHeight(0.86);
+  const { page, totalPages, pageItems, listRef, goToPage } = usePagination(
+    levels,
+    LEVELS_PAGE_SIZE,
+  );
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState<string>('');
@@ -92,7 +103,7 @@ export const LevelsListModal: React.FC<LevelsListModalProps> = ({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.modalBackdrop}
       >
-        <View style={styles.modalSheet}>
+        <View style={[styles.modalSheet, { maxHeight: sheetMaxHeight }]}>
           <View style={styles.modalHeader}>
             <Text numberOfLines={1} style={styles.modalTitle}>
               {t.levelsModal.title(levels.length)}
@@ -169,8 +180,11 @@ export const LevelsListModal: React.FC<LevelsListModalProps> = ({
           </View>
 
           <FlatList
-            data={levels}
+            ref={listRef}
+            data={pageItems}
             keyExtractor={(item) => item.id}
+            style={styles.levelsList}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.levelsListContent}
             renderItem={({ item }) => {
               const isCurrent = item.id === currentLevelId;
@@ -305,6 +319,12 @@ export const LevelsListModal: React.FC<LevelsListModalProps> = ({
               );
             }}
           />
+
+          <PaginationBar
+            page={page}
+            totalPages={totalPages}
+            onChangePage={goToPage}
+          />
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -323,7 +343,7 @@ function createStyles(shell: ShellTheme) {
       padding: 16,
     },
     modalSheet: {
-      maxHeight: '86%',
+      overflow: 'hidden',
       backgroundColor: shell.bg,
       borderWidth: 2.5,
       borderColor: shell.modalBorder,
@@ -447,6 +467,10 @@ function createStyles(shell: ShellTheme) {
       fontSize: 11,
       fontWeight: '800',
       letterSpacing: 0.5,
+    },
+    levelsList: {
+      flexGrow: 0,
+      flexShrink: 1,
     },
     levelsListContent: {
       padding: 12,

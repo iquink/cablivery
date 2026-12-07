@@ -15,6 +15,9 @@ import {
   MenuBurgerIcon,
 } from './StudioIcons';
 
+/** Маркер карты из комьюнити в названии уровня шапки (вместо отдельного блока над полем). */
+const COMMUNITY_TITLE_MARKER = '🌐';
+
 export interface StudioHeaderProps {
   readonly mode: StudioMode;
   readonly currentTitle: string;
@@ -28,6 +31,7 @@ export interface StudioHeaderProps {
   readonly saveIndicator: 'IDLE' | 'SAVING' | 'SAVED';
   readonly bannerMessage: string | null;
   readonly isCampaignLevel: boolean;
+  readonly isCommunityLevel: boolean;
   readonly isCommunityUnsaved: boolean;
   readonly showReportBrokenBtn: boolean;
   readonly isBrokenReported: boolean;
@@ -63,6 +67,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   saveIndicator,
   bannerMessage,
   isCampaignLevel,
+  isCommunityLevel,
   isCommunityUnsaved,
   showReportBrokenBtn,
   isBrokenReported,
@@ -198,6 +203,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
       <View style={styles.subHeader}>
         <View style={styles.levelMetaBlock}>
           <Text numberOfLines={1} style={styles.levelTitleText}>
+            {isCommunityLevel ? `${COMMUNITY_TITLE_MARKER} ` : ''}
             {currentTitle}
           </Text>
 
@@ -352,11 +358,17 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
         )}
       </View>
 
-      {bannerMessage && (
-        <View style={styles.toastBanner}>
-          <Text style={styles.toastBannerText}>{bannerMessage}</Text>
-        </View>
-      )}
+      {/*
+        Тост рисуется поверх поля: контейнер нулевой высоты не участвует в раскладке,
+        поэтому появление/скрытие сообщения не сдвигает игровое поле.
+      */}
+      <View pointerEvents="none" style={styles.toastAnchor}>
+        {bannerMessage && (
+          <View style={styles.toastBanner}>
+            <Text style={styles.toastBannerText}>{bannerMessage}</Text>
+          </View>
+        )}
+      </View>
     </>
   );
 };
@@ -561,9 +573,17 @@ function createStyles(shell: ShellTheme) {
       color: shell.dangerText,
       letterSpacing: 0.3,
     },
+    toastAnchor: {
+      height: 0,
+      zIndex: 10,
+      elevation: 10,
+      overflow: 'visible',
+    },
     toastBanner: {
-      marginHorizontal: 14,
-      marginTop: 8,
+      position: 'absolute',
+      top: 8,
+      left: 14,
+      right: 14,
       paddingVertical: 7,
       paddingHorizontal: 12,
       backgroundColor: shell.bannerBg,

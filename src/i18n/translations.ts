@@ -114,6 +114,12 @@ export interface Translations {
     readonly termsLink: string;
   };
 
+  readonly pagination: {
+    readonly prevBtn: string;
+    readonly nextBtn: string;
+    readonly pageA11y: (page: number, total: number) => string;
+  };
+
   readonly campaignModal: {
     readonly title: (completed: number, total: number) => string;
     readonly emptyTitle: string;
@@ -342,7 +348,6 @@ export interface Translations {
     readonly openedInEditorForSetup: string;
     readonly createdNewLevel: (title: string, size: number) => string;
     readonly communityErrors: Readonly<Record<CommunityErrorCode, string>>;
-    readonly communityLevelLoaded: (title: string) => string;
     readonly communityCopySaved: (title: string) => string;
     readonly autosavedToLibrary: string;
     readonly thankYouForReport: string;
@@ -506,6 +511,12 @@ const RU_TRANSLATIONS: Translations = {
     settingsBtn: 'НАСТРОЙКИ',
     privacyLink: 'Политика конфиденциальности',
     termsLink: 'Условия использования и публикации',
+  },
+
+  pagination: {
+    prevBtn: '‹ НАЗАД',
+    nextBtn: 'ВПЕРЁД ›',
+    pageA11y: (page, total) => `Страница ${page} из ${total}`,
   },
 
   campaignModal: {
@@ -832,7 +843,6 @@ const RU_TRANSLATIONS: Translations = {
       SERVER_ERROR:
         'Не удалось выполнить запрос к серверу комьюнити. Попробуйте повторить.',
     },
-    communityLevelLoaded: (title) => `Комьюнити: ${title}`,
     communityCopySaved: (title) => `Сохранено в «Мои уровни»: ${title}`,
     autosavedToLibrary: 'Изменения сохранены в библиотеку',
     thankYouForReport: 'Отметка «Непроходимо» отправлена',
@@ -979,6 +989,12 @@ const EN_TRANSLATIONS: Translations = {
     settingsBtn: 'SETTINGS',
     privacyLink: 'Privacy Policy',
     termsLink: 'Terms of Use & Publishing',
+  },
+
+  pagination: {
+    prevBtn: '‹ PREV',
+    nextBtn: 'NEXT ›',
+    pageA11y: (page, total) => `Page ${page} of ${total}`,
   },
 
   campaignModal: {
@@ -1305,7 +1321,6 @@ const EN_TRANSLATIONS: Translations = {
       SERVER_ERROR:
         'Community server request failed. Please try again.',
     },
-    communityLevelLoaded: (title) => `Community: ${title}`,
     communityCopySaved: (title) => `Saved to My Levels: ${title}`,
     autosavedToLibrary: 'Changes saved to library',
     thankYouForReport: 'Unbeatable level report submitted',

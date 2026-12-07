@@ -16,9 +16,15 @@ import {
 } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
+import { usePagination } from '../../hooks/usePagination';
 import { IsoLevelPreviewCanvas } from '../preview/IsoLevelPreviewCanvas';
 import { MiniLevelPreview } from '../preview/MiniLevelPreview';
+import { PaginationBar } from './PaginationBar';
 import { BrokenFlagIcon, HeartIcon, LinkShareIcon } from './StudioIcons';
+import { useModalSheetMaxHeight } from './useModalSheetMaxHeight';
+
+/** Сколько карт комьюнити показывается на одной странице каталога. */
+const COMMUNITY_PAGE_SIZE = 8;
 
 function formatCommunityDate(iso: string): string {
   const ts = Date.parse(iso);
@@ -50,6 +56,7 @@ export interface CommunityLevelsModalProps {
  * Модальное окно облачного каталога комьюнити (`public.community_levels`)
  * со встроенным полноэкранным оверлеем предпросмотра выбранной карты поверх ленты:
  * лента `FlatList` остаётся смонтированной и сохраняет точную позицию прокрутки при закрытии предпросмотра.
+ * Каталог разбит на нумерованные страницы; сортировка и фильтр применяются к полному списку до нарезки.
  */
 export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
   visible,
@@ -71,6 +78,13 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
   const [previewItem, setPreviewItem] = useState<CommunityLevel | null>(null);
+  const sheetMaxHeight = useModalSheetMaxHeight(0.88);
+  const previewMaxHeight = useModalSheetMaxHeight(0.9);
+  const { page, totalPages, pageItems, listRef, goToPage } = usePagination(
+    levels,
+    COMMUNITY_PAGE_SIZE,
+    `${sortMode}:${hideProblematic ? 1 : 0}`,
+  );
 
   const handleModalCloseRequest = () => {
     if (previewItem) {
@@ -98,7 +112,12 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
       onRequestClose={handleModalCloseRequest}
     >
       <View style={styles.modalBackdrop}>
-        <View style={styles.modalSheet}>
+        <View
+          style={[
+            styles.modalSheet,
+            { maxHeight: sheetMaxHeight, minHeight: Math.round(sheetMaxHeight * 0.62) },
+          ]}
+        >
           <View style={styles.modalHeader}>
             <Text numberOfLines={1} style={styles.modalTitle}>
               {t.communityModal.title}
@@ -234,8 +253,10 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
             </View>
           ) : (
             <FlatList
-              data={levels}
+              ref={listRef}
+              data={pageItems}
               keyExtractor={(item) => item.id}
+              style={styles.list}
               contentContainerStyle={styles.listContent}
               onRefresh={onRefresh}
               refreshing={isLoading}
@@ -332,17 +353,24 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
               }}
             />
           )}
+
+          <PaginationBar
+            page={page}
+            totalPages={totalPages}
+            onChangePage={goToPage}
+          />
         </View>
 
         {/* Оверлей предпросмотра уровня поверх открытого списка комьюнити */}
         {activePreview && (
-          <Pressable
-            style={styles.previewOverlayBackdrop}
-            onPress={() => setPreviewItem(null)}
-          >
+          <View style={styles.previewOverlayBackdrop}>
+            {/* Подложка — соседний слой, а не родитель карточки: иначе `Pressable` перехватывает свайп у `ScrollView`. */}
             <Pressable
-              style={styles.previewDialog}
-              onPress={() => undefined}
+              style={StyleSheet.absoluteFill}
+              onPress={() => setPreviewItem(null)}
+            />
+            <View
+              style={[styles.previewDialog, { maxHeight: previewMaxHeight }]}
             >
               <View style={styles.modalHeader}>
                 <Text numberOfLines={1} style={styles.modalTitle}>
@@ -356,7 +384,10 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
                 </Pressable>
               </View>
 
-              <ScrollView contentContainerStyle={styles.previewBody}>
+              <ScrollView
+                style={styles.previewScroll}
+                contentContainerStyle={styles.previewBody}
+              >
                 <IsoLevelPreviewCanvas
                   level={activePreview.levelData}
                   height={216}
@@ -477,8 +508,8 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
                   </Pressable>
                 </View>
               </ScrollView>
-            </Pressable>
-          </Pressable>
+            </View>
+          </View>
         )}
       </View>
     </Modal>
@@ -497,8 +528,7 @@ function createStyles(shell: ShellTheme) {
       padding: 14,
     },
     modalSheet: {
-      maxHeight: '88%',
-      minHeight: '55%',
+      overflow: 'hidden',
       backgroundColor: shell.bg,
       borderWidth: 2.5,
       borderColor: shell.modalBorder,
@@ -678,6 +708,15 @@ function createStyles(shell: ShellTheme) {
       color: shell.textSecondary,
       textAlign: 'center',
     },
+    list: {
+      flexGrow: 1,
+      flexShrink: 1,
+      minHeight: 0,
+    },
+    previewScroll: {
+      flexGrow: 0,
+      flexShrink: 1,
+    },
     listContent: {
       padding: 12,
       gap: 10,
@@ -782,7 +821,7 @@ function createStyles(shell: ShellTheme) {
       padding: 16,
     },
     previewDialog: {
-      maxHeight: '90%',
+      overflow: 'hidden',
       backgroundColor: shell.bg,
       borderWidth: 2.5,
       borderColor: shell.modalBorder,

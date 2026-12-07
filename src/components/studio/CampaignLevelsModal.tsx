@@ -10,7 +10,13 @@ import {
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { CampaignLevelEntry, getUsedLevelDimensions } from '../../core';
 import { useAppPreferences } from '../../i18n';
+import { usePagination } from '../../hooks/usePagination';
 import { MiniLevelPreview } from '../preview/MiniLevelPreview';
+import { PaginationBar } from './PaginationBar';
+import { useModalSheetMaxHeight } from './useModalSheetMaxHeight';
+
+/** Сколько этапов кампании показывается на одной странице. */
+const CAMPAIGN_PAGE_SIZE = 8;
 
 export interface CampaignLevelsModalProps {
   readonly visible: boolean;
@@ -36,6 +42,11 @@ export const CampaignLevelsModal: React.FC<CampaignLevelsModalProps> = ({
 }) => {
   const { language, shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
+  const sheetMaxHeight = useModalSheetMaxHeight(0.86);
+  const { page, totalPages, pageItems, listRef, goToPage } = usePagination(
+    stages,
+    CAMPAIGN_PAGE_SIZE,
+  );
 
   const completedCount = useMemo(
     () => stages.filter((s) => completedStageIds.has(s.id)).length,
@@ -50,7 +61,7 @@ export const CampaignLevelsModal: React.FC<CampaignLevelsModalProps> = ({
       onRequestClose={onClose}
     >
       <View style={styles.modalBackdrop}>
-        <View style={styles.modalSheet}>
+        <View style={[styles.modalSheet, { maxHeight: sheetMaxHeight }]}>
           <View style={styles.modalHeader}>
             <Text numberOfLines={1} style={styles.modalTitle}>
               {t.campaignModal.title(completedCount, stages.length)}
@@ -69,8 +80,10 @@ export const CampaignLevelsModal: React.FC<CampaignLevelsModalProps> = ({
             </View>
           ) : (
             <FlatList
-              data={stages}
+              ref={listRef}
+              data={pageItems}
               keyExtractor={(item) => item.id}
+              style={styles.list}
               contentContainerStyle={styles.listContent}
               renderItem={({ item }) => {
                 const isCompleted = completedStageIds.has(item.id);
@@ -134,6 +147,12 @@ export const CampaignLevelsModal: React.FC<CampaignLevelsModalProps> = ({
               }}
             />
           )}
+
+          <PaginationBar
+            page={page}
+            totalPages={totalPages}
+            onChangePage={goToPage}
+          />
         </View>
       </View>
     </Modal>
@@ -152,7 +171,7 @@ function createStyles(shell: ShellTheme) {
       padding: 14,
     },
     modalSheet: {
-      maxHeight: '86%',
+      overflow: 'hidden',
       backgroundColor: shell.bg,
       borderWidth: 2.5,
       borderColor: shell.modalBorder,
@@ -188,6 +207,10 @@ function createStyles(shell: ShellTheme) {
       fontSize: 13,
       fontWeight: '900',
       color: shell.textPrimary,
+    },
+    list: {
+      flexGrow: 0,
+      flexShrink: 1,
     },
     emptyBox: {
       paddingVertical: 40,

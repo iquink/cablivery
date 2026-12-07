@@ -1087,8 +1087,14 @@ export function useGameStudio() {
         rawCommunityLevels,
         communitySortMode,
         hideProblematicLevels,
+        reportedBrokenCommunityIds,
       ),
-    [rawCommunityLevels, communitySortMode, hideProblematicLevels],
+    [
+      rawCommunityLevels,
+      communitySortMode,
+      hideProblematicLevels,
+      reportedBrokenCommunityIds,
+    ],
   );
 
   const handlePlayCommunityLevel = useCallback(
@@ -1115,11 +1121,8 @@ export function useGameStudio() {
       setCommunityModalOpen(false);
       setAppMenuOpen(false);
       setActiveScreen('GAME');
-      showTemporaryBanner(
-        tRef.current.messages.communityLevelLoaded(item.title),
-      );
     },
-    [flushPendingSave, showTemporaryBanner, startFreshPlayRound],
+    [flushPendingSave, startFreshPlayRound],
   );
 
   const loadAndOpenDeepLinkedCommunityLevel = useCallback(

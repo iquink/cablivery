@@ -76,6 +76,7 @@ export const GameStudioScreen: React.FC = () => {
             saveIndicator={studio.saveIndicator}
             bannerMessage={studio.bannerMessage}
             isCampaignLevel={studio.isCampaignLevel}
+            isCommunityLevel={studio.isActiveCommunityLevel}
             isCommunityUnsaved={studio.isCommunityUnsaved}
             showReportBrokenBtn={showHeaderReportBroken}
             isBrokenReported={studio.isActiveCommunityBrokenReported}

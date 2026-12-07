@@ -13,6 +13,7 @@ import {
 import { LevelData, SignalChannel } from '../../types/game';
 import { BOARD_COLORS, CHANNEL_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
+import { useModalSheetMaxHeight } from './useModalSheetMaxHeight';
 import { ALL_SIGNAL_CHANNELS } from '../../core';
 
 const ALL_AXIS_SIZES = [4, 5, 6, 7, 8, 9, 10] as const;
@@ -46,6 +47,7 @@ export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({
   onStepMaxCable,
 }) => {
   const { shellTheme, t } = useAppPreferences();
+  const sheetMaxHeight = useModalSheetMaxHeight(0.84);
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
 
   return (
@@ -59,7 +61,7 @@ export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.modalBackdrop}
       >
-        <View style={styles.settingsDialog}>
+        <View style={[styles.settingsDialog, { maxHeight: sheetMaxHeight }]}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{t.levelSettingsModal.title}</Text>
             <Pressable onPress={onClose} style={styles.modalCloseBtn}>
@@ -67,7 +69,11 @@ export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.settingsBody}>
+          <ScrollView
+            style={styles.scrollArea}
+            contentContainerStyle={styles.settingsBody}
+            keyboardShouldPersistTaps="handled"
+          >
             <View style={styles.settingSection}>
               <Text style={styles.settingLabel}>
                 {t.levelSettingsModal.gridWidthLabel(editorLevel.width)}
@@ -292,7 +298,7 @@ function createStyles(shell: ShellTheme) {
       padding: 16,
     },
     settingsDialog: {
-      maxHeight: '84%',
+      overflow: 'hidden',
       backgroundColor: shell.bg,
       borderWidth: 2.5,
       borderColor: shell.modalBorder,
@@ -326,6 +332,10 @@ function createStyles(shell: ShellTheme) {
       fontSize: 13,
       fontWeight: '900',
       color: shell.textPrimary,
+    },
+    scrollArea: {
+      flexGrow: 0,
+      flexShrink: 1,
     },
     settingsBody: {
       padding: 14,

@@ -11,6 +11,7 @@ import {
 import { ShellTheme } from '../../theme/swissTheme';
 import { LEGAL_DOCUMENT_URLS } from '../../legal/legalConfig';
 import { useAppPreferences } from '../../i18n';
+import { useModalSheetMaxHeight } from './useModalSheetMaxHeight';
 
 export type LegalDocKind = 'PRIVACY' | 'TERMS';
 
@@ -29,6 +30,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
   onClose,
 }) => {
   const { shellTheme, t } = useAppPreferences();
+  const sheetMaxHeight = useModalSheetMaxHeight(0.86);
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
 
   const isPrivacy = docKind === 'PRIVACY';
@@ -52,8 +54,14 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
       transparent
       onRequestClose={onClose}
     >
-      <Pressable style={styles.modalBackdrop} onPress={onClose}>
-        <Pressable style={styles.dialogSheet} onPress={() => undefined}>
+      <View style={styles.modalBackdrop}>
+      {/*
+        Подложка закрытия — отдельный соседний слой под карточкой: если обернуть карточку
+        в `Pressable`, он становится респондером касания и перехватывает вертикальный свайп
+        у вложенного `ScrollView` (скролл работал бы только со вспомогательных элементов).
+      */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={[styles.dialogSheet, { maxHeight: sheetMaxHeight }]}>
           <View style={styles.modalHeader}>
             <Text numberOfLines={1} style={styles.modalTitle}>
               {title}
@@ -63,7 +71,10 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.bodyContent}>
+          <ScrollView
+            style={styles.scrollArea}
+            contentContainerStyle={styles.bodyContent}
+          >
             <View style={styles.noticeBox}>
               <Text style={styles.noticeText}>
                 {t.legalModal.placeholderNotice}
@@ -90,7 +101,9 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
                 <Text style={styles.sectionBody}>{sec.body}</Text>
               </View>
             ))}
+          </ScrollView>
 
+          <View style={styles.footer}>
             <Pressable
               onPress={onClose}
               style={({ pressed }) => [
@@ -100,9 +113,9 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
             >
               <Text style={styles.closeBtnText}>{t.legalModal.closeBtn}</Text>
             </Pressable>
-          </ScrollView>
-        </Pressable>
-      </Pressable>
+          </View>
+        </View>
+      </View>
     </Modal>
   );
 };
@@ -119,7 +132,7 @@ function createStyles(shell: ShellTheme) {
       padding: 16,
     },
     dialogSheet: {
-      maxHeight: '86%',
+      overflow: 'hidden',
       backgroundColor: shell.bg,
       borderWidth: 2.5,
       borderColor: shell.modalBorder,
@@ -155,6 +168,10 @@ function createStyles(shell: ShellTheme) {
       fontSize: 13,
       fontWeight: '900',
       color: shell.textPrimary,
+    },
+    scrollArea: {
+      flexGrow: 0,
+      flexShrink: 1,
     },
     bodyContent: {
       padding: 14,
@@ -205,13 +222,19 @@ function createStyles(shell: ShellTheme) {
       color: shell.textSecondary,
       lineHeight: 17,
     },
+    footer: {
+      padding: 14,
+      paddingTop: 10,
+      borderTopWidth: 2,
+      borderTopColor: shell.borderStrong,
+      backgroundColor: shell.surfaceElevated,
+    },
     closeBtn: {
       paddingVertical: 11,
       borderWidth: 2,
       borderColor: shell.accentFill,
       backgroundColor: shell.accentFill,
       alignItems: 'center',
-      marginTop: 2,
     },
     closeBtnText: {
       fontSize: 11,

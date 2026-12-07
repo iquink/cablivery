@@ -11,6 +11,7 @@ import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { AchievementChallengeId, useAppPreferences } from '../../i18n';
 import { AchievementStats } from '../../storage/achievementsStorage';
 import { TrophyIcon } from './StudioIcons';
+import { useModalSheetMaxHeight } from './useModalSheetMaxHeight';
 
 export interface AchievementsModalProps {
   readonly visible: boolean;
@@ -41,6 +42,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
+  const sheetMaxHeight = useModalSheetMaxHeight(0.88);
 
   const resolveChallengeProgress = (
     id: AchievementChallengeId,
@@ -82,8 +84,14 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
       transparent
       onRequestClose={onClose}
     >
-      <Pressable style={styles.modalBackdrop} onPress={onClose}>
-        <Pressable style={styles.dialogSheet} onPress={() => undefined}>
+      <View style={styles.modalBackdrop}>
+      {/*
+        Подложка закрытия — отдельный соседний слой под карточкой: если обернуть карточку
+        в `Pressable`, он становится респондером касания и перехватывает вертикальный свайп
+        у вложенного `ScrollView` (скролл работал бы только со вспомогательных элементов).
+      */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={[styles.dialogSheet, { maxHeight: sheetMaxHeight }]}>
           <View style={styles.modalHeader}>
             <View style={styles.headerTitleRow}>
               <TrophyIcon color={shellTheme.textPrimary} size={16} />
@@ -96,7 +104,10 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.bodyContent}>
+          <ScrollView
+            style={styles.scrollArea}
+            contentContainerStyle={styles.bodyContent}
+          >
             <View style={styles.bannerCard}>
               <View style={styles.soonBadge}>
                 <Text style={styles.soonBadgeText}>
@@ -250,7 +261,9 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                 );
               })}
             </View>
+          </ScrollView>
 
+          <View style={styles.footer}>
             <Pressable
               onPress={onClose}
               style={({ pressed }) => [
@@ -262,9 +275,9 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                 {t.achievementsModal.closeBtn}
               </Text>
             </Pressable>
-          </ScrollView>
-        </Pressable>
-      </Pressable>
+          </View>
+        </View>
+      </View>
     </Modal>
   );
 };
@@ -281,7 +294,9 @@ function createStyles(shell: ShellTheme) {
       padding: 16,
     },
     dialogSheet: {
-      maxHeight: '88%',
+      // Высота ограничивается инлайн-значением от высоты окна; шапка остаётся на месте,
+      // а ScrollView (`scrollArea`) сжимается и прокручивается внутри рамки.
+      overflow: 'hidden',
       backgroundColor: shell.bg,
       borderWidth: 2.5,
       borderColor: shell.modalBorder,
@@ -323,6 +338,10 @@ function createStyles(shell: ShellTheme) {
       fontSize: 13,
       fontWeight: '900',
       color: shell.textPrimary,
+    },
+    scrollArea: {
+      flexGrow: 0,
+      flexShrink: 1,
     },
     bodyContent: {
       padding: 14,
@@ -496,13 +515,19 @@ function createStyles(shell: ShellTheme) {
     progressBarFill: {
       height: '100%',
     },
+    footer: {
+      padding: 14,
+      paddingTop: 10,
+      borderTopWidth: 2,
+      borderTopColor: shell.borderStrong,
+      backgroundColor: shell.surfaceElevated,
+    },
     closeBtn: {
       paddingVertical: 11,
       borderWidth: 2,
       borderColor: shell.accentFill,
       backgroundColor: shell.accentFill,
       alignItems: 'center',
-      marginTop: 2,
     },
     closeBtnText: {
       fontSize: 11,
