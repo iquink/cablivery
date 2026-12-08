@@ -28,7 +28,8 @@ export interface AchievementsModalProps {
  * Модальное окно раздела «Достижения» (`Achievements`):
  * отображает общую статистику прогресса, накопительные тактические счётчики
  * (победы без Туннельной пушки, соблюдение лимита кабеля, телепортации ящиков и багов)
- * и список испытаний с живым прогрессом и статусом «СКОРО / COMING SOON».
+ * и список испытаний с живым прогрессом (бейдж «СКОРО / COMING SOON» выводится только
+ * у карточек с явным флагом `comingSoon: true`).
  */
 export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   visible,
@@ -204,7 +205,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
               </View>
             </View>
 
-            {/* Список испытаний со статусом СКОРО / COMING SOON */}
+            {/* Список испытаний с живыми счётчиками и полосами прогресса */}
             <Text style={styles.sectionHeading}>
               {t.achievementsModal.upcomingSectionTitle}
             </Text>
@@ -236,11 +237,13 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                         >
                           {clamped}/{target}
                         </Text>
-                        <View style={styles.lockedTag}>
-                          <Text style={styles.lockedTagText}>
-                            {t.achievementsModal.lockedTag}
-                          </Text>
-                        </View>
+                        {ach.comingSoon && (
+                          <View style={styles.lockedTag}>
+                            <Text style={styles.lockedTagText}>
+                              {t.achievementsModal.lockedTag}
+                            </Text>
+                          </View>
+                        )}
                       </View>
                     </View>
 

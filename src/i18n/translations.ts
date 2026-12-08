@@ -159,6 +159,8 @@ export interface Translations {
       readonly title: string;
       readonly description: string;
       readonly target: number;
+      /** Показывает бейдж `СКОРО / COMING SOON` только для ещё не реализованных в логике испытаний. */
+      readonly comingSoon?: boolean;
     }[];
     readonly closeBtn: string;
   };
