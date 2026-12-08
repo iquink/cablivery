@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   FlatList,
   Modal,
@@ -47,6 +47,15 @@ export const CampaignLevelsModal: React.FC<CampaignLevelsModalProps> = ({
     stages,
     CAMPAIGN_PAGE_SIZE,
   );
+
+  // При открытии списка этапов сразу показываем страницу с текущим активным этапом (например, 2-ю для этапов 9–13).
+  useEffect(() => {
+    if (!visible || !currentStageId) return;
+    const idx = stages.findIndex((s) => s.id === currentStageId);
+    if (idx >= 0) {
+      goToPage(Math.floor(idx / CAMPAIGN_PAGE_SIZE) + 1);
+    }
+  }, [visible, currentStageId, stages, goToPage]);
 
   const completedCount = useMemo(
     () => stages.filter((s) => completedStageIds.has(s.id)).length,

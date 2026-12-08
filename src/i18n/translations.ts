@@ -556,7 +556,7 @@ const RU_TRANSLATIONS: Translations = {
         id: 'ach-first-line',
         title: 'Первый монтаж',
         description: 'Завершите все этапы сюжетной кампании',
-        target: 5,
+        target: 13,
       },
       {
         id: 'ach-no-tunnel-gun',
@@ -1034,7 +1034,7 @@ const EN_TRANSLATIONS: Translations = {
         id: 'ach-first-line',
         title: 'First Installation',
         description: 'Complete all stages of the Campaign',
-        target: 5,
+        target: 13,
       },
       {
         id: 'ach-no-tunnel-gun',
