@@ -9,9 +9,12 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {}
     },
     "android": {
+      "versionCode": 1,
+      "package": "com.carrytwoapps.cablivery",
       "adaptiveIcon": {
         "backgroundColor": "#F4F4F0",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -24,7 +27,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-localization"
-    ]
+      "expo-localization",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "4f8e2962-0b36-4432-9e41-b83ef74f5ad6"
+      }
+    },
+    "owner": "iquink"
   }
 }

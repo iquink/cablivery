@@ -4,13 +4,20 @@
     "target": "ES2022",
     "module": "commonjs",
     "moduleResolution": "node10",
-    "ignoreDeprecations": "6.0",
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "lib": ["ES2022"],
-    "types": ["node"],
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ],
     "rootDir": "..",
     "outDir": "/tmp/cablivery-verify"
   },
-  "include": ["./*.ts", "../src/core/**/*.ts", "../src/types/**/*.ts"]
+  "include": [
+    "./*.ts",
+    "../src/core/**/*.ts",
+    "../src/types/**/*.ts"
+  ]
 }
