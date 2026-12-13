@@ -23,6 +23,8 @@ export interface ShareLevelModalProps {
   readonly level: LevelData;
   /** Локальное название используется только при экспорте текстового кода `CABLIVERY:...`. */
   readonly levelTitle: string;
+  /** Разрешает публикацию в комьюнити только если уровень пройден до победы после последнего сохранения. */
+  readonly isVerifiedForPublish: boolean;
   readonly isPublishing: boolean;
   readonly publishErrorCode: CommunityErrorCode | null;
   readonly publishSuccess: boolean;
@@ -43,6 +45,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
   visible,
   level,
   levelTitle,
+  isVerifiedForPublish,
   isPublishing,
   publishErrorCode,
   publishSuccess,
@@ -64,7 +67,11 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
     [croppedLevel, cleanLocalTitle],
   );
 
-  const canPublish = validation.valid && !isPublishing && !publishSuccess;
+  const canPublish =
+    validation.valid &&
+    isVerifiedForPublish &&
+    !isPublishing &&
+    !publishSuccess;
 
   return (
     <ModalShell
@@ -112,6 +119,14 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
               {validation.reasonCode
                 ? t.messages.validation[validation.reasonCode]
                 : t.messages.levelNotReadyFallback}
+            </Text>
+          </View>
+        )}
+
+        {validation.valid && !isVerifiedForPublish && !publishSuccess && (
+          <View style={styles.warningBox}>
+            <Text style={styles.warningText}>
+              {t.shareModal.mustBeatBeforePublishWarning}
             </Text>
           </View>
         )}

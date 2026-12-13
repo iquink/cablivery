@@ -214,6 +214,8 @@ export interface StoredLevel {
   readonly title: string;
   readonly createdAt: number;
   readonly updatedAt: number;
+  /** Пройден ли уровень до победы (`VICTORY`) в `PLAY` после последнего сохранения/редактирования. */
+  readonly verifiedForPublish?: boolean;
   readonly data: LevelData;
 }
 

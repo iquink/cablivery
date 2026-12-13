@@ -334,6 +334,27 @@ function getPairedPortalExit(
 }
 
 /**
+ * Единое правило для непарных порталов: если открыта ровно одна половинка портала
+ * (вторая ещё не установлена) и на её клетку попадает сущность или прокладывается кабель,
+ * непарный портал закрывается, чтобы не оставаться накрытым ящиком, кабелем, игроком или багом.
+ * Парные порталы (`orange !== null && blue !== null`) эта функция не трогает.
+ */
+function clearUnpairedPortalAt(portals: PortalPair, pos: GridPos): PortalPair {
+  const hasOrange = portals.orange !== null;
+  const hasBlue = portals.blue !== null;
+  if (hasOrange === hasBlue) {
+    return portals;
+  }
+  if (portals.orange && samePos(portals.orange, pos)) {
+    return { orange: null, blue: null };
+  }
+  if (portals.blue && samePos(portals.blue, pos)) {
+    return { orange: null, blue: null };
+  }
+  return portals;
+}
+
+/**
  * Выполняет полный детерминированный цикл одного хода игрока (`MOVE`):
  *
  * Фаза 1 — Шаг игрока и толкание ящика:
@@ -478,6 +499,8 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
 
     const idx = nextCrates.findIndex((c) => c.id === crateAtNext.id);
     nextCrates[idx] = { ...nextCrates[idx], pos: beyondPos };
+    // Если ящик толкнули на непарный портал — закрываем его, не мешая самому сдвигу
+    nextPortals = clearUnpairedPortalAt(nextPortals, beyondPos);
     pushedCrateId = crateAtNext.id;
     stepEvent = 'PUSHED_CRATE';
   }
@@ -494,6 +517,9 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
     nextCableLength += 1;
     connectRepeaterAt(nextRepeaters, nextPlayerPos);
   }
+
+  // Шаг игрока (и укладка наземного кабеля при наличии катушки) закрывает непарный портал на этой клетке
+  nextPortals = clearUnpairedPortalAt(nextPortals, nextPlayerPos);
 
   if (
     !nextHasPortalGun &&
@@ -641,6 +667,9 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
             };
             nextPortals = { orange: null, blue: null };
           }
+        } else {
+          // Заход монстра-бага на непарный портал закрывает его; сам баг продолжает ход
+          nextPortals = clearUnpairedPortalAt(nextPortals, finalMonsterPos);
         }
 
         nextMonsters[i] = {

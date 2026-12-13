@@ -305,6 +305,7 @@ export interface Translations {
       rows: number,
       tilesCount: number,
     ) => string;
+    readonly mustBeatBeforePublishWarning: string;
     readonly publishBtn: string;
     readonly publishingBtn: string;
     readonly publishedSuccess: string;
@@ -775,6 +776,8 @@ const RU_TRANSLATIONS: Translations = {
       'В каталоге сообщества карте автоматически присваивается порядковый номер (#1, #2...) без текстового названия.',
     croppedGridInfo: (cols, rows, tilesCount) =>
       `РЕАЛЬНЫЙ РАЗМЕР ПОЛЯ: ${cols}×${rows} (${tilesCount} ПЛ.)`,
+    mustBeatBeforePublishWarning:
+      'Чтобы опубликовать уровень в сообществе, сначала пройдите его до победы (PLAY) после последних изменений.',
     publishBtn: 'ОПУБЛИКОВАТЬ В КОМЬЮНИТИ',
     publishingBtn: 'ПУБЛИКАЦИЯ...',
     publishedSuccess: 'Уровень опубликован в каталоге комьюнити',
@@ -1258,6 +1261,8 @@ const EN_TRANSLATIONS: Translations = {
       'Published levels automatically receive a sequential catalog number (#1, #2...) with no free-text title.',
     croppedGridInfo: (cols, rows, tilesCount) =>
       `ACTUAL BOARD SIZE: ${cols}×${rows} (${tilesCount} TILES)`,
+    mustBeatBeforePublishWarning:
+      'Beat this level in PLAY mode after your latest changes before publishing it to Community.',
     publishBtn: 'PUBLISH TO COMMUNITY',
     publishingBtn: 'PUBLISHING...',
     publishedSuccess: 'Level published to community catalog',

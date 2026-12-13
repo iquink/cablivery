@@ -16,6 +16,8 @@ export interface SaveLevelInput {
   readonly defaultTitleBuilder?: (nextIndex: number) => string;
   readonly createdAt?: number;
   readonly updatedAt?: number;
+  /** Сохраняет прежний флаг `verifiedForPublish` (используется только при переименовании без правок поля). */
+  readonly preserveVerification?: boolean;
   readonly data: LevelData;
 }
 
@@ -92,6 +94,7 @@ async function readRawLevels(): Promise<StoredLevel[] | null> {
         title: item.title,
         createdAt: Number(item.createdAt) || Date.now(),
         updatedAt: Number(item.updatedAt) || Date.now(),
+        verifiedForPublish: Boolean(item.verifiedForPublish),
         data: sanitizeLevelData(item.data),
       }));
   } catch {
@@ -121,6 +124,7 @@ export async function getAllLevels(): Promise<StoredLevel[]> {
         title: 'Cablivery #1',
         createdAt: now,
         updatedAt: now,
+        verifiedForPublish: false,
         data: createStarterLevel(),
       };
       await writeRawLevels([starter]);
@@ -151,6 +155,10 @@ export async function saveLevel(input: SaveLevelInput): Promise<StoredLevel> {
         title: nextTitle,
         createdAt: prev.createdAt,
         updatedAt: now,
+        // Любое сохранение изменённой геометрии сбрасывает верификацию до новой победы в PLAY
+        verifiedForPublish: input.preserveVerification
+          ? Boolean(prev.verifiedForPublish)
+          : false,
         data: cloneLevelData(input.data),
       };
       const nextList = [...current];
@@ -169,12 +177,33 @@ export async function saveLevel(input: SaveLevelInput): Promise<StoredLevel> {
       title: assignedTitle,
       createdAt: input.createdAt ?? now,
       updatedAt: now,
+      verifiedForPublish: false,
       data: cloneLevelData(input.data),
     };
 
     const nextList = [created, ...current];
     await writeRawLevels(nextList);
     return created;
+  });
+}
+
+/** Отмечает сохранённый уровень как пройденный до победы (`VICTORY`) после последнего сохранения. */
+export async function markLevelVerifiedForPublish(
+  id: string,
+): Promise<StoredLevel[]> {
+  return runSerialized(async () => {
+    const current = (await readRawLevels()) ?? [];
+    const idx = current.findIndex((item) => item.id === id);
+    if (idx < 0 || current[idx].verifiedForPublish) {
+      return current;
+    }
+    const nextList = [...current];
+    nextList[idx] = {
+      ...current[idx],
+      verifiedForPublish: true,
+    };
+    await writeRawLevels(nextList);
+    return nextList;
   });
 }
 
@@ -209,6 +238,7 @@ export async function duplicateLevel(
         : `${source.title} (Copy)`,
       createdAt: now,
       updatedAt: now,
+      verifiedForPublish: false,
       data: cloneLevelData(source.data),
     };
 

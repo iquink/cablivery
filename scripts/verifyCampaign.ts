@@ -24,6 +24,7 @@ import {
   decodeLevel,
   encodeLevel,
   isExitChannelSatisfied,
+  makeEdgeKey,
   movePlayer,
   placePortal,
   samePos,
@@ -32,9 +33,11 @@ import {
   validateLevelForPlay,
 } from '../src/core';
 import {
+  EdgeKey,
   GameAction,
   GameState,
   GameStepEvent,
+  GridPos,
   LevelData,
 } from '../src/types/game';
 import { formatActions, replay, solveLevel, stateKey } from './levelSolver';
@@ -608,6 +611,340 @@ export function verifyRawCodecString(rawCode: string, label = 'CLI'): boolean {
   return true;
 }
 
+/**
+ * Создаёт компактный прямоугольный уровень со сплошной сеткой мостиков для
+ * детерминированных unit-проверок ядра (`turnEngine` / `rules` / `undoGame`).
+ */
+function buildRectTestLevel(
+  width: number,
+  height: number,
+  overrides: Partial<LevelData> = {},
+): LevelData {
+  const tiles: GridPos[] = [];
+  const edges: EdgeKey[] = [];
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      tiles.push({ x, y });
+      if (x + 1 < width) {
+        edges.push(makeEdgeKey({ x, y }, { x: x + 1, y }));
+      }
+      if (y + 1 < height) {
+        edges.push(makeEdgeKey({ x, y }, { x, y: y + 1 }));
+      }
+    }
+  }
+
+  return {
+    width,
+    height,
+    tiles,
+    edges,
+    barriers: [],
+    playerStart: { x: 0, y: 0 },
+    exitPos: { x: width - 1, y: height - 1 },
+    exitChannel: null,
+    portalGunPos: null,
+    crates: [],
+    walls: [],
+    monsters: [],
+    repeaters: [],
+    spoolStands: [],
+    pressurePlates: [],
+    maxCableLength: null,
+    hardcoreMode: false,
+    ...overrides,
+  };
+}
+
+/**
+ * Модульные проверки новых и критических инвариантов движка:
+ *  - закрытие непарного портала при заходе игрока (с катушкой/без), ящика или бага;
+ *  - сохранность поведения парных порталов (игрок + муфты, ящик, баг);
+ *  - траектория багов (разворот на 180°, перекусывание наземного кабеля и муфт, перехват игрока);
+ *  - полный детерминированный откат всех сценариев через `undoGame`.
+ */
+export function verifyEngineMechanicsAndUndo(): boolean {
+  console.log('\n=== Модульная проверка ядра: непарные порталы, баги и Undo ===');
+  let okAll = true;
+  const check = (cond: boolean, label: string, detail?: string) => {
+    if (cond) {
+      console.log(`   ✓ ${label}`);
+    } else {
+      console.log(`   ✗ ${label}${detail ? ` (${detail})` : ''}`);
+      okAll = false;
+    }
+  };
+
+  // 1. Непарный портал (оранжевый и синий) + шаг игрока с катушкой (укладка кабеля) + Undo
+  {
+    const lvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      portalGunPos: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 1 },
+    });
+    for (const color of ['ORANGE', 'BLUE'] as const) {
+      let st = createGameStateFromLevel(lvl);
+      st = placePortal(st, color, { x: 1, y: 0 });
+      const placedKey = stateKey(st);
+      const afterMove = movePlayer(st, 'DOWN_RIGHT');
+      const undone = undoGame(afterMove);
+
+      check(
+        samePos(afterMove.playerPos, { x: 1, y: 0 }) &&
+          afterMove.cableLength === 1 &&
+          afterMove.cablePath.length === 1 &&
+          afterMove.portals.orange === null &&
+          afterMove.portals.blue === null &&
+          stateKey(undone) === placedKey,
+        `непарный ${color}-портал закрывается при шаге игрока с катушкой и откатывается через Undo`,
+      );
+    }
+  }
+
+  // 2. Непарный портал + шаг игрока без катушки (налегке) + Undo
+  {
+    const lvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      portalGunPos: { x: 0, y: 0 },
+      spoolStands: [{ x: 0, y: 0 }],
+      exitPos: { x: 3, y: 1 },
+    });
+    let st = createGameStateFromLevel(lvl);
+    st = toggleSpool(st);
+    st = placePortal(st, 'BLUE', { x: 1, y: 0 });
+    const placedKey = stateKey(st);
+    const afterMove = movePlayer(st, 'DOWN_RIGHT');
+    const undone = undoGame(afterMove);
+
+    check(
+      !afterMove.hasSpool &&
+        samePos(afterMove.playerPos, { x: 1, y: 0 }) &&
+        afterMove.cableLength === 0 &&
+        afterMove.portals.orange === null &&
+        afterMove.portals.blue === null &&
+        stateKey(undone) === placedKey,
+      'непарный портал закрывается при шаге игрока без катушки и откатывается через Undo',
+    );
+  }
+
+  // 3. Непарный портал + толкание деревянного ящика на клетку портала + Undo
+  {
+    const lvl = buildRectTestLevel(4, 3, {
+      playerStart: { x: 2, y: 0 },
+      portalGunPos: { x: 2, y: 0 },
+      spoolStands: [{ x: 2, y: 0 }],
+      crates: [{ id: 'c1', pos: { x: 1, y: 1 } }],
+      exitPos: { x: 3, y: 2 },
+    });
+    let st = createGameStateFromLevel(lvl);
+    st = toggleSpool(st);
+    st = placePortal(st, 'ORANGE', { x: 2, y: 1 });
+    st = movePlayer(st, 'UP_LEFT');
+    st = movePlayer(st, 'UP_LEFT');
+    st = movePlayer(st, 'DOWN_LEFT');
+    const beforePushKey = stateKey(st);
+    const afterPush = movePlayer(st, 'DOWN_RIGHT');
+    const undone = undoGame(afterPush);
+
+    check(
+      afterPush.lastEvent === 'PUSHED_CRATE' &&
+        samePos(afterPush.crates[0].pos, { x: 2, y: 1 }) &&
+        afterPush.portals.orange === null &&
+        afterPush.portals.blue === null &&
+        stateKey(undone) === beforePushKey,
+      'непарный портал закрывается при сдвиге ящика на его клетку и откатывается через Undo',
+    );
+  }
+
+  // 4. Непарный портал + заход патрулирующего монстра-бага + Undo
+  {
+    const lvl = buildRectTestLevel(4, 3, {
+      playerStart: { x: 0, y: 1 },
+      portalGunPos: { x: 0, y: 1 },
+      monsters: [{ id: 'm1', pos: { x: 2, y: 2 }, dir: 'UP_RIGHT' }],
+      exitPos: { x: 3, y: 2 },
+    });
+    let st = createGameStateFromLevel(lvl);
+    st = placePortal(st, 'ORANGE', { x: 2, y: 1 });
+    const beforeBugStepKey = stateKey(st);
+    const afterStep = movePlayer(st, 'UP_RIGHT');
+    const undone = undoGame(afterStep);
+
+    check(
+      afterStep.status === 'PLAYING' &&
+        samePos(afterStep.monsters[0].pos, { x: 2, y: 1 }) &&
+        afterStep.monsters[0].dir === 'UP_RIGHT' &&
+        afterStep.portals.orange === null &&
+        afterStep.portals.blue === null &&
+        stateKey(undone) === beforeBugStepKey,
+      'непарный портал закрывается при заходе монстра-бага и откатывается через Undo',
+    );
+  }
+
+  // 5. Парные порталы (игрок с катушкой + муфты, ящик, монстр-баг) + Undo
+  {
+    // 5a. Игрок с катушкой: телепортация + 2 муфты + 2 м кабеля
+    const playerLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      portalGunPos: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 1 },
+    });
+    let st = createGameStateFromLevel(playerLvl);
+    st = placePortal(st, 'ORANGE', { x: 1, y: 0 });
+    st = placePortal(st, 'BLUE', { x: 3, y: 0 });
+    const beforeJumpKey = stateKey(st);
+    const afterJump = movePlayer(st, 'DOWN_RIGHT');
+    const undoneJump = undoGame(afterJump);
+
+    check(
+      afterJump.lastEvent === 'TELEPORTED_PLAYER' &&
+        samePos(afterJump.playerPos, { x: 3, y: 0 }) &&
+        afterJump.cableLength === 2 &&
+        afterJump.cableJacks.length === 2 &&
+        afterJump.portals.orange === null &&
+        afterJump.portals.blue === null &&
+        stateKey(undoneJump) === beforeJumpKey,
+      'парные порталы телепортируют игрока с катушкой (+1 м, муфты) и откатываются через Undo',
+    );
+
+    // 5b. Ящик через парные порталы
+    const crateLvl = buildRectTestLevel(4, 3, {
+      playerStart: { x: 2, y: 0 },
+      portalGunPos: { x: 2, y: 0 },
+      spoolStands: [{ x: 2, y: 0 }],
+      crates: [{ id: 'c1', pos: { x: 1, y: 1 } }],
+      exitPos: { x: 3, y: 2 },
+    });
+    let cSt = createGameStateFromLevel(crateLvl);
+    cSt = toggleSpool(cSt);
+    cSt = placePortal(cSt, 'ORANGE', { x: 2, y: 1 });
+    cSt = placePortal(cSt, 'BLUE', { x: 3, y: 0 });
+    cSt = movePlayer(cSt, 'UP_LEFT');
+    cSt = movePlayer(cSt, 'UP_LEFT');
+    cSt = movePlayer(cSt, 'DOWN_LEFT');
+    const beforeCrateJumpKey = stateKey(cSt);
+    const afterCrateJump = movePlayer(cSt, 'DOWN_RIGHT');
+    const undoneCrateJump = undoGame(afterCrateJump);
+
+    check(
+      afterCrateJump.lastEvent === 'TELEPORTED_CRATE' &&
+        samePos(afterCrateJump.crates[0].pos, { x: 3, y: 0 }) &&
+        afterCrateJump.portals.orange === null &&
+        afterCrateJump.portals.blue === null &&
+        stateKey(undoneCrateJump) === beforeCrateJumpKey,
+      'парные порталы телепортируют ящик и откатываются через Undo',
+    );
+
+    // 5c. Монстр-баг через парные порталы
+    const bugLvl = buildRectTestLevel(4, 3, {
+      playerStart: { x: 0, y: 1 },
+      portalGunPos: { x: 0, y: 1 },
+      monsters: [{ id: 'm1', pos: { x: 2, y: 2 }, dir: 'UP_RIGHT' }],
+      exitPos: { x: 3, y: 2 },
+    });
+    let bSt = createGameStateFromLevel(bugLvl);
+    bSt = placePortal(bSt, 'ORANGE', { x: 2, y: 1 });
+    bSt = placePortal(bSt, 'BLUE', { x: 0, y: 0 });
+    const beforeBugJumpKey = stateKey(bSt);
+    const afterBugJump = movePlayer(bSt, 'DOWN_LEFT');
+    const undoneBugJump = undoGame(afterBugJump);
+
+    check(
+      afterBugJump.status === 'PLAYING' &&
+        samePos(afterBugJump.monsters[0].pos, { x: 0, y: 0 }) &&
+        afterBugJump.portals.orange === null &&
+        afterBugJump.portals.blue === null &&
+        stateKey(undoneBugJump) === beforeBugJumpKey,
+      'парные порталы телепортируют монстра-бага и откатываются через Undo',
+    );
+  }
+
+  // 6. Траектория багов: разворот на 180°, перекусывание кабеля и муфт, MONSTER_CAUGHT + Undo
+  {
+    // 6a. Разворот на 180° перед стеной и последующий шаг в противоположную сторону
+    const bounceLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 0 },
+      walls: [{ x: 2, y: 1 }],
+      monsters: [{ id: 'm1', pos: { x: 1, y: 1 }, dir: 'DOWN_RIGHT' }],
+    });
+    const b0 = createGameStateFromLevel(bounceLvl);
+    const b1 = movePlayer(b0, 'DOWN_RIGHT');
+    const b2 = movePlayer(b1, 'DOWN_RIGHT');
+    check(
+      b1.status === 'PLAYING' &&
+        samePos(b1.monsters[0].pos, { x: 1, y: 1 }) &&
+        b1.monsters[0].dir === 'UP_LEFT' &&
+        samePos(b2.monsters[0].pos, { x: 0, y: 1 }) &&
+        b2.monsters[0].dir === 'UP_LEFT' &&
+        stateKey(undoGame(undoGame(b2))) === stateKey(b0),
+      'баг разворачивается на 180° перед препятствием и продолжает патруль (Undo обратим)',
+    );
+
+    // 6b. Перекусывание наземного кабеля -> DEFEAT / CABLE_CUT -> Undo
+    const cutLvl = buildRectTestLevel(3, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 2, y: 0 },
+      monsters: [{ id: 'm1', pos: { x: 0, y: 1 }, dir: 'UP_RIGHT' }],
+    });
+    const c0 = createGameStateFromLevel(cutLvl);
+    const c1 = movePlayer(c0, 'DOWN_RIGHT');
+    const cUndone = undoGame(c1);
+    check(
+      c1.status === 'DEFEAT' &&
+        c1.defeatReason === 'CABLE_CUT' &&
+        cUndone.status === 'PLAYING' &&
+        cUndone.defeatReason === null &&
+        stateKey(cUndone) === stateKey(c0),
+      'баг перекусывает наземный кабель (DEFEAT/CABLE_CUT) с чистым возвратом через Undo',
+    );
+
+    // 6c. Перехват игрока -> DEFEAT / MONSTER_CAUGHT -> Undo
+    const catchLvl = buildRectTestLevel(3, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 2, y: 0 },
+      monsters: [{ id: 'm1', pos: { x: 1, y: 1 }, dir: 'UP_RIGHT' }],
+    });
+    const m0 = createGameStateFromLevel(catchLvl);
+    const m1 = movePlayer(m0, 'DOWN_RIGHT');
+    const mUndone = undoGame(m1);
+    check(
+      m1.status === 'DEFEAT' &&
+        m1.defeatReason === 'MONSTER_CAUGHT' &&
+        mUndone.status === 'PLAYING' &&
+        mUndone.defeatReason === null &&
+        stateKey(mUndone) === stateKey(m0),
+      'перехват игрока багом (DEFEAT/MONSTER_CAUGHT) чисто откатывается через Undo',
+    );
+
+    // 6d. Перекусывание кабельной муфты (cableJacks) багом -> DEFEAT / CABLE_CUT -> Undo
+    const jackCutLvl = buildRectTestLevel(4, 3, {
+      playerStart: { x: 0, y: 0 },
+      portalGunPos: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 2 },
+      monsters: [{ id: 'm1', pos: { x: 1, y: 2 }, dir: 'UP_RIGHT' }],
+    });
+    let jSt = createGameStateFromLevel(jackCutLvl);
+    jSt = placePortal(jSt, 'ORANGE', { x: 1, y: 0 });
+    jSt = placePortal(jSt, 'BLUE', { x: 2, y: 0 });
+    jSt = movePlayer(jSt, 'DOWN_RIGHT'); // игрок прыгает на (2,0), муфты на (1,0) и (2,0), баг идёт на (1,1)
+    const beforeJackCutKey = stateKey(jSt);
+    const afterJackCut = movePlayer(jSt, 'DOWN_RIGHT'); // баг наступает на муфту (1,0)
+    const undoneJackCut = undoGame(afterJackCut);
+    check(
+      jSt.status === 'PLAYING' &&
+        afterJackCut.status === 'DEFEAT' &&
+        afterJackCut.defeatReason === 'CABLE_CUT' &&
+        undoneJackCut.status === 'PLAYING' &&
+        undoneJackCut.defeatReason === null &&
+        stateKey(undoneJackCut) === beforeJackCutKey,
+      'баг перекусывает кабельную муфту (cableJacks -> DEFEAT/CABLE_CUT) с чистым Undo',
+    );
+  }
+
+  return okAll;
+}
+
 function main(): void {
   const arg = process.argv[2];
   let allPassed = true;
@@ -615,6 +952,9 @@ function main(): void {
   if (arg && arg !== '--existing-campaign' && arg.includes('CABLIVERY:')) {
     allPassed = verifyRawCodecString(arg);
   } else {
+    if (!verifyEngineMechanicsAndUndo()) {
+      allPassed = false;
+    }
     if (CAMPAIGN_LEVELS.length !== EXPECTED_CAMPAIGN_COUNT) {
       console.log(
         `✗ В CAMPAIGN_LEVELS ${CAMPAIGN_LEVELS.length} этапов, ожидалось ${EXPECTED_CAMPAIGN_COUNT}`,
@@ -630,7 +970,7 @@ function main(): void {
 
   console.log(
     allPassed
-      ? `\nИтог: ВСЕ ${CAMPAIGN_LEVELS.length} ЭТАПОВ КАМПАНИИ ПРОШЛИ ПРОВЕРКУ ✓`
+      ? `\nИтог: ВСЕ ${CAMPAIGN_LEVELS.length} ЭТАПОВ КАМПАНИИ И МОДУЛЬНЫЕ ПРОВЕРКИ ЯДРА ПРОЙДЕНЫ ✓`
       : '\nИтог: ЕСТЬ ОШИБКИ ✗',
   );
   if (!allPassed) process.exitCode = 1;

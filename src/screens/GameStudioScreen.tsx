@@ -320,6 +320,7 @@ export const GameStudioScreen: React.FC = () => {
         visible={studio.shareModalOpen}
         level={studio.shareTargetLevel}
         levelTitle={studio.shareTargetTitle}
+        isVerifiedForPublish={studio.shareTargetVerified}
         isPublishing={studio.isPublishingCommunity}
         publishErrorCode={studio.publishErrorCode}
         publishSuccess={studio.publishSuccess}

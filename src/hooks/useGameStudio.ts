@@ -62,6 +62,7 @@ import {
   deleteLevel,
   duplicateLevel,
   getAllLevels,
+  markLevelVerifiedForPublish,
   saveLevel,
 } from '../storage/levelStorage';
 import {
@@ -190,6 +191,7 @@ export function useGameStudio() {
   >(null);
 
   // Модалка шеринга и публикации
+  const [isCurrentLevelVerified, setIsCurrentLevelVerified] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareOpenedFromLevelsHub, setShareOpenedFromLevelsHub] =
     useState(false);
@@ -197,6 +199,7 @@ export function useGameStudio() {
     useState<LevelData>(initialStarter);
   const [shareTargetTitle, setShareTargetTitle] =
     useState<string>('Cablivery #1');
+  const [shareTargetVerified, setShareTargetVerified] = useState(false);
   const [isPublishingCommunity, setIsPublishingCommunity] = useState(false);
   const [publishErrorCode, setPublishErrorCode] =
     useState<CommunityErrorCode | null>(null);
@@ -319,6 +322,7 @@ export function useGameStudio() {
         const first = stored[0];
         setCurrentLevelId(first.id);
         setCurrentTitle(first.title);
+        setIsCurrentLevelVerified(Boolean(first.verifiedForPublish));
         const cloned = cloneLevelData(first.data);
         setEditorLevel(cloned);
         const check = validateLevelForPlay(cloned);
@@ -462,6 +466,36 @@ export function useGameStudio() {
     }
   }, [mode, gameState]);
 
+  // Фиксация победы в PLAY после последнего сохранения для допуска к публикации в комьюнити
+  useEffect(() => {
+    if (mode !== 'PLAY' || gameState.status !== 'VICTORY' || dirtyRef.current) {
+      return;
+    }
+
+    setIsCurrentLevelVerified(true);
+
+    const isTransientSession =
+      currentLevelId.startsWith(COMMUNITY_SESSION_PREFIX) ||
+      currentLevelId.startsWith(CAMPAIGN_SESSION_PREFIX);
+    if (isTransientSession) {
+      return;
+    }
+
+    const storedEntry = levels.find((item) => item.id === currentLevelId);
+    if (storedEntry?.verifiedForPublish) {
+      return;
+    }
+
+    setLevels((prev) =>
+      prev.map((item) =>
+        item.id === currentLevelId
+          ? { ...item, verifiedForPublish: true }
+          : item,
+      ),
+    );
+    void markLevelVerifiedForPublish(currentLevelId);
+  }, [mode, gameState.status, currentLevelId, levels]);
+
   /** Немедленно записывает отложенный черновик в `AsyncStorage` перед переходами и шарингом. */
   const flushPendingSave = useCallback(async () => {
     if (autosaveTimerRef.current) {
@@ -472,6 +506,7 @@ export function useGameStudio() {
       return;
     }
     dirtyRef.current = false;
+    setIsCurrentLevelVerified(false);
     const snapshot = latestDraftRef.current;
     const isTransientSession =
       snapshot.id.startsWith(COMMUNITY_SESSION_PREFIX) ||
@@ -491,6 +526,8 @@ export function useGameStudio() {
   const scheduleAutosave = useCallback(
     (nextData: LevelData, nextTitle?: string, targetId?: string) => {
       dirtyRef.current = true;
+      // Любое изменение уровня в редакторе сразу сбрасывает флаг верификации до новой победы в PLAY
+      setIsCurrentLevelVerified(false);
       setSaveIndicator('SAVING');
 
       const rawId = targetId ?? latestDraftRef.current.id;
@@ -547,6 +584,7 @@ export function useGameStudio() {
 
       setCurrentLevelId(`${CAMPAIGN_SESSION_PREFIX}${stage.id}`);
       setCurrentTitle(stageTitle);
+      setIsCurrentLevelVerified(false);
       setLevelSource('campaign');
       setActiveCampaignStageId(stage.id);
       setIsCommunitySavedLocally(true);
@@ -622,6 +660,7 @@ export function useGameStudio() {
       const cloned = cloneLevelData(target.data);
       setCurrentLevelId(target.id);
       setCurrentTitle(target.title);
+      setIsCurrentLevelVerified(Boolean(target.verifiedForPublish));
       setLevelSource('local');
       setActiveCampaignStageId(null);
       setIsCommunitySavedLocally(true);
@@ -668,6 +707,7 @@ export function useGameStudio() {
       setLevels(fresh);
       setCurrentLevelId(target.id);
       setCurrentTitle(target.title);
+      setIsCurrentLevelVerified(Boolean(target.verifiedForPublish));
       setLevelSource('local');
       setActiveCampaignStageId(null);
       setIsCommunitySavedLocally(true);
@@ -686,6 +726,7 @@ export function useGameStudio() {
     const cloned = cloneLevelData(target.data);
     setCurrentLevelId(target.id);
     setCurrentTitle(target.title);
+    setIsCurrentLevelVerified(Boolean(target.verifiedForPublish));
     setLevelSource('local');
     setActiveCampaignStageId(null);
     setIsCommunitySavedLocally(true);
@@ -790,6 +831,7 @@ export function useGameStudio() {
       setLevels(updatedList);
       setCurrentLevelId(saved.id);
       setCurrentTitle(saved.title);
+      setIsCurrentLevelVerified(false);
       setEditorLevel(workspaceData);
       setIsCommunitySavedLocally(true);
       setSaveIndicator('SAVED');
@@ -1046,40 +1088,46 @@ export function useGameStudio() {
     async (fromLevelsHub = false) => {
       setAppMenuOpen(false);
       setLevelsHubOpen(false);
+      const hadPendingEdits = dirtyRef.current;
       await flushPendingSave();
 
       const snapshot = latestDraftRef.current;
       setShareTargetLevel(cloneLevelData(snapshot.data));
       setShareTargetTitle(snapshot.title);
+      setShareTargetVerified(!hadPendingEdits && isCurrentLevelVerified);
       setPublishErrorCode(null);
       setPublishSuccess(false);
       setShareOpenedFromLevelsHub(fromLevelsHub);
       setShareModalOpen(true);
     },
-    [flushPendingSave],
+    [flushPendingSave, isCurrentLevelVerified],
   );
 
   const handlePublishStoredLevel = useCallback(
     async (item: StoredLevel) => {
+      const hadPendingEdits = dirtyRef.current;
       await flushPendingSave();
       setLevelsHubOpen(false);
-      const sourceData =
-        item.id === latestDraftRef.current.id
-          ? latestDraftRef.current.data
-          : item.data;
-      const sourceTitle =
-        item.id === latestDraftRef.current.id
-          ? latestDraftRef.current.title
-          : item.title;
+      const isCurrentDraft = item.id === latestDraftRef.current.id;
+      const sourceData = isCurrentDraft
+        ? latestDraftRef.current.data
+        : item.data;
+      const sourceTitle = isCurrentDraft
+        ? latestDraftRef.current.title
+        : item.title;
+      const verified = isCurrentDraft
+        ? !hadPendingEdits && isCurrentLevelVerified
+        : Boolean(item.verifiedForPublish);
 
       setShareTargetLevel(cloneLevelData(sourceData));
       setShareTargetTitle(sourceTitle);
+      setShareTargetVerified(verified);
       setPublishErrorCode(null);
       setPublishSuccess(false);
       setShareOpenedFromLevelsHub(true);
       setShareModalOpen(true);
     },
-    [flushPendingSave],
+    [flushPendingSave, isCurrentLevelVerified],
   );
 
   const handleCloseShareModal = useCallback(() => {
@@ -1125,6 +1173,9 @@ export function useGameStudio() {
   );
 
   const handlePublishToCommunity = useCallback(async () => {
+    if (!shareTargetVerified) {
+      return;
+    }
     setIsPublishingCommunity(true);
     setPublishErrorCode(null);
     try {
@@ -1147,7 +1198,7 @@ export function useGameStudio() {
     } finally {
       setIsPublishingCommunity(false);
     }
-  }, [shareTargetLevel]);
+  }, [shareTargetLevel, shareTargetVerified]);
 
   // ==========================================================================
   // Каталог комьюнити, запуск карт, обработка входящих ссылок Linking и голосование
@@ -1244,6 +1295,7 @@ export function useGameStudio() {
       const displayLabel = formatCommunityLevelLabel(item);
       setCurrentLevelId(`${COMMUNITY_SESSION_PREFIX}${item.id}`);
       setCurrentTitle(displayLabel);
+      setIsCurrentLevelVerified(false);
       setLevelSource('community');
       setActiveCampaignStageId(null);
       setIsCommunitySavedLocally(false);
@@ -1504,6 +1556,7 @@ export function useGameStudio() {
       const cloned = cloneLevelData(item.data);
       setCurrentLevelId(item.id);
       setCurrentTitle(item.title);
+      setIsCurrentLevelVerified(Boolean(item.verifiedForPublish));
       setLevelSource('local');
       setActiveCampaignStageId(null);
       setIsCommunitySavedLocally(true);
@@ -1719,6 +1772,7 @@ export function useGameStudio() {
       const updated = await saveLevel({
         id: item.id,
         title: newTitle,
+        preserveVerification: item.id !== currentLevelId || !dirtyRef.current,
         data: item.id === currentLevelId ? editorLevel : item.data,
       });
       if (item.id === currentLevelId) {
@@ -1897,6 +1951,7 @@ export function useGameStudio() {
     shareOpenedFromLevelsHub,
     shareTargetLevel,
     shareTargetTitle,
+    shareTargetVerified,
     isPublishingCommunity,
     publishErrorCode,
     publishSuccess,
