@@ -44,20 +44,16 @@ export const GameStudioScreen: React.FC = () => {
     >
       {studio.activeScreen === 'START' ? (
         <StartScreenView
+          campaignStages={studio.campaignStages}
+          completedCampaignIds={studio.completedCampaignIds}
           campaignCompletedCount={studio.campaignCompletedCount}
-          campaignTotalCount={studio.campaignStagesCount}
           isCampaignAllCompleted={studio.isCampaignAllCompleted}
-          isCampaignReplayInProgress={studio.isCampaignReplayInProgress}
-          localLevelsCount={studio.levels.length}
-          onContinueCampaign={studio.handleContinueCampaign}
+          onOpenAppMenu={studio.handleOpenAppMenu}
+          onPlayCampaignStage={(stage) => {
+            void studio.launchCampaignStage(stage);
+          }}
           onReplayCampaignFromStart={studio.handleReplayCampaignFromStart}
           onOpenCampaignStages={studio.handleOpenCampaignModal}
-          onOpenCommunity={studio.handleOpenCommunityModal}
-          onOpenWorkshop={() => {
-            void studio.handleOpenWorkshop();
-          }}
-          onOpenAchievements={studio.handleOpenAchievementsFromStart}
-          onOpenSettings={studio.handleOpenAppSettingsFromStart}
         />
       ) : (
         <>
@@ -206,6 +202,9 @@ export const GameStudioScreen: React.FC = () => {
       <AppMenuModal
         visible={studio.appMenuOpen}
         onClose={() => studio.setAppMenuOpen(false)}
+        onGoHome={() => {
+          void studio.handleReturnHomeFromMenu();
+        }}
         onOpenLevelsHub={studio.handleOpenLevelsHubFromMenu}
         onOpenLevelEditor={() => {
           void studio.handleOpenLevelEditorFromMenu();

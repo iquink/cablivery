@@ -92,24 +92,12 @@ export interface Translations {
   };
 
   readonly startScreen: {
-    readonly tagline: string;
-    readonly campaignTitle: string;
-    readonly campaignSubtitle: string;
-    readonly campaignProgressBadge: (
-      completed: number,
-      total: number,
-    ) => string;
     readonly campaignStartBtn: string;
     readonly campaignContinueBtn: string;
     readonly campaignReplayBtn: string;
-    readonly campaignStagesBtn: string;
-    readonly communityTitle: string;
-    readonly communitySubtitle: string;
-    readonly workshopTitle: string;
-    readonly workshopSubtitle: string;
-    readonly workshopCountBadge: (count: number) => string;
-    readonly achievementsBtn: string;
-    readonly settingsBtn: string;
+    readonly stageCompletedA11y: (order: number, title: string) => string;
+    readonly stageCurrentA11y: (order: number, title: string) => string;
+    readonly stageUpcomingA11y: (order: number, title: string) => string;
   };
 
   readonly levelsHub: {
@@ -201,6 +189,7 @@ export interface Translations {
 
   readonly appMenu: {
     readonly title: string;
+    readonly homeBtn: string;
     readonly continueTitle: string;
     readonly continueSubtitle: string;
     readonly levelsTitle: string;
@@ -497,24 +486,14 @@ const RU_TRANSLATIONS: Translations = {
   },
 
   startScreen: {
-    tagline: 'ИЗОМЕТРИЧЕСКАЯ ПРОКЛАДКА КАБЕЛЯ И СТУДИЯ УРОВНЕЙ',
-    campaignTitle: 'КАМПАНИЯ',
-    campaignSubtitle:
-      'Последовательные этапы от базового контура до туннелей и строгой сметы',
-    campaignProgressBadge: (completed, total) => `ЭТАПЫ: ${completed}/${total}`,
-    campaignStartBtn: 'НАЧАТЬ КАМПАНИЮ',
+    campaignStartBtn: 'СТАРТ',
     campaignContinueBtn: 'ПРОДОЛЖИТЬ',
-    campaignReplayBtn: 'ПРОЙТИ СНАЧАЛА',
-    campaignStagesBtn: 'ЭТАПЫ',
-    communityTitle: 'КОМЬЮНИТИ',
-    communitySubtitle:
-      'Онлайн-каталог уровней игроков, предпросмотр карт и обмен ссылками',
-    workshopTitle: 'РЕДАКТОР УРОВНЕЙ',
-    workshopSubtitle:
-      'Конструктор карт, мои уровни, коды CABLIVERY:... и публикация',
-    workshopCountBadge: (count) => `КАРТ: ${count}`,
-    achievementsBtn: 'ДОСТИЖЕНИЯ',
-    settingsBtn: 'НАСТРОЙКИ',
+    campaignReplayBtn: 'ПРОЙТИ ЗАНОВО',
+    stageCompletedA11y: (order, title) =>
+      `Пройденный этап ${order}: ${title}`,
+    stageCurrentA11y: (order, title) => `Текущий этап ${order}: ${title}`,
+    stageUpcomingA11y: (order, title) =>
+      `Предстоящий этап ${order}: ${title}`,
   },
 
   levelsHub: {
@@ -660,6 +639,7 @@ const RU_TRANSLATIONS: Translations = {
 
   appMenu: {
     title: 'CABLIVERY · МЕНЮ',
+    homeBtn: 'ДОМОЙ',
     continueTitle: 'ПРОДОЛЖИТЬ',
     continueSubtitle: 'Вернуться в текущий уровень или редактор',
     levelsTitle: 'УРОВНИ',
@@ -981,25 +961,12 @@ const EN_TRANSLATIONS: Translations = {
   },
 
   startScreen: {
-    tagline: 'ISOMETRIC CABLE-ROUTING PUZZLE & LEVEL STUDIO',
-    campaignTitle: 'CAMPAIGN',
-    campaignSubtitle:
-      'Progressive stages from basic circuits to tunnels and strict budgets',
-    campaignProgressBadge: (completed, total) =>
-      `STAGES: ${completed}/${total}`,
-    campaignStartBtn: 'START CAMPAIGN',
+    campaignStartBtn: 'START',
     campaignContinueBtn: 'CONTINUE',
     campaignReplayBtn: 'REPLAY FROM START',
-    campaignStagesBtn: 'STAGES',
-    communityTitle: 'COMMUNITY',
-    communitySubtitle:
-      'Online player levels catalog, map preview, and link sharing',
-    workshopTitle: 'LEVEL EDITOR',
-    workshopSubtitle:
-      'Map builder, local library, CABLIVERY:... codes, and publishing',
-    workshopCountBadge: (count) => `MAPS: ${count}`,
-    achievementsBtn: 'ACHIEVEMENTS',
-    settingsBtn: 'SETTINGS',
+    stageCompletedA11y: (order, title) => `Completed stage ${order}: ${title}`,
+    stageCurrentA11y: (order, title) => `Current stage ${order}: ${title}`,
+    stageUpcomingA11y: (order, title) => `Upcoming stage ${order}: ${title}`,
   },
 
   levelsHub: {
@@ -1145,6 +1112,7 @@ const EN_TRANSLATIONS: Translations = {
 
   appMenu: {
     title: 'CABLIVERY · MENU',
+    homeBtn: 'HOME',
     continueTitle: 'CONTINUE',
     continueSubtitle: 'Return to your current level or editor',
     levelsTitle: 'LEVELS',

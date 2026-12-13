@@ -709,6 +709,14 @@ export function useGameStudio() {
     setAppMenuOpen(true);
   }, []);
 
+  /** Закрывает меню, сохраняет несохранённый черновик и возвращает на стартовый экран с трассой кампании. */
+  const handleReturnHomeFromMenu = useCallback(async () => {
+    setAppMenuOpen(false);
+    await flushPendingSave();
+    setSelectedPortalColor(null);
+    setActiveScreen('START');
+  }, [flushPendingSave]);
+
   const handleOpenAppSettingsFromMenu = useCallback(() => {
     setAppMenuOpen(false);
     setSettingsOpenedFromMenu(true);
@@ -1228,10 +1236,11 @@ export function useGameStudio() {
   ]);
 
   const resolveContextLevelsTab = useCallback((): LevelsHubTab => {
+    if (activeScreen === 'START') return 'CAMPAIGN';
     if (mode === 'EDIT' || levelSource === 'local') return 'MY_LEVELS';
     if (levelSource === 'community') return 'COMMUNITY';
     return 'CAMPAIGN';
-  }, [mode, levelSource]);
+  }, [activeScreen, mode, levelSource]);
 
   const openLevelsHubWithTab = useCallback(
     async (tab: LevelsHubTab, fromMenu: boolean) => {
@@ -1596,6 +1605,7 @@ export function useGameStudio() {
     handleOpenWorkshop,
     handleOpenLevelEditorFromMenu,
     handleOpenAppMenu,
+    handleReturnHomeFromMenu,
     handleOpenAppSettingsFromMenu,
     handleOpenAppSettingsFromStart,
     handleCloseAppSettings,

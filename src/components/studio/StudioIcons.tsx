@@ -742,3 +742,37 @@ export const PlayTriangleIcon: React.FC<{
     />
   </Svg>
 );
+
+/** Геометрическая иконка домика в стиле Swiss для кнопки «Домой» в шапке бургер-меню. */
+export const HomeIcon: React.FC<{
+  readonly color?: string;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, size = 14 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M 2.2 7.6 L 8 2.6 L 13.8 7.6"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    />
+    <Path
+      d="M 4 6.6 L 4 13.4 L 12 13.4 L 12 6.6"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    />
+    <Line
+      x1={8}
+      y1={13.4}
+      x2={8}
+      y2={9.4}
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="square"
+    />
+  </Svg>
+);

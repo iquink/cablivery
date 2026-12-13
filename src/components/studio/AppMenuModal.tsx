@@ -6,6 +6,7 @@ import { ModalShell } from './ModalShell';
 import {
   FolderListIcon,
   GearIcon,
+  HomeIcon,
   PlayTriangleIcon,
   TrophyIcon,
   WorkshopGridIcon,
@@ -14,6 +15,7 @@ import {
 export interface AppMenuModalProps {
   readonly visible: boolean;
   readonly onClose: () => void;
+  readonly onGoHome: () => void;
   readonly onOpenLevelsHub: () => void;
   readonly onOpenLevelEditor: () => void;
   readonly onOpenAchievements: () => void;
@@ -21,13 +23,14 @@ export interface AppMenuModalProps {
 }
 
 /**
- * Главное меню Cablivery, открываемое поверх текущего контекста (игровой сессии или редактора)
- * кнопкой `☰ CABLIVERY` в шапке. Содержит ровно 5 пунктов:
- * 1) Продолжить, 2) Уровни, 3) Редактор уровней, 4) Достижения, 5) Настройки.
+ * Главное меню Cablivery, открываемое поверх текущего контекста (стартового экрана, игры или редактора)
+ * кнопкой `☰ CABLIVERY` в шапке. В правом верхнем углу слева от крестика `×` расположена кнопка «Домой»,
+ * а внутри списка — 5 основных пунктов: 1) Продолжить, 2) Уровни, 3) Редактор уровней, 4) Достижения, 5) Настройки.
  */
 export const AppMenuModal: React.FC<AppMenuModalProps> = ({
   visible,
   onClose,
+  onGoHome,
   onOpenLevelsHub,
   onOpenLevelEditor,
   onOpenAchievements,
@@ -42,6 +45,20 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
       animationType="fade"
       title={t.appMenu.title}
       onClose={onClose}
+      headerRightExtra={
+        <Pressable
+          onPress={onGoHome}
+          accessibilityRole="button"
+          accessibilityLabel={t.appMenu.homeBtn}
+          style={({ pressed }) => [
+            styles.homeHeaderBtn,
+            pressed && styles.btnPressed,
+          ]}
+        >
+          <HomeIcon color={shellTheme.textPrimary} size={13} />
+          <Text style={styles.homeHeaderBtnText}>{t.appMenu.homeBtn}</Text>
+        </Pressable>
+      }
       scrollable
       contentContainerStyle={styles.menuBody}
     >
@@ -145,6 +162,23 @@ function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
     btnPressed: {
       opacity: 0.74,
+    },
+    homeHeaderBtn: {
+      height: 28,
+      paddingHorizontal: 8,
+      borderWidth: 2,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surfaceSubtle,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 4,
+    },
+    homeHeaderBtnText: {
+      fontSize: 10,
+      fontWeight: '900',
+      letterSpacing: 0.5,
+      color: shell.textPrimary,
     },
     menuBody: {
       padding: 14,
