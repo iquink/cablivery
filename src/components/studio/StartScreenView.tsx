@@ -18,7 +18,6 @@ import Svg, {
 import { CampaignLevelEntry } from '../../core';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
-import { APP_HEADER_METRICS } from './StudioHeader';
 import { MenuBurgerIcon } from './StudioIcons';
 
 /** Укрупнённые размеры узлов трассы и главной кнопки действия в стиле Swiss. */
@@ -274,7 +273,8 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
     );
 
     const maxDx = Math.min(72, Math.max(40, w * 0.21));
-    const baseSign = currentIndex % 2 === 0 ? 1 : -1;
+    // Горизонтально отзеркаленная полярность зигзага (строго по вертикали, без наклона всей схемы)
+    const baseSign = currentIndex % 2 === 0 ? -1 : 1;
 
     const nodes: PositionedRouteNode[] = [];
     for (let idx = windowStart; idx <= windowEnd; idx += 1) {
@@ -447,22 +447,6 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
 
   return (
     <View style={styles.root}>
-      {/* Единая компактная шапка только с бургер-меню ☰ CABLIVERY */}
-      <View style={styles.topBar}>
-        <Pressable
-          onPress={onOpenAppMenu}
-          accessibilityRole="button"
-          accessibilityLabel={t.header.brandMenuA11y}
-          style={({ pressed }) => [
-            styles.brandBadge,
-            pressed && styles.btnPressed,
-          ]}
-        >
-          <MenuBurgerIcon color={shellTheme.brandBadgeText} size={11} />
-          <Text style={styles.brandBadgeText}>CABLIVERY</Text>
-        </Pressable>
-      </View>
-
       {/* Полотно вертикальной кабельной трассы кампании (обрезается строго по краям экрана) */}
       <View style={styles.routeCanvas} onLayout={handleCanvasLayout}>
         {currentStage ? (
@@ -926,6 +910,20 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
           </View>
         )}
       </View>
+
+      {/* Плавающая кнопка меню ☰ CABLIVERY в верхнем левом углу поверх трассы (без полосы шапки и разделителя) */}
+      <Pressable
+        onPress={onOpenAppMenu}
+        accessibilityRole="button"
+        accessibilityLabel={t.header.brandMenuA11y}
+        style={({ pressed }) => [
+          styles.brandBadge,
+          pressed && styles.btnPressed,
+        ]}
+      >
+        <MenuBurgerIcon color={shellTheme.brandBadgeText} size={15} />
+        <Text style={styles.brandBadgeText}>CABLIVERY</Text>
+      </Pressable>
     </View>
   );
 };
@@ -935,34 +933,29 @@ function createStyles(shell: ShellTheme) {
     root: {
       flex: 1,
       backgroundColor: shell.bg,
+      position: 'relative',
     },
     btnPressed: {
       opacity: 0.74,
     },
-    topBar: {
-      minHeight: APP_HEADER_METRICS.minHeight,
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: APP_HEADER_METRICS.paddingHorizontal,
-      paddingVertical: APP_HEADER_METRICS.paddingVertical,
-      borderBottomWidth: APP_HEADER_METRICS.borderBottomWidth,
-      borderBottomColor: shell.borderStrong,
-      backgroundColor: shell.bg,
-    },
     brandBadge: {
+      position: 'absolute',
+      top: 10,
+      left: 14,
+      zIndex: 10,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
-      paddingVertical: APP_HEADER_METRICS.brandPaddingVertical,
-      paddingHorizontal: APP_HEADER_METRICS.brandPaddingHorizontal,
+      gap: 7,
+      paddingVertical: 9,
+      paddingHorizontal: 14,
       backgroundColor: shell.brandBadgeBg,
-      borderWidth: 2,
+      borderWidth: 2.2,
       borderColor: shell.brandBadgeBorder,
     },
     brandBadgeText: {
-      fontSize: APP_HEADER_METRICS.brandFontSize,
+      fontSize: 13.5,
       fontWeight: '900',
-      letterSpacing: APP_HEADER_METRICS.brandLetterSpacing,
+      letterSpacing: 1.2,
       color: shell.brandBadgeText,
     },
     routeCanvas: {
