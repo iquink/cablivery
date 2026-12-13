@@ -18,15 +18,20 @@
 import {
   CAMPAIGN_LEVELS,
   CampaignLevelEntry,
+  MAX_GRID_SIZE,
+  applyEditorTileTapWithShift,
   areAllRepeatersConnected,
+  createBlankLevel,
   createGameStateFromLevel,
   cropLevelToUsedBounds,
+  decodeBase64ToUtf8,
   decodeLevel,
   encodeLevel,
   isExitChannelSatisfied,
   makeEdgeKey,
   movePlayer,
   placePortal,
+  resizeLevelGrid,
   samePos,
   toggleSpool,
   undoGame,
@@ -51,6 +56,7 @@ interface StageExpectation {
   readonly ablations?: readonly LevelAblation[];
   readonly requiredEvents?: readonly GameStepEvent[];
   readonly requiresSpoolDrop?: boolean;
+  readonly requiresCableStepOver?: boolean;
   readonly requiresCableJacks?: boolean;
   readonly requiresSingleConnectedFloor?: boolean;
   readonly naiveRouteMustFail?: boolean;
@@ -58,9 +64,6 @@ interface StageExpectation {
   readonly bareWithoutMonstersMustCutCable?: boolean;
   readonly expectedCode?: string;
 }
-
-const COMPACT_STAGE_03_CODE =
-  'CABLIVERY:eyJ2IjoxLCJuIjoiMDMgwrcgU3Bvb2wgU3RhbmQiLCJ3IjozLCJoIjozLCJ0IjpbWzEsMF0sWzIsMF0sWzAsMV0sWzEsMV0sWzIsMV0sWzEsMl1dLCJlIjpbIjEsMC0yLDAiLCIxLDAtMSwxIiwiMiwwLTIsMSIsIjAsMS0xLDEiLCIxLDEtMiwxIiwiMSwxLTEsMiJdLCJwIjpbMSwwXSwieCI6WzAsMV0sImMiOltbMSwxXV0sInIiOltbMiwxXV0sInNzIjpbWzIsMF1dfQ==';
 
 const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
   'campaign-01': {
@@ -78,13 +81,6 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     naiveRouteMustFail: true,
   },
   'campaign-03': {
-    expectedCode: COMPACT_STAGE_03_CODE,
-    ablations: [
-      {
-        name: 'без монтажной стойки (spoolStands = [])',
-        patch: (lvl) => ({ ...lvl, spoolStands: [] }),
-      },
-    ],
     requiredEvents: ['SPOOL_DROPPED', 'PUSHED_CRATE', 'SPOOL_PICKED'],
     requiresSpoolDrop: true,
     naiveRouteMustFail: true,
@@ -92,16 +88,13 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
   'campaign-04': {
     ablations: [
       {
-        name: 'без монтажной стойки (spoolStands = [])',
-        patch: (lvl) => ({ ...lvl, spoolStands: [] }),
-      },
-      {
         name: 'без нажимной плиты B (pressurePlates = [])',
         patch: (lvl) => ({ ...lvl, pressurePlates: [] }),
       },
     ],
     requiredEvents: ['SPOOL_DROPPED', 'PUSHED_CRATE', 'SPOOL_PICKED'],
     requiresSpoolDrop: true,
+    requiresCableStepOver: true,
     naiveRouteMustFail: true,
   },
   'campaign-05': {
@@ -176,14 +169,9 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     naiveRouteMustFail: true,
   },
   'campaign-12': {
-    ablations: [
-      {
-        name: 'без монтажной стойки (spoolStands = [])',
-        patch: (lvl) => ({ ...lvl, spoolStands: [] }),
-      },
-    ],
     requiredEvents: ['SPOOL_DROPPED', 'SPOOL_PICKED'],
     requiresSpoolDrop: true,
+    requiresCableStepOver: true,
     naiveRouteMustFail: true,
   },
   'campaign-13': {
@@ -505,10 +493,19 @@ export function verifyCampaignStage(
   }
   if (expectation.requiresSpoolDrop) {
     const toggleCount = res.actions.filter((a) => a.type === 'TOGGLE_SPOOL').length;
-    if (toggleCount < 2 || !trace.steppedOverOwnCableHandsFree) {
-      fail('стойка катушки или перешагивание кабеля налегке не задействованы');
+    if (toggleCount < 2) {
+      fail('свободный сброс и подбор катушки не задействованы');
+    } else if (
+      expectation.requiresCableStepOver &&
+      !trace.steppedOverOwnCableHandsFree
+    ) {
+      fail('перешагивание собственного кабеля налегке не задействовано');
     } else {
-      ok('стойка катушки и проход налегке поверх кабеля задействованы');
+      ok(
+        expectation.requiresCableStepOver
+          ? 'свободный сброс катушки и проход налегке поверх кабеля задействованы'
+          : 'свободный сброс и подбор катушки задействованы',
+      );
     }
   }
 
@@ -942,12 +939,425 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     );
   }
 
+  // 7. Свободный сброс катушки без стойки, перешагивание кабеля налегке, совместимость со старыми кодами (ss) + Undo
+  {
+    const freeDropLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 1 },
+      spoolStands: [],
+    });
+    let st = createGameStateFromLevel(freeDropLvl);
+    st = movePlayer(st, 'DOWN_RIGHT'); // (0,0) -> (1,0), кабель 1 м
+    const beforeDropKey = stateKey(st);
+    const dropped = toggleSpool(st);
+    const walkedOverCable = movePlayer(dropped, 'UP_LEFT'); // (1,0) -> (0,0) поверх кабеля налегке
+    const returned = movePlayer(walkedOverCable, 'DOWN_RIGHT'); // обратно на (1,0)
+    const picked = toggleSpool(returned);
+    const undoneToBeforeDrop = undoGame(undoGame(undoGame(undoGame(picked))));
+
+    check(
+      !dropped.hasSpool &&
+        samePos(dropped.spoolPos, { x: 1, y: 0 }) &&
+        samePos(walkedOverCable.playerPos, { x: 0, y: 0 }) &&
+        walkedOverCable.cableLength === 1 &&
+        picked.hasSpool &&
+        picked.spoolPos === null &&
+        stateKey(undoneToBeforeDrop) === beforeDropKey,
+      'катушка свободно сбрасывается и подбирается на обычной плитке без стойки (Undo обратим)',
+    );
+
+    // Старый код с полем `ss` (устаревшие стойки) декодируется безопасно и не блокирует ящик и порталы
+    const legacyCode = encodeLevel(
+      buildRectTestLevel(4, 2, {
+        playerStart: { x: 0, y: 0 },
+        exitPos: { x: 3, y: 1 },
+        portalGunPos: { x: 0, y: 1 },
+        crates: [{ id: 'leg-c1', pos: { x: 1, y: 0 } }],
+        spoolStands: [
+          { x: 2, y: 0 },
+          { x: 2, y: 1 },
+        ],
+      }),
+      'Legacy',
+    );
+    const legacyDecoded = decodeLevel(legacyCode);
+    const legStart = createGameStateFromLevel(legacyDecoded.data);
+    // Ящик свободно задвигается на клетку устаревшей стойки (2,0)
+    const legPushed = movePlayer(legStart, 'DOWN_RIGHT');
+    // Портал свободно ставится на клетку устаревшей стойки (2,1)
+    const legPickedGun = movePlayer(legStart, 'DOWN_LEFT');
+    const legPortal = placePortal(legPickedGun, 'ORANGE', { x: 2, y: 1 });
+    check(
+      legacyDecoded.data.spoolStands.length === 2 &&
+        samePos(legPushed.crates[0].pos, { x: 2, y: 0 }) &&
+        samePos(legPortal.portals.orange, { x: 2, y: 1 }),
+      'устаревшие коды со стойками (`ss`) декодируются без падений и не блокируют ящики и порталы',
+    );
+  }
+
+  // 8. Проход ящика сквозь клетку с репитером (без ложной активации) + запрет на кабель и катушку + Undo
+  {
+    const crateRepLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 1 },
+      crates: [{ id: 'c1', pos: { x: 1, y: 0 } }],
+      repeaters: [{ x: 2, y: 0 }],
+    });
+    const r0 = createGameStateFromLevel(crateRepLvl);
+    // Шаг 1: толкаем ящик с (1,0) на репитер (2,0) — репитер остаётся НЕ подключён
+    const r1 = movePlayer(r0, 'DOWN_RIGHT');
+    // Шаг 2: толкаем ящик дальше с репитера (2,0) на (3,0), игрок с катушкой встаёт на (2,0) — репитер подключается
+    const r2 = movePlayer(r1, 'DOWN_RIGHT');
+    const rUndone1 = undoGame(r2);
+    const rUndone0 = undoGame(rUndone1);
+
+    check(
+      r1.lastEvent === 'PUSHED_CRATE' &&
+        samePos(r1.crates[0].pos, { x: 2, y: 0 }) &&
+        !r1.repeaters[0].isConnected &&
+        r2.lastEvent === 'PUSHED_CRATE' &&
+        samePos(r2.crates[0].pos, { x: 3, y: 0 }) &&
+        samePos(r2.playerPos, { x: 2, y: 0 }) &&
+        r2.repeaters[0].isConnected &&
+        !rUndone1.repeaters[0].isConnected &&
+        samePos(rUndone1.crates[0].pos, { x: 2, y: 0 }) &&
+        stateKey(rUndone0) === stateKey(r0),
+      'ящик проходит сквозь репитер без ложного подключения; игрок с катушкой запитывает его; Undo обратим',
+    );
+
+    // Запрет толкать ящик на проложенный кабель и на сброшенную катушку сохраняется
+    const blockCrateLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 3, y: 0 },
+      exitPos: { x: 3, y: 1 },
+      crates: [{ id: 'c1', pos: { x: 1, y: 0 } }],
+    });
+    let bSt = createGameStateFromLevel(blockCrateLvl);
+    bSt = movePlayer(bSt, 'UP_LEFT'); // (3,0) -> (2,0), кабель на (3,0)-(2,0)
+    bSt = toggleSpool(bSt); // сбрасываем катушку на (2,0)
+    bSt = movePlayer(bSt, 'DOWN_LEFT'); // (2,1)
+    bSt = movePlayer(bSt, 'UP_LEFT'); // (1,1)
+    bSt = movePlayer(bSt, 'UP_LEFT'); // (0,1)
+    bSt = movePlayer(bSt, 'UP_RIGHT'); // (0,0) — слева от ящика (1,0), справа от ящика (2,0) с кабелем и катушкой
+    const blockedPush = movePlayer(bSt, 'DOWN_RIGHT');
+    check(
+      blockedPush === bSt && samePos(blockedPush.crates[0].pos, { x: 1, y: 0 }),
+      'инвариант сохранён: ящик нельзя толкнуть на кабель или сброшенную катушку',
+    );
+
+    // Кодек сохраняет стартовый ящик поверх репитера без потери репитера
+    const startOverlapLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 1 },
+      crates: [{ id: 'c1', pos: { x: 2, y: 0 } }],
+      repeaters: [{ x: 2, y: 0 }],
+    });
+    const overlapDecoded = decodeLevel(encodeLevel(startOverlapLvl, 'Overlap'));
+    check(
+      overlapDecoded.data.crates.length === 1 &&
+        overlapDecoded.data.repeaters.length === 1 &&
+        samePos(overlapDecoded.data.crates[0].pos, { x: 2, y: 0 }) &&
+        samePos(overlapDecoded.data.repeaters[0], { x: 2, y: 0 }),
+      'encodeLevel -> decodeLevel сохраняет ящик поверх репитера без потерь',
+    );
+  }
+
+  // 9. Сетка до 20×20: MAX_GRID_SIZE, ресайз, авторасширение, обрезка и круговой кодек
+  {
+    const base = createBlankLevel(19, 19);
+    const expanded = applyEditorTileTapWithShift(base, 'TILE', { x: 18, y: 18 });
+    const capped = applyEditorTileTapWithShift(expanded.level, 'TILE', { x: 19, y: 19 });
+    const resized20 = resizeLevelGrid(createBlankLevel(6, 6), 25, 25);
+
+    const sparse20 = buildRectTestLevel(20, 20, {
+      tiles: [
+        { x: 2, y: 2 },
+        { x: 3, y: 2 },
+        { x: 3, y: 3 },
+      ],
+      edges: [
+        makeEdgeKey({ x: 2, y: 2 }, { x: 3, y: 2 }),
+        makeEdgeKey({ x: 3, y: 2 }, { x: 3, y: 3 }),
+      ],
+      playerStart: { x: 2, y: 2 },
+      exitPos: { x: 3, y: 3 },
+    });
+    const croppedSparse = cropLevelToUsedBounds(sparse20);
+
+    const dense20 = buildRectTestLevel(20, 20, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 19, y: 19 },
+      repeaters: [
+        { x: 5, y: 5 },
+        { x: 14, y: 14 },
+      ],
+      crates: [{ id: 'c20', pos: { x: 10, y: 10 } }],
+    });
+    const denseDecoded = decodeLevel(encodeLevel(dense20, 'Dense 20x20'));
+
+    check(
+      MAX_GRID_SIZE === 20 &&
+        expanded.level.width === 20 &&
+        expanded.level.height === 20 &&
+        capped.level.width === 20 &&
+        capped.level.height === 20 &&
+        resized20.width === 20 &&
+        resized20.height === 20 &&
+        croppedSparse.width === 2 &&
+        croppedSparse.height === 2 &&
+        denseDecoded.data.width === 20 &&
+        denseDecoded.data.height === 20 &&
+        denseDecoded.data.tiles.length === 400 &&
+        denseDecoded.data.edges.length === 760,
+      'сетка 20×20: авторасширение, зажим MAX_GRID_SIZE=20, обрезка границ и кодек 400 плиток / 760 рёбер OK',
+    );
+  }
+
   return okAll;
+}
+
+/**
+ * Замеряет реальный объём данных уровней 20×20 (длина кода `CABLIVERY:...`, размер UTF-8 JSON
+ * и оценка веса строки в PostgreSQL / Supabase `public.community_levels`) для пустой/разреженной,
+ * средней и плотной застройки до и после `cropLevelToUsedBounds`.
+ */
+export function runGrid20StorageBenchmark(): void {
+  const sampleUuid = '550e8400-e29b-41d4-a716-446655440000';
+  const buildFromTileSet = (
+    tileCoords: [number, number][],
+    overrides: Partial<LevelData> = {},
+  ): LevelData => {
+    const set = new Set(tileCoords.map(([x, y]) => `${x},${y}`));
+    const tiles: GridPos[] = tileCoords.map(([x, y]) => ({ x, y }));
+    const edges: EdgeKey[] = [];
+    for (const [x, y] of tileCoords) {
+      if (set.has(`${x + 1},${y}`)) {
+        edges.push(makeEdgeKey({ x, y }, { x: x + 1, y }));
+      }
+      if (set.has(`${x},${y + 1}`)) {
+        edges.push(makeEdgeKey({ x, y }, { x, y: y + 1 }));
+      }
+    }
+    return {
+      width: 20,
+      height: 20,
+      tiles,
+      edges,
+      barriers: [],
+      playerStart: tiles[0] ?? null,
+      exitPos: tiles[tiles.length - 1] ?? null,
+      exitChannel: null,
+      portalGunPos: null,
+      crates: [],
+      walls: [],
+      monsters: [],
+      repeaters: [],
+      spoolStands: [],
+      pressurePlates: [],
+      maxCableLength: null,
+      hardcoreMode: false,
+      ...overrides,
+    };
+  };
+
+  // 1. Пустая/минимальная на холсте 20×20 (4 плитки в углу, с пустым полем вокруг)
+  const minimalRaw = buildFromTileSet(
+    [
+      [8, 8],
+      [9, 8],
+      [8, 9],
+      [9, 9],
+    ],
+    { playerStart: { x: 8, y: 8 }, exitPos: { x: 9, y: 9 } },
+  );
+
+  // 2. Разреженная 20×20 (периметр + коридор по диагонали = ~56 плиток на полный габарит 20×20)
+  const sparseCoords: [number, number][] = [];
+  for (let i = 0; i < 20; i += 1) sparseCoords.push([i, 0]);
+  for (let j = 1; j < 20; j += 1) sparseCoords.push([19, j]);
+  for (let i = 1; i < 19; i += 2) sparseCoords.push([i, i]);
+  const sparseRaw = buildFromTileSet(sparseCoords, {
+    playerStart: { x: 0, y: 0 },
+    exitPos: { x: 19, y: 19 },
+    repeaters: [
+      { x: 10, y: 0 },
+      { x: 19, y: 10 },
+    ],
+    crates: [{ id: 's1', pos: { x: 5, y: 0 } }],
+    portalGunPos: { x: 1, y: 0 },
+    monsters: [{ id: 'sm1', pos: { x: 19, y: 5 }, dir: 'DOWN_LEFT' }],
+  });
+
+  // 3. Средняя 20×20 (сетка комнат и коридоров ~180 плиток)
+  const mediumSet = new Set<string>();
+  const mediumCoords: [number, number][] = [];
+  const addMed = (x: number, y: number) => {
+    const k = `${x},${y}`;
+    if (!mediumSet.has(k)) {
+      mediumSet.add(k);
+      mediumCoords.push([x, y]);
+    }
+  };
+  for (let y = 0; y < 20; y += 1) {
+    for (let x = 0; x < 20; x += 1) {
+      if (y % 4 === 0 || x % 5 === 0 || (x < 6 && y < 6) || (x > 13 && y > 13)) {
+        addMed(x, y);
+      }
+    }
+  }
+  const mediumRaw = buildFromTileSet(mediumCoords, {
+    playerStart: { x: 0, y: 0 },
+    exitPos: { x: 19, y: 19 },
+    exitChannel: 'A',
+    portalGunPos: { x: 2, y: 0 },
+    barriers: [
+      { key: makeEdgeKey({ x: 5, y: 0 }, { x: 6, y: 0 }), channel: 'A' },
+      { key: makeEdgeKey({ x: 10, y: 4 }, { x: 11, y: 4 }), channel: 'B' },
+      { key: makeEdgeKey({ x: 15, y: 12 }, { x: 16, y: 12 }), channel: 'C' },
+      { key: makeEdgeKey({ x: 18, y: 19 }, { x: 19, y: 19 }), channel: 'A' },
+    ],
+    walls: [
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+      { x: 2, y: 3 },
+      { x: 16, y: 16 },
+      { x: 17, y: 16 },
+      { x: 16, y: 17 },
+    ],
+    crates: [
+      { id: 'mc1', pos: { x: 1, y: 4 } },
+      { id: 'mc2', pos: { x: 5, y: 8 } },
+      { id: 'mc3', pos: { x: 10, y: 12 } },
+      { id: 'mc4', pos: { x: 15, y: 16 } },
+    ],
+    repeaters: [
+      { x: 5, y: 0 },
+      { x: 0, y: 12 },
+      { x: 15, y: 4 },
+      { x: 15, y: 19 },
+    ],
+    pressurePlates: [
+      { pos: { x: 4, y: 4 }, channel: 'A' },
+      { pos: { x: 10, y: 8 }, channel: 'B' },
+      { pos: { x: 15, y: 8 }, channel: 'C' },
+      { pos: { x: 18, y: 15 }, channel: 'A' },
+    ],
+    monsters: [
+      { id: 'mm1', pos: { x: 10, y: 0 }, dir: 'DOWN_RIGHT' },
+      { id: 'mm2', pos: { x: 5, y: 16 }, dir: 'UP_RIGHT' },
+      { id: 'mm3', pos: { x: 19, y: 8 }, dir: 'DOWN_LEFT' },
+    ],
+    maxCableLength: 64,
+    hardcoreMode: true,
+  });
+
+  // 4. Плотная 20×20 (все 400 плиток, все 760 рёбер, насыщена стенами/барьерами/объектами)
+  const denseWalls: GridPos[] = [];
+  for (let i = 2; i < 18; i += 2) {
+    denseWalls.push({ x: i, y: 3 }, { x: i, y: 9 }, { x: i, y: 15 });
+  }
+  const denseRaw = buildRectTestLevel(20, 20, {
+    playerStart: { x: 0, y: 0 },
+    exitPos: { x: 19, y: 19 },
+    exitChannel: 'C',
+    portalGunPos: { x: 1, y: 0 },
+    walls: denseWalls,
+    barriers: [
+      { key: makeEdgeKey({ x: 4, y: 0 }, { x: 5, y: 0 }), channel: 'A' },
+      { key: makeEdgeKey({ x: 9, y: 0 }, { x: 10, y: 0 }), channel: 'B' },
+      { key: makeEdgeKey({ x: 14, y: 0 }, { x: 15, y: 0 }), channel: 'C' },
+      { key: makeEdgeKey({ x: 4, y: 6 }, { x: 5, y: 6 }), channel: 'A' },
+      { key: makeEdgeKey({ x: 9, y: 6 }, { x: 10, y: 6 }), channel: 'B' },
+      { key: makeEdgeKey({ x: 14, y: 6 }, { x: 15, y: 6 }), channel: 'C' },
+      { key: makeEdgeKey({ x: 4, y: 12 }, { x: 5, y: 12 }), channel: 'A' },
+      { key: makeEdgeKey({ x: 9, y: 12 }, { x: 10, y: 12 }), channel: 'B' },
+      { key: makeEdgeKey({ x: 14, y: 12 }, { x: 15, y: 12 }), channel: 'C' },
+      { key: makeEdgeKey({ x: 18, y: 19 }, { x: 19, y: 19 }), channel: 'C' },
+    ],
+    crates: Array.from({ length: 10 }, (_, i) => ({
+      id: `dc${i}`,
+      pos: { x: 1 + i, y: 5 },
+    })),
+    repeaters: Array.from({ length: 10 }, (_, i) => ({
+      x: 1 + i,
+      y: 11,
+    })),
+    pressurePlates: [
+      { pos: { x: 1, y: 1 }, channel: 'A' },
+      { pos: { x: 5, y: 1 }, channel: 'A' },
+      { pos: { x: 9, y: 1 }, channel: 'B' },
+      { pos: { x: 13, y: 1 }, channel: 'B' },
+      { pos: { x: 1, y: 17 }, channel: 'C' },
+      { pos: { x: 5, y: 17 }, channel: 'C' },
+      { pos: { x: 9, y: 17 }, channel: 'A' },
+      { pos: { x: 13, y: 17 }, channel: 'B' },
+    ],
+    monsters: [
+      { id: 'dm1', pos: { x: 3, y: 7 }, dir: 'DOWN_RIGHT' },
+      { id: 'dm2', pos: { x: 7, y: 7 }, dir: 'UP_LEFT' },
+      { id: 'dm3', pos: { x: 11, y: 7 }, dir: 'DOWN_RIGHT' },
+      { id: 'dm4', pos: { x: 3, y: 13 }, dir: 'UP_RIGHT' },
+      { id: 'dm5', pos: { x: 11, y: 13 }, dir: 'DOWN_LEFT' },
+      { id: 'dm6', pos: { x: 17, y: 17 }, dir: 'UP_LEFT' },
+    ],
+    maxCableLength: 180,
+    hardcoreMode: true,
+  });
+
+  const cases: { readonly name: string; readonly level: LevelData }[] = [
+    { name: 'Пустая/минимальная 20×20 (4 плитки)', level: minimalRaw },
+    { name: 'Разреженная 20×20 (~48 плиток)', level: sparseRaw },
+    { name: 'Средняя 20×20 (~179 плиток)', level: mediumRaw },
+    { name: 'Плотная 20×20 (400 плиток, 760 рёбер)', level: denseRaw },
+  ];
+
+  const utf8ByteLength = (str: string): number => {
+    let bytes = 0;
+    for (let i = 0; i < str.length; i += 1) {
+      const code = str.charCodeAt(i);
+      if (code <= 0x7f) bytes += 1;
+      else if (code <= 0x7ff) bytes += 2;
+      else if (code >= 0xd800 && code <= 0xdbff) {
+        bytes += 4;
+        i += 1;
+      } else bytes += 3;
+    }
+    return bytes;
+  };
+
+  console.log('\n=== Замер объёма уровней 20×20 (CABLIVERY:... / БД / AsyncStorage) ===');
+  for (const c of cases) {
+    const rawCode = encodeLevel(c.level, sampleUuid);
+    const cropped = cropLevelToUsedBounds(c.level);
+    const croppedCode = encodeLevel(cropped, sampleUuid);
+    const rawJsonBytes = utf8ByteLength(
+      decodeBase64ToUtf8(rawCode.slice('CABLIVERY:'.length)),
+    );
+    const croppedJsonBytes = utf8ByteLength(
+      decodeBase64ToUtf8(croppedCode.slice('CABLIVERY:'.length)),
+    );
+    const rawLevelJsonBytes = utf8ByteLength(JSON.stringify(c.level));
+    // Оценка строки в PostgreSQL (tuple header 24B + id 16B + title 37B + ints/timestamps ~32B + level_code)
+    const pgRowEstimateBytes = 109 + utf8ByteLength(croppedCode);
+
+    console.log(
+      [
+        `• ${c.name}`,
+        `  tiles=${c.level.tiles.length}, edges=${c.level.edges.length}, cropped=${cropped.width}×${cropped.height}`,
+        `  до обрезки:  CABLIVERY=${rawCode.length} симв. (compact JSON=${rawJsonBytes} Б, raw LevelData JSON=${rawLevelJsonBytes} Б)`,
+        `  после обр.:  CABLIVERY=${croppedCode.length} симв. (compact JSON=${croppedJsonBytes} Б, оценка строки Postgres≈${pgRowEstimateBytes} Б / ${(pgRowEstimateBytes / 1024).toFixed(2)} КБ)`,
+      ].join('\n'),
+    );
+  }
 }
 
 function main(): void {
   const arg = process.argv[2];
   let allPassed = true;
+
+  if (arg === '--benchmark-20x20') {
+    runGrid20StorageBenchmark();
+    return;
+  }
 
   if (arg && arg !== '--existing-campaign' && arg.includes('CABLIVERY:')) {
     allPassed = verifyRawCodecString(arg);

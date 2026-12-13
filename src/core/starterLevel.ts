@@ -1,7 +1,7 @@
 import { GridPos, LevelData } from '../types/game';
 import { MAX_GRID_SIZE, MIN_GRID_SIZE, makeEdgeKey } from './grid';
 
-/** Создаёт пустой уровень заданного размера (зажатого в диапазоне `4..10`) для конструктора `EDIT`. */
+/** Создаёт пустой уровень заданного размера (зажатого в диапазоне `4..20`) для конструктора `EDIT`. */
 export function createBlankLevel(width = 6, height = 6): LevelData {
   const clampedW = Math.max(MIN_GRID_SIZE, Math.min(MAX_GRID_SIZE, width));
   const clampedH = Math.max(MIN_GRID_SIZE, Math.min(MAX_GRID_SIZE, height));

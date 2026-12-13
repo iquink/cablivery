@@ -276,9 +276,6 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               {editorLevel.repeaters.length > 0
                 ? ` · ${t.header.editNodes(editorLevel.repeaters.length)}`
                 : ''}
-              {editorLevel.spoolStands.length > 0
-                ? ` · ${t.header.editStands(editorLevel.spoolStands.length)}`
-                : ''}
               {editorLevel.pressurePlates.length > 0
                 ? ` · ${t.header.editButtons(editorLevel.pressurePlates.length)}`
                 : ''}

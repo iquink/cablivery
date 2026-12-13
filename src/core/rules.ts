@@ -268,11 +268,17 @@ export function isEdgePassable(
 // Катушка, репитеры, лимит кабеля (Hardcore) и валидация уровня
 // ============================================================================
 
+/**
+ * Сбросить катушку можно на любую свободную плитку пола под игроком без привязки к стойке,
+ * кроме клетки с активным порталом, чтобы катушка не накладывалась на портальное кольцо.
+ */
 export function canDropSpool(state: GameState): boolean {
   return (
     state.status === 'PLAYING' &&
     state.hasSpool &&
-    hasSpoolStandAt(state.spoolStands, state.playerPos)
+    hasTile(state.tiles, state.playerPos) &&
+    !samePos(state.playerPos, state.portals.orange) &&
+    !samePos(state.playerPos, state.portals.blue)
   );
 }
 
@@ -338,15 +344,16 @@ export function validateLevelForPlay(level: LevelData): LevelValidationResult {
 
 /**
  * Проверяет, свободна ли клетка для приземления толкаемого деревянного ящика
- * (или выхода ящика из портала). Нажимная кнопка (`PressurePlate`) ящику НЕ мешает.
+ * (или выхода ящика из портала). Нажимная кнопка (`PressurePlate`) и розетка-репитер
+ * (`RepeaterNode`) ящику НЕ мешают; проложенный кабель и сброшенная катушка — блокируют.
  */
 export function isCellBlockedForCrate(
   pos: GridPos,
   walls: readonly GridPos[],
   crates: readonly CrateEntity[],
   monsters: readonly MonsterEntity[],
-  repeaters: readonly RepeaterNode[],
-  spoolStands: readonly GridPos[],
+  _repeaters: readonly RepeaterNode[],
+  _spoolStands: readonly GridPos[],
   cablePath: readonly CableSegment[],
   spoolPos: GridPos | null,
   portalGunPos: GridPos | null,
@@ -356,8 +363,6 @@ export function isCellBlockedForCrate(
     hasWallAt(walls, pos) ||
     crates.some((c) => c.id !== ignoreCrateId && samePos(c.pos, pos)) ||
     hasMonsterAt(monsters, pos) ||
-    hasRepeaterNodeAt(repeaters, pos) ||
-    hasSpoolStandAt(spoolStands, pos) ||
     hasSurfaceCableAt(cablePath, pos) ||
     samePos(spoolPos, pos) ||
     samePos(portalGunPos, pos)
@@ -416,7 +421,6 @@ export function getValidPortalTargets(
           samePos(candidate, state.playerStart) ||
           samePos(candidate, state.exitPos) ||
           hasRepeaterNodeAt(state.repeaters, candidate) ||
-          hasSpoolStandAt(state.spoolStands, candidate) ||
           samePos(candidate, state.portalGunPos) ||
           samePos(candidate, otherColorPortal) ||
           samePos(candidate, sameColorPortal) ||

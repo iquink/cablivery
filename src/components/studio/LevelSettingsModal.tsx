@@ -6,7 +6,9 @@ import { useAppPreferences } from '../../i18n';
 import { ALL_SIGNAL_CHANNELS } from '../../core';
 import { ModalShell } from './ModalShell';
 
-const ALL_AXIS_SIZES = [4, 5, 6, 7, 8, 9, 10] as const;
+const ALL_AXIS_SIZES = [
+  4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+] as const;
 
 export interface LevelSettingsModalProps {
   readonly visible: boolean;
@@ -22,7 +24,7 @@ export interface LevelSettingsModalProps {
 
 /**
  * Модальное окно параметров текущего уровня в конструкторе `EDIT` на общем каркасе `ModalShell`:
- * ручной выбор размеров сетки (`4..10`), привязка терминала выхода к сигнальному каналу `A/B/C`
+ * ручной выбор размеров сетки (`4..20`), привязка терминала выхода к сигнальному каналу `A/B/C`
  * и настройка лимита метража бухты в режиме сметы.
  */
 export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({

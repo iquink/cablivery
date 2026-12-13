@@ -27,12 +27,12 @@ import {
 import { cropLevelToUsedBounds } from './levelEditor';
 import {
   areAllRepeatersConnected,
+  canDropSpool,
   findCrateAt,
   getValidPortalTargets,
   hasCableJackAt,
   hasCrateAt,
   hasMonsterAt,
-  hasSpoolStandAt,
   hasSurfaceCableAt,
   hasTile,
   hasWallAt,
@@ -229,9 +229,10 @@ export function createGameStateFromLevel(level: LevelData): GameState {
 }
 
 /**
- * Устанавливает катушку на монтажную стойку (`SPOOL_STAND`) или забирает её обратно в руки.
+ * Кладёт катушку на текущую подходящую плитку поля (без требования стойки) или забирает её
+ * обратно в руки при возврате на клетку с катушкой.
  * Операция не тратит ход монстров (`turnCount` не увеличивается), но записывается в `history`,
- * чтобы игрок мог отменить случайную установку/снятие кнопкой `Undo`.
+ * чтобы игрок мог полностью откатить сброс/подбор кнопкой `Undo`.
  */
 export function toggleSpool(state: GameState): GameState {
   if (state.status !== 'PLAYING') {
@@ -239,7 +240,7 @@ export function toggleSpool(state: GameState): GameState {
   }
 
   if (state.hasSpool) {
-    if (!hasSpoolStandAt(state.spoolStands, state.playerPos)) {
+    if (!canDropSpool(state)) {
       return state;
     }
 

@@ -486,7 +486,7 @@ const RU_TRANSLATIONS: Translations = {
       `УДЕРЖИВАЙТЕ КАНАЛ ${channel} АКТИВНЫМ ДЛЯ ОТКРЫТИЯ СЕРВЕРА`,
     exitWithoutSpool: 'ВЕРНИТЕСЬ ЗА КАТУШКОЙ И ПОДКЛЮЧИТЕ КАБЕЛЬ К СЕРВЕРУ',
     cableLimitReached:
-      'ЛИМИТ БУХТЫ ИСЧЕРПАН — ОСТАВЬТЕ КАТУШКУ НА СТОЙКЕ ИЛИ ОТМЕНИТЕ ХОД',
+      'ЛИМИТ БУХТЫ ИСЧЕРПАН — ПОЛОЖИТЕ КАТУШКУ ТАПОМ ИЛИ ОТМЕНИТЕ ХОД',
     defaultControls:
       '1 ПАЛЕЦ: ХОД · ТАП: ПОЛОЖИТЬ ИЛИ ПОДОБРАТЬ КАТУШКУ · 2 ПАЛЬЦА: ЗУМ / ОБЗОР',
   },
@@ -970,7 +970,7 @@ const EN_TRANSLATIONS: Translations = {
       `KEEP CHANNEL ${channel} ACTIVE TO UNLOCK SERVER`,
     exitWithoutSpool: 'RETRIEVE THE SPOOL AND CONNECT CABLE TO SERVER',
     cableLimitReached:
-      'CABLE LIMIT REACHED — PLACE SPOOL ON A STAND OR UNDO',
+      'CABLE LIMIT REACHED — TAP TO DROP SPOOL OR UNDO',
     defaultControls:
       '1 FINGER: MOVE · TAP TO DROP OR PICK UP SPOOL · 2 FINGERS: ZOOM / PAN',
   },

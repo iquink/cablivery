@@ -10,7 +10,6 @@ import {
   hasCrateAt,
   hasMonsterAt,
   hasRepeaterPosAt,
-  hasSpoolStandAt,
   hasWallAt,
   parseEdgeKey,
   samePos,
@@ -70,7 +69,6 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
           const isExit = samePos(t, level.exitPos);
           const isPortalGun = samePos(t, level.portalGunPos);
           const isRepeater = hasRepeaterPosAt(level.repeaters, t);
-          const isStand = hasSpoolStandAt(level.spoolStands, t);
           const plate = getPressurePlateAt(level.pressurePlates, t);
           const isCrate = hasCrateAt(level.crates, t);
           const isWall = hasWallAt(level.walls, t);
@@ -97,7 +95,7 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
                   fill={CHANNEL_COLORS[plate.channel]}
                 />
               )}
-              {isRepeater && (
+              {isRepeater && !isCrate && (
                 <G>
                   <Rect
                     x={sx - Math.max(2.1, hw * 0.42)}
@@ -118,16 +116,6 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
                     strokeWidth={0.85}
                   />
                 </G>
-              )}
-              {isStand && (
-                <Line
-                  x1={sx}
-                  y1={sy + hh * 0.2}
-                  x2={sx}
-                  y2={sy - hh * 0.85}
-                  stroke={BOARD_COLORS.ink}
-                  strokeWidth={1.3}
-                />
               )}
               {isPortalGun && (
                 <G>

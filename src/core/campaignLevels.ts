@@ -185,7 +185,7 @@ export function buildLevelFromSpec(spec: CampaignStageSpec): LevelData {
 
 /**
  * Сюжетная кампания Cablivery из 13 этапов:
- * плавно вводит прокладку кабеля и самоблокировку проводом, монтажные стойки `SPOOL_STAND`,
+ * плавно вводит прокладку кабеля и самоблокировку проводом, свободный сброс катушки,
  * деревянные ящики, сигнальные каналы `A/B`, `Tunnel Gun` с муфтами под фальшполом,
  * патрулирующих багов, комбинированные задачи и финальный экзамен со строгой сметой (`Hardcore`).
  */
@@ -220,11 +220,11 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-03',
     order: 3,
-    titleRu: '03 · Монтажная стойка',
-    titleEn: '03 · Spool Stand',
+    titleRu: '03 · Сброс катушки',
+    titleEn: '03 · Spool Drop',
     data: buildLevelFromSpec({
       rows: [
-        ' ST',
+        ' S.',
         'EoR',
         ' . ',
       ],
@@ -238,7 +238,7 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
     data: buildLevelFromSpec({
       rows: [
         ' .ob',
-        'ST.E',
+        'S..E',
       ],
       missingEdges: [
         [2, 0, 2, 1],
@@ -345,7 +345,7 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
     titleEn: '12 · Silent Bypass',
     data: buildLevelFromSpec({
       rows: [
-        'ST..E',
+        'S...E',
         '.R.  ',
         '  d  ',
       ],

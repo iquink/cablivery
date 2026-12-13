@@ -15,14 +15,13 @@ import {
   ShellTheme,
 } from '../../theme/swissTheme';
 
-/** Фиксированный порядок 11 инструментов конструктора `EDIT` в нижней палитре. */
+/** Фиксированный порядок 10 инструментов конструктора `EDIT` в нижней палитре (катушка сбрасывается свободно без стойки). */
 export const EDITOR_TOOL_ORDER: readonly EditorTool[] = [
   'TILE',
   'EDGE',
   'PLAYER',
   'EXIT',
   'REPEATER',
-  'SPOOL_STAND',
   'BUTTON',
   'PORTAL_GUN',
   'CRATE',

@@ -471,121 +471,71 @@ export const ElevatedLayerSvg: React.FC<ElevatedLayerSvgProps> = ({
     );
   };
 
-  const renderSpoolStand = (pos: GridPos, hasMountedSpool: boolean) => {
+  /** Отрисовка свободно оставленной на плитке пола катушки кабеля в стиле Swiss (без стойки). */
+  const renderDroppedSpool = (pos: GridPos) => {
     const { wx: sx, wy: sy } = gridToWorld(pos.x, pos.y, baseStepX);
-    const flangeHw = hw * 0.34;
-    const flangeHh = hh * 0.34;
-    const rodHalfW = Math.max(2.1, hw * 0.075);
-    const pinH = Math.max(15, hw * 0.64);
-    const pinTopY = sy - pinH;
-    const latchHalfW = Math.max(4.4, hw * 0.16);
-
-    const rx = hw * 0.38;
-    const ry = hh * 0.38;
-    const cylH = rx * 0.82;
-    const spoolBotY = sy - 1.5;
+    const rx = hw * 0.4;
+    const ry = hh * 0.4;
+    const cylH = rx * 0.84;
+    const spoolBotY = sy - 1;
     const spoolTopY = spoolBotY - cylH;
 
     return (
-      <G key={`spool-stand-${pos.x}-${pos.y}`}>
-        <Polygon
-          points={pointsAttr(diamondPoints(sx, sy, flangeHw, flangeHh))}
-          fill={SWISS_COLORS.white}
-          stroke={SWISS_COLORS.ink}
-          strokeWidth={1.8}
-          strokeLinejoin="round"
+      <G key={`dropped-spool-${pos.x}-${pos.y}`}>
+        <Ellipse
+          cx={sx}
+          cy={sy + hh * 0.06}
+          rx={rx * 1.06}
+          ry={ry * 1.06}
+          fill={SWISS_COLORS.ink}
+          fillOpacity={0.16}
         />
         <Ellipse
           cx={sx}
-          cy={sy}
-          rx={flangeHw * 0.45}
-          ry={flangeHh * 0.45}
-          fill={SWISS_COLORS.subtleSide}
+          cy={spoolBotY}
+          rx={rx}
+          ry={ry}
+          fill={SWISS_COLORS.white}
           stroke={SWISS_COLORS.ink}
-          strokeWidth={1.3}
+          strokeWidth={2}
         />
-
-        {hasMountedSpool ? (
-          <G>
-            <Ellipse
-              cx={sx}
-              cy={spoolBotY}
-              rx={rx}
-              ry={ry}
-              fill={SWISS_COLORS.white}
-              stroke={SWISS_COLORS.ink}
-              strokeWidth={2}
-            />
-            <Rect
-              x={sx - rx * 0.78}
-              y={spoolTopY}
-              width={rx * 1.56}
-              height={cylH}
-              fill={SWISS_COLORS.ink}
-            />
-            <Ellipse
-              cx={sx}
-              cy={spoolBotY - cylH * 0.15}
-              rx={rx * 0.78}
-              ry={ry * 0.78}
-              fill={SWISS_COLORS.ink}
-            />
-            <Ellipse
-              cx={sx}
-              cy={spoolTopY}
-              rx={rx}
-              ry={ry}
-              fill={SWISS_COLORS.white}
-              stroke={SWISS_COLORS.ink}
-              strokeWidth={2}
-            />
-            <Ellipse
-              cx={sx}
-              cy={spoolTopY}
-              rx={rx * 0.46}
-              ry={ry * 0.46}
-              fill={SWISS_COLORS.orangePortal}
-              stroke={SWISS_COLORS.ink}
-              strokeWidth={1.5}
-            />
-            <Rect
-              x={sx - rodHalfW}
-              y={pinTopY}
-              width={rodHalfW * 2}
-              height={Math.max(4, spoolTopY - pinTopY)}
-              fill={SWISS_COLORS.white}
-              stroke={SWISS_COLORS.ink}
-              strokeWidth={1.6}
-            />
-          </G>
-        ) : (
-          <Rect
-            x={sx - rodHalfW}
-            y={pinTopY}
-            width={rodHalfW * 2}
-            height={pinH}
-            fill={SWISS_COLORS.white}
-            stroke={SWISS_COLORS.ink}
-            strokeWidth={1.7}
-          />
-        )}
-
-        <Line
-          x1={sx - latchHalfW}
-          y1={pinTopY + 3}
-          x2={sx + latchHalfW}
-          y2={pinTopY + 3}
+        <Rect
+          x={sx - rx * 0.78}
+          y={spoolTopY}
+          width={rx * 1.56}
+          height={cylH}
+          fill={SWISS_COLORS.ink}
+        />
+        <Ellipse
+          cx={sx}
+          cy={spoolBotY - cylH * 0.14}
+          rx={rx * 0.78}
+          ry={ry * 0.78}
+          fill={SWISS_COLORS.ink}
+        />
+        <Ellipse
+          cx={sx}
+          cy={spoolTopY}
+          rx={rx}
+          ry={ry}
+          fill={SWISS_COLORS.white}
           stroke={SWISS_COLORS.ink}
-          strokeWidth={2.2}
-          strokeLinecap="round"
+          strokeWidth={2}
+        />
+        <Ellipse
+          cx={sx}
+          cy={spoolTopY}
+          rx={rx * 0.46}
+          ry={ry * 0.46}
+          fill={SWISS_COLORS.orangePortal}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.5}
         />
         <Circle
           cx={sx}
-          cy={pinTopY}
-          r={rodHalfW * 1.25}
-          fill={SWISS_COLORS.white}
-          stroke={SWISS_COLORS.ink}
-          strokeWidth={1.6}
+          cy={spoolTopY}
+          r={Math.max(1.6, rx * 0.16)}
+          fill={SWISS_COLORS.ink}
         />
       </G>
     );
@@ -995,8 +945,8 @@ export const ElevatedLayerSvg: React.FC<ElevatedLayerSvgProps> = ({
               item.exitChannel,
               item.revealProgress,
             );
-          case 'SPOOL_STAND':
-            return renderSpoolStand(item.pos, item.hasMountedSpool);
+          case 'DROPPED_SPOOL':
+            return renderDroppedSpool(item.pos);
           case 'PORTAL_GUN':
             return renderPortalGunItem(item.pos);
           case 'PLAYER':

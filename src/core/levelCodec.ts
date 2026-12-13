@@ -24,7 +24,6 @@ import {
   hasCrateAt,
   hasMonsterAt,
   hasRepeaterPosAt,
-  hasSpoolStandAt,
   hasTile,
   hasWallAt,
 } from './rules';
@@ -266,14 +265,14 @@ export function decodeBase64ToUtf8(base64Input: string): string {
 /**
  * Приводит произвольные входные данные (из импортированного кода или из `AsyncStorage`)
  * к гарантированно валидному `LevelData`:
- * - зажимает сетку в пределах `4..10`;
+ * - зажимает сетку в пределах `1..20` (`MAX_GRID_SIZE`);
  * - оставляет только целочисленные плитки без дубликатов и рёбра между существующими соседями;
  * - гарантирует инвариант `barriers ⊆ edges`;
  * - разрешает возможные наложения объектов в порядке приоритета, чтобы движок никогда
  *   не сталкивался с битыми инвариантами (например, стеной и кнопкой на одной клетке).
  */
 export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
-  // Допускаем обрезанные игровые сетки от 1×1 до MAX_GRID_SIZE (10×10),
+  // Допускаем обрезанные игровые сетки от 1×1 до MAX_GRID_SIZE (20×20),
   // чтобы опубликованные компактные уровни (например, 3×2) сохраняли точный реальный размер.
   const width = Math.max(
     1,
@@ -419,7 +418,6 @@ export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
       isInBounds(pos, width, height) &&
       hasTile(tiles, pos) &&
       !hasWallAt(walls, pos) &&
-      !hasCrateAt(crates, pos) &&
       !samePos(exitPos, pos) &&
       !seenRepeaters.has(key)
     ) {
@@ -462,8 +460,7 @@ export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
     const conflicts =
       samePos(exitPos, pos) ||
       hasWallAt(walls, pos) ||
-      hasRepeaterPosAt(repeaters, pos) ||
-      hasSpoolStandAt(spoolStands, pos);
+      hasRepeaterPosAt(repeaters, pos);
     if (
       isInBounds(pos, width, height) &&
       hasTile(tiles, pos) &&
@@ -488,7 +485,6 @@ export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
       hasCrateAt(crates, pgCandidate) ||
       hasMonsterAt(monsters, pgCandidate) ||
       hasRepeaterPosAt(repeaters, pgCandidate) ||
-      hasSpoolStandAt(spoolStands, pgCandidate) ||
       getPressurePlateAt(pressurePlates, pgCandidate) !== null;
 
     if (

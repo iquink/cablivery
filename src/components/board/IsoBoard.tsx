@@ -315,6 +315,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 sortedPressurePlates={sortedPressurePlates}
                 pressurePlates={pressurePlates}
                 sortedRepeaters={sortedRepeaters}
+                crates={crates}
                 activeChannels={activeChannels}
                 mechanismAnim={mechanismAnim}
                 mechanismTargets={mechanismTargets}

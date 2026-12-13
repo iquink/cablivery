@@ -15,7 +15,7 @@ import { usePagination } from '../../hooks/usePagination';
 import { MiniLevelPreview } from '../preview/MiniLevelPreview';
 import { PaginationBar } from './PaginationBar';
 
-const NEW_LEVEL_PRESETS = [4, 6, 8, 10] as const;
+const NEW_LEVEL_PRESETS = [6, 10, 14, 20] as const;
 
 /** Карточки локальных уровней высокие (панель действий редактора), поэтому на странице их немного. */
 const LEVELS_PAGE_SIZE = 5;
@@ -44,7 +44,7 @@ export interface MyLevelsSectionProps {
 /**
  * Переиспользуемый раздел «Мои уровни»:
  * сохраняет полный сценарий работы с локальной мастерской и редактором
- * (создание 4×4..10×10, добавление демо, запуск в PLAY/EDIT, публикация, переименование, клон и удаление).
+ * (создание 6×6..20×20, добавление демо, запуск в PLAY/EDIT, публикация, переименование, клон и удаление).
  */
 export const MyLevelsSection: React.FC<MyLevelsSectionProps> = ({
   isActive,

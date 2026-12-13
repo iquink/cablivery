@@ -96,11 +96,10 @@ export type ElevatedRenderItem =
       readonly revealProgress: number;
     }
   | {
-      readonly kind: 'SPOOL_STAND';
+      readonly kind: 'DROPPED_SPOOL';
       readonly depth: number;
       readonly tie: number;
       readonly pos: GridPos;
-      readonly hasMountedSpool: boolean;
     }
   | {
       readonly kind: 'PORTAL_GUN';
@@ -306,7 +305,7 @@ export function buildElevatedRenderItems(params: {
   readonly adjacentTilePairs: readonly AdjacentTilePair[];
   readonly mechanismAnim: Readonly<Record<string, number>>;
   readonly mechanismTargets: Readonly<Record<string, number>>;
-  readonly spoolStands: readonly GridPos[];
+  readonly spoolStands?: readonly GridPos[];
   readonly hasSpool: boolean;
   readonly spoolPos: GridPos | null;
   readonly hasPortalGun: boolean;
@@ -327,7 +326,6 @@ export function buildElevatedRenderItems(params: {
     adjacentTilePairs,
     mechanismAnim,
     mechanismTargets,
-    spoolStands,
     hasSpool,
     spoolPos,
     hasPortalGun,
@@ -382,18 +380,14 @@ export function buildElevatedRenderItems(params: {
     }
   }
 
-  for (const standPos of spoolStands) {
-    if (hasTile(tiles, standPos)) {
-      const hasMountedSpool =
-        mode === 'PLAY' && !hasSpool && samePos(spoolPos, standPos);
-      items.push({
-        kind: 'SPOOL_STAND',
-        depth: standPos.x + standPos.y,
-        tie: standPos.x + 0.006,
-        pos: standPos,
-        hasMountedSpool,
-      });
-    }
+  // Свободно оставленная на полу катушка кабеля (без привязки к устаревшим стойкам)
+  if (mode === 'PLAY' && !hasSpool && spoolPos && hasTile(tiles, spoolPos)) {
+    items.push({
+      kind: 'DROPPED_SPOOL',
+      depth: spoolPos.x + spoolPos.y,
+      tie: spoolPos.x + 0.006,
+      pos: spoolPos,
+    });
   }
 
   const showGunOnFloor =

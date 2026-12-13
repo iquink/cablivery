@@ -11,6 +11,7 @@ import {
 } from 'react-native-svg';
 import {
   CableSegment,
+  CrateEntity,
   EditorTool,
   GridPos,
   PortalColor,
@@ -119,6 +120,7 @@ export interface GroundLayerSvgProps {
   readonly sortedPressurePlates: readonly PressurePlate[];
   readonly pressurePlates: readonly PressurePlate[];
   readonly sortedRepeaters: readonly RepeaterNode[];
+  readonly crates: readonly CrateEntity[];
   readonly activeChannels: Readonly<Record<SignalChannel, boolean>>;
   readonly mechanismAnim: Readonly<Record<string, number>>;
   readonly mechanismTargets: Readonly<Record<string, number>>;
@@ -158,6 +160,7 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
   sortedPressurePlates,
   pressurePlates,
   sortedRepeaters,
+  crates,
   activeChannels,
   mechanismAnim,
   mechanismTargets,
@@ -173,6 +176,15 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
   cableJacks,
   cabledNodePositions,
 }) => {
+  // Предвычисляем клетки, где деревянный ящик стоит прямо поверх розетки-репитера,
+  // чтобы мягко подсветить подложку клетки серым оттенком без потери контраста линий.
+  const repeaterOccupiedKeys = new Set<string>();
+  for (const rep of sortedRepeaters) {
+    if (crates.some((c) => samePos(c.pos, rep.pos))) {
+      repeaterOccupiedKeys.add(posKey(rep.pos));
+    }
+  }
+
   const renderTileNode = (pos: GridPos) => {
     const { wx: cx, wy: cy } = gridToWorld(pos.x, pos.y, baseStepX);
     const topFace = diamondPoints(cx, cy, hw, hh);
@@ -186,6 +198,7 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
     ];
 
     const isExit = samePos(pos, exitPos);
+    const isRepeaterOccupied = repeaterOccupiedKeys.has(posKey(pos));
     const isOrangePortal = samePos(pos, portals.orange);
     const isBluePortal = samePos(pos, portals.blue);
     const isEdgeSelected =
@@ -208,11 +221,26 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
         />
         <Polygon
           points={pointsAttr(topFace)}
-          fill={SWISS_COLORS.white}
+          fill={
+            isRepeaterOccupied
+              ? SWISS_COLORS.repeaterOccupiedFill
+              : SWISS_COLORS.white
+          }
           stroke={SWISS_COLORS.ink}
           strokeWidth={2}
           strokeLinejoin="round"
         />
+
+        {isRepeaterOccupied && (
+          /* Тонкая пунктирная окантовка по периметру плитки под ящиком подсказывает, что под ним репитер */
+          <Polygon
+            points={pointsAttr(diamondPoints(cx, cy, hw * 0.84, hh * 0.84))}
+            fill="none"
+            stroke={SWISS_COLORS.lockedStroke}
+            strokeWidth={1.25}
+            strokeDasharray="3,2"
+          />
+        )}
 
         {isEdgeSelected && (
           <Polygon

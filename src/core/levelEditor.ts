@@ -36,7 +36,7 @@ export interface EditorTileTapResult {
 }
 
 /**
- * Изменяет размеры сетки уровня (вручную через модалку настроек), зажимая их в `[4..10]`
+ * Изменяет размеры сетки уровня (вручную через модалку настроек), зажимая их в `[4..20]`
  * и аккуратно отсекая плитки, рёбра, барьеры и сущности, оказавшиеся за новым пределом.
  */
 export function resizeLevelGrid(
@@ -357,7 +357,7 @@ export function ensureEditorWorkspaceGrid(level: LevelData): LevelData {
 }
 
 /**
- * Автоматически наращивает сетку до `MAX_GRID_SIZE (10x10)`, если в результате тапа
+ * Автоматически наращивает сетку до `MAX_GRID_SIZE (20x20)`, если в результате тапа
  * на край или угол рабочей области появилась новая плитка пола.
  *
  * Почему оси и края проверяются независимо:
@@ -463,7 +463,6 @@ function applyEditorTileTapCore(
       hasWallAt(level.walls, pos) ||
       hasMonsterAt(level.monsters, pos) ||
       hasRepeaterPosAt(level.repeaters, pos) ||
-      hasSpoolStandAt(level.spoolStands, pos) ||
       getPressurePlateAt(level.pressurePlates, pos) !== null;
 
     if (occupied) {
@@ -500,7 +499,11 @@ function applyEditorTileTapCore(
           repeaters: withTile.repeaters.filter((r) => !samePos(r, pos)),
         };
       }
-      const cleared = removeEntitiesAt(withTile, pos);
+      // Репитер можно подкладывать под уже стоящий ящик (ящик в игре проходит сквозь репитер)
+      const cleared: LevelData = {
+        ...removeEntitiesAt(withTile, pos),
+        crates: withTile.crates,
+      };
       return {
         ...cleared,
         repeaters: [...cleared.repeaters, { x: pos.x, y: pos.y }],
@@ -578,7 +581,11 @@ function applyEditorTileTapCore(
           crates: withTile.crates.filter((c) => !samePos(c.pos, pos)),
         };
       }
-      const cleared = removeEntitiesKeepPlate(withTile, pos);
+      // Ящик может располагаться поверх нажимной плиты или розетки-репитера
+      const cleared: LevelData = {
+        ...removeEntitiesKeepPlate(withTile, pos),
+        repeaters: withTile.repeaters,
+      };
       const newCrate: CrateEntity = {
         id: `crate-${pos.x}-${pos.y}-${Date.now().toString(36)}`,
         pos: { x: pos.x, y: pos.y },

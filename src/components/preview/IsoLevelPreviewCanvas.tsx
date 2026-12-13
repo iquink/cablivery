@@ -166,7 +166,7 @@ export const IsoLevelPreviewCanvas: React.FC<IsoLevelPreviewCanvasProps> = ({
         availW / Math.max(1, bounds.worldW),
         availH / Math.max(1, bounds.worldH),
       ),
-      0.34,
+      0.15,
       1.12,
     );
     return {
@@ -209,6 +209,7 @@ export const IsoLevelPreviewCanvas: React.FC<IsoLevelPreviewCanvasProps> = ({
             sortedPressurePlates={sortedPressurePlates}
             pressurePlates={level.pressurePlates}
             sortedRepeaters={sortedRepeaters}
+            crates={level.crates}
             activeChannels={activeChannels}
             mechanismAnim={EMPTY_MECHANISM_MAP}
             mechanismTargets={EMPTY_MECHANISM_MAP}

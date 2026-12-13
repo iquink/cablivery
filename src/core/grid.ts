@@ -1,8 +1,8 @@
 import { EdgeKey, GridDirection, GridPos, SignalChannel } from '../types/game';
 
-/** Допустимый диапазон размеров каждой оси сетки уровня (от 4×4 до 10×10). */
+/** Допустимый диапазон размеров каждой оси сетки уровня (от 4×4 до 20×20). */
 export const MIN_GRID_SIZE = 4;
-export const MAX_GRID_SIZE = 10;
+export const MAX_GRID_SIZE = 20;
 
 /** Фиксированный перечень сигнальных каналов в порядке циклического переключения в редакторе. */
 export const ALL_SIGNAL_CHANNELS: readonly SignalChannel[] = ['A', 'B', 'C'];
