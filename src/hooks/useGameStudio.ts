@@ -23,8 +23,6 @@ import {
   LevelDecodeError,
   applyEditorEdgeToggle,
   applyEditorTileTapWithShift,
-  canDropSpool,
-  canPickUpSpool,
   cloneLevelData,
   countConnectedRepeaters,
   createGameStateFromLevel,
@@ -158,6 +156,7 @@ export function useGameStudio() {
   const [manualResizeSeq, setManualResizeSeq] = useState<number>(0);
   const [selectedPortalColor, setSelectedPortalColor] =
     useState<PortalColor | null>(null);
+  const [playRoundSeq, setPlayRoundSeq] = useState<number>(1);
   const [saveIndicator, setSaveIndicator] = useState<
     'IDLE' | 'SAVING' | 'SAVED'
   >('SAVED');
@@ -282,6 +281,7 @@ export function useGameStudio() {
     playRoundSeqRef.current += 1;
     roundVictoryRecordedRef.current = false;
     recordedTeleportStepsRef.current.clear();
+    setPlayRoundSeq(playRoundSeqRef.current);
     setGameState(createGameStateFromLevel(level));
   }, []);
 
@@ -851,7 +851,11 @@ export function useGameStudio() {
   const handleTapCell = useCallback(
     (pos: GridPos) => {
       if (mode === 'PLAY') {
-        if (!selectedPortalColor) return;
+        if (!selectedPortalColor) {
+          // Тап по полю без прицеливания порталом сбрасывает или подбирает катушку на стойке
+          setGameState((prev) => toggleSpool(prev));
+          return;
+        }
         setGameState((prev) => {
           const next = placePortal(prev, selectedPortalColor, pos);
           if (next !== prev) {
@@ -926,6 +930,11 @@ export function useGameStudio() {
     startFreshPlayRound(editorLevel);
   }, [editorLevel, startFreshPlayRound]);
 
+  const handleTapOutsideCellInPlay = useCallback(() => {
+    if (mode !== 'PLAY' || selectedPortalColor) return;
+    setGameState((prev) => toggleSpool(prev));
+  }, [mode, selectedPortalColor]);
+
   const handleTogglePortalButton = useCallback(
     (color: PortalColor) => {
       if (gameState.status !== 'PLAYING' || !gameState.hasPortalGun) return;
@@ -933,12 +942,6 @@ export function useGameStudio() {
     },
     [gameState.status, gameState.hasPortalGun],
   );
-
-  const handleToggleSpool = useCallback(() => {
-    if (gameState.status !== 'PLAYING') return;
-    setSelectedPortalColor(null);
-    setGameState((prev) => toggleSpool(prev));
-  }, [gameState.status]);
 
   const handleOpenSettingsModal = useCallback(() => {
     setAppMenuOpen(false);
@@ -1748,9 +1751,6 @@ export function useGameStudio() {
     hardcoreLimitActive &&
     gameState.cableLength >= (gameState.maxCableLength ?? Infinity);
 
-  const dropSpoolReady = canDropSpool(gameState);
-  const pickupSpoolReady = canPickUpSpool(gameState);
-
   const activePlayChannels = useMemo(
     () =>
       getActiveChannels(
@@ -1775,9 +1775,6 @@ export function useGameStudio() {
             validPortalTargets.length,
           )
         : t.playHints.aimNoTargets;
-    }
-    if (gameState.lastEvent === 'PORTAL_GUN_PICKED') {
-      return t.playHints.portalGunPicked;
     }
     if (gameState.lastEvent === 'EXIT_LOCKED_REPEATERS') {
       return t.playHints.exitLockedRepeaters(
@@ -1876,6 +1873,7 @@ export function useGameStudio() {
     editOriginShift,
     manualResizeSeq,
     selectedPortalColor,
+    playRoundSeq,
     saveIndicator,
     bannerMessage,
     appMenuOpen,
@@ -1921,8 +1919,6 @@ export function useGameStudio() {
     connectedRepeaters,
     hardcoreLimitActive,
     isAtCableLimit,
-    dropSpoolReady,
-    pickupSpoolReady,
     activePlayChannels,
     playHintText,
     setActiveEditorTool,
@@ -1958,8 +1954,8 @@ export function useGameStudio() {
     handleToggleEdge,
     handleUndo,
     handleRestart,
+    handleTapOutsideCellInPlay,
     handleTogglePortalButton,
-    handleToggleSpool,
     handleOpenSettingsModal,
     handleChangeGridDimension,
     handleChangeExitChannel,

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, G, Line, Polygon } from 'react-native-svg';
+import Svg, { Circle, G, Line, Polygon, Rect } from 'react-native-svg';
 import { LevelData } from '../../types/game';
 import { BOARD_COLORS, CHANNEL_COLORS } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
@@ -98,10 +98,26 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
                 />
               )}
               {isRepeater && (
-                <Polygon
-                  points={pointsAttr(diamondPoints(sx, sy, hw * 0.5, hh * 0.5))}
-                  fill={BOARD_COLORS.orangePortal}
-                />
+                <G>
+                  <Rect
+                    x={sx - Math.max(2.1, hw * 0.42)}
+                    y={sy - Math.max(1.1, hh * 0.24)}
+                    width={Math.max(1.6, hw * 0.3)}
+                    height={Math.max(2.2, hh * 0.48)}
+                    fill={BOARD_COLORS.white}
+                    stroke={BOARD_COLORS.ink}
+                    strokeWidth={0.85}
+                  />
+                  <Rect
+                    x={sx + Math.max(0.5, hw * 0.12)}
+                    y={sy - Math.max(1.1, hh * 0.24)}
+                    width={Math.max(1.6, hw * 0.3)}
+                    height={Math.max(2.2, hh * 0.48)}
+                    fill={BOARD_COLORS.white}
+                    stroke={BOARD_COLORS.ink}
+                    strokeWidth={0.85}
+                  />
+                </G>
               )}
               {isStand && (
                 <Line
@@ -138,16 +154,28 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
                 />
               )}
               {isExit && (
-                <Circle
-                  cx={sx}
-                  cy={sy}
-                  r={Math.max(1.4, hw * 0.34)}
-                  fill={
-                    level.exitChannel
-                      ? CHANNEL_COLORS[level.exitChannel]
-                      : BOARD_COLORS.bluePortal
-                  }
-                />
+                <G>
+                  <Rect
+                    x={sx - Math.max(1.8, hw * 0.36)}
+                    y={sy - Math.max(2.6, hh * 0.72)}
+                    width={Math.max(3.6, hw * 0.72)}
+                    height={Math.max(2.4, hh * 0.55)}
+                    fill={
+                      level.exitChannel
+                        ? CHANNEL_COLORS[level.exitChannel]
+                        : BOARD_COLORS.white
+                    }
+                    stroke={BOARD_COLORS.ink}
+                    strokeWidth={0.75}
+                  />
+                  <Rect
+                    x={sx - Math.max(1.6, hw * 0.32)}
+                    y={sy - Math.max(0.2, hh * 0.1)}
+                    width={Math.max(3.2, hw * 0.64)}
+                    height={Math.max(1.8, hh * 0.42)}
+                    fill={BOARD_COLORS.ink}
+                  />
+                </G>
               )}
             </G>
           );

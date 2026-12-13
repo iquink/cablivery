@@ -99,6 +99,7 @@ export const GameStudioScreen: React.FC = () => {
             <IsoBoard
               mode={studio.mode}
               levelKey={`${studio.currentLevelId}:${studio.manualResizeSeq}`}
+              exitSpawnKey={`${studio.currentLevelId}:${studio.playRoundSeq}`}
               editOriginShift={studio.editOriginShift}
               width={boardData.width}
               height={boardData.height}
@@ -155,6 +156,7 @@ export const GameStudioScreen: React.FC = () => {
               activeEditorTool={studio.activeEditorTool}
               onSwipeDirection={studio.handleSwipeDirection}
               onTapCell={studio.handleTapCell}
+              onTapOutsideCell={studio.handleTapOutsideCellInPlay}
               onLongPressCell={studio.handleLongPressCell}
               onToggleEdge={studio.handleToggleEdge}
             />
@@ -189,10 +191,7 @@ export const GameStudioScreen: React.FC = () => {
             <PlayDeck
               gameState={studio.gameState}
               playHintText={studio.playHintText}
-              dropSpoolReady={studio.dropSpoolReady}
-              pickupSpoolReady={studio.pickupSpoolReady}
               selectedPortalColor={studio.selectedPortalColor}
-              onToggleSpool={studio.handleToggleSpool}
               onTogglePortalButton={studio.handleTogglePortalButton}
             />
           ) : (

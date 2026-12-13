@@ -1,10 +1,10 @@
-import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Ellipse } from 'react-native-svg';
 import { GameState, PortalColor } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
-import { BrokenFlagIcon, HeartIcon, SpoolIcon } from './StudioIcons';
+import { BrokenFlagIcon, HeartIcon } from './StudioIcons';
 
 export interface OutcomeCardProps {
   readonly gameState: GameState;
@@ -242,207 +242,241 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
 export interface PlayDeckProps {
   readonly gameState: GameState;
   readonly playHintText: string;
-  readonly dropSpoolReady: boolean;
-  readonly pickupSpoolReady: boolean;
   readonly selectedPortalColor: PortalColor | null;
-  readonly onToggleSpool: () => void;
   readonly onTogglePortalButton: (color: PortalColor) => void;
 }
 
 /**
  * Нижняя командная дека режима `PLAY`:
- * контекстная строка-подсказка, кнопка установки/снятия катушки со стойки
- * (отображается только если на уровне есть хотя бы одна монтажная стойка `spoolStands.length > 0`)
- * и кнопки прицеливания оранжевым/синим порталом (после подбора `PORTAL_GUN`).
+ * контекстная строка-подсказка и панель прицеливания оранжевым/синим порталом.
+ * В момент подбора `Tunnel Gun` рамка оранжевого блока мигает 3 раза оранжевым,
+ * а рамка синего блока — 3 раза синим без добавления лишних текстовых баннеров.
  */
 export const PlayDeck: React.FC<PlayDeckProps> = ({
   gameState,
   playHintText,
-  dropSpoolReady,
-  pickupSpoolReady,
   selectedPortalColor,
-  onToggleSpool,
   onTogglePortalButton,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
-  const hasAnySpoolStands = gameState.spoolStands.length > 0;
-  const spoolButtonEnabled = dropSpoolReady || pickupSpoolReady;
+
+  const portalBorderFlash = useRef(new Animated.Value(0)).current;
+  const prevHasPortalGunRef = useRef(gameState.hasPortalGun);
+
+  useEffect(() => {
+    const justPickedUp = !prevHasPortalGunRef.current && gameState.hasPortalGun;
+    prevHasPortalGunRef.current = gameState.hasPortalGun;
+
+    if (!justPickedUp) {
+      if (!gameState.hasPortalGun) {
+        portalBorderFlash.stopAnimation();
+        portalBorderFlash.setValue(0);
+      }
+      return;
+    }
+
+    // Короткая 3-кратная вспышка рамок оранжевого и синего блоков при подборе Tunnel Gun
+    portalBorderFlash.stopAnimation();
+    portalBorderFlash.setValue(0);
+
+    const makePulse = (endDuration: number) =>
+      Animated.sequence([
+        Animated.timing(portalBorderFlash, {
+          toValue: 1,
+          duration: 110,
+          useNativeDriver: false,
+        }),
+        Animated.delay(85),
+        Animated.timing(portalBorderFlash, {
+          toValue: 0,
+          duration: endDuration,
+          useNativeDriver: false,
+        }),
+        Animated.delay(65),
+      ]);
+
+    const anim = Animated.sequence([
+      makePulse(110),
+      makePulse(110),
+      makePulse(140),
+    ]);
+    anim.start();
+
+    return () => {
+      anim.stop();
+    };
+  }, [gameState.hasPortalGun, portalBorderFlash]);
+
+  const orangeFlashBorderColor = useMemo(
+    () =>
+      portalBorderFlash.interpolate({
+        inputRange: [0, 1],
+        outputRange: [shellTheme.borderStrong, BOARD_COLORS.orangePortal],
+      }),
+    [portalBorderFlash, shellTheme.borderStrong],
+  );
+
+  const blueFlashBorderColor = useMemo(
+    () =>
+      portalBorderFlash.interpolate({
+        inputRange: [0, 1],
+        outputRange: [shellTheme.borderStrong, BOARD_COLORS.bluePortal],
+      }),
+    [portalBorderFlash, shellTheme.borderStrong],
+  );
 
   return (
     <View style={styles.bottomPlayDeck}>
       <Text
-        numberOfLines={1}
+        numberOfLines={2}
         style={[
           styles.deckHintText,
           (gameState.lastEvent === 'EXIT_LOCKED_REPEATERS' ||
             gameState.lastEvent === 'EXIT_LOCKED_CHANNEL') &&
             styles.deckHintWarning,
-          gameState.lastEvent === 'PORTAL_GUN_PICKED' && styles.deckHintSuccess,
         ]}
       >
         {playHintText}
       </Text>
 
-      {hasAnySpoolStands && (
-        <Pressable
-          disabled={!spoolButtonEnabled}
-          onPress={onToggleSpool}
-          style={({ pressed }) => [
-            styles.spoolControlBtn,
-            !gameState.hasSpool &&
-              pickupSpoolReady &&
-              styles.spoolPickupReadyBtn,
-            !spoolButtonEnabled && styles.spoolControlBtnDisabled,
-            pressed && spoolButtonEnabled && styles.btnPressed,
-          ]}
-        >
-          <SpoolIcon
-            disabled={!spoolButtonEnabled}
-            inverted={!gameState.hasSpool && pickupSpoolReady}
-            shellTheme={shellTheme}
-          />
-          <Text
-            style={[
-              styles.spoolControlText,
-              !gameState.hasSpool &&
-                pickupSpoolReady &&
-                styles.spoolControlTextInverted,
-              !spoolButtonEnabled && styles.spoolControlTextDisabled,
-            ]}
-          >
-            {gameState.hasSpool
-              ? dropSpoolReady
-                ? t.playDeck.dropSpool
-                : t.playDeck.dropSpoolNeedStand
-              : pickupSpoolReady
-                ? t.playDeck.pickUpSpool
-                : gameState.spoolPos
-                  ? t.playDeck.pickUpSpoolAtStand(
-                      gameState.spoolPos.x,
-                      gameState.spoolPos.y,
-                    )
-                  : t.playDeck.pickUpSpool}
-          </Text>
-        </Pressable>
-      )}
-
       {gameState.hasPortalGun && (
         <View style={styles.portalButtonsRow}>
-          <Pressable
-            onPress={() => onTogglePortalButton('ORANGE')}
+          <Animated.View
             style={[
-              styles.portalBtn,
-              selectedPortalColor === 'ORANGE' && {
-                backgroundColor: BOARD_COLORS.orangePortal,
-                borderColor: shellTheme.borderStrong,
+              styles.portalBtnFrame,
+              {
+                borderColor:
+                  selectedPortalColor === 'ORANGE'
+                    ? shellTheme.borderStrong
+                    : orangeFlashBorderColor,
+                backgroundColor:
+                  selectedPortalColor === 'ORANGE'
+                    ? BOARD_COLORS.orangePortal
+                    : shellTheme.surface,
               },
             ]}
           >
-            <View style={styles.portalBtnTopRow}>
-              <Svg width={22} height={16} viewBox="0 0 22 16">
-                <Ellipse
-                  cx={11}
-                  cy={8}
-                  rx={8.5}
-                  ry={5}
-                  fill={
-                    gameState.portals.orange
-                      ? BOARD_COLORS.orangePortal
-                      : 'none'
-                  }
-                  fillOpacity={gameState.portals.orange ? 0.25 : 0}
-                  stroke={
-                    selectedPortalColor === 'ORANGE'
-                      ? BOARD_COLORS.white
-                      : BOARD_COLORS.orangePortal
-                  }
-                  strokeWidth={2.8}
-                />
-              </Svg>
+            <Pressable
+              onPress={() => onTogglePortalButton('ORANGE')}
+              style={styles.portalBtnInner}
+            >
+              <View style={styles.portalBtnTopRow}>
+                <Svg width={22} height={16} viewBox="0 0 22 16">
+                  <Ellipse
+                    cx={11}
+                    cy={8}
+                    rx={8.5}
+                    ry={5}
+                    fill={
+                      gameState.portals.orange
+                        ? BOARD_COLORS.orangePortal
+                        : 'none'
+                    }
+                    fillOpacity={gameState.portals.orange ? 0.25 : 0}
+                    stroke={
+                      selectedPortalColor === 'ORANGE'
+                        ? BOARD_COLORS.white
+                        : BOARD_COLORS.orangePortal
+                    }
+                    strokeWidth={2.8}
+                  />
+                </Svg>
+                <Text
+                  style={[
+                    styles.portalBtnTitle,
+                    selectedPortalColor === 'ORANGE' &&
+                      styles.portalBtnTitleSelected,
+                  ]}
+                >
+                  {t.playDeck.orangePortalTitle}
+                </Text>
+              </View>
               <Text
                 style={[
-                  styles.portalBtnTitle,
+                  styles.portalBtnStatus,
                   selectedPortalColor === 'ORANGE' &&
                     styles.portalBtnTitleSelected,
                 ]}
               >
-                {t.playDeck.orangePortalTitle}
+                {selectedPortalColor === 'ORANGE'
+                  ? t.playDeck.portalSelectedStatus
+                  : gameState.portals.orange
+                    ? t.playDeck.portalPlacedStatus(
+                        gameState.portals.orange.x,
+                        gameState.portals.orange.y,
+                      )
+                    : t.playDeck.portalNotPlacedStatus}
               </Text>
-            </View>
-            <Text
-              style={[
-                styles.portalBtnStatus,
-                selectedPortalColor === 'ORANGE' &&
-                  styles.portalBtnTitleSelected,
-              ]}
-            >
-              {selectedPortalColor === 'ORANGE'
-                ? t.playDeck.portalSelectedStatus
-                : gameState.portals.orange
-                  ? t.playDeck.portalPlacedStatus(
-                      gameState.portals.orange.x,
-                      gameState.portals.orange.y,
-                    )
-                  : t.playDeck.portalNotPlacedStatus}
-            </Text>
-          </Pressable>
+            </Pressable>
+          </Animated.View>
 
-          <Pressable
-            onPress={() => onTogglePortalButton('BLUE')}
+          <Animated.View
             style={[
-              styles.portalBtn,
-              selectedPortalColor === 'BLUE' && {
-                backgroundColor: BOARD_COLORS.bluePortal,
-                borderColor: shellTheme.borderStrong,
+              styles.portalBtnFrame,
+              {
+                borderColor:
+                  selectedPortalColor === 'BLUE'
+                    ? shellTheme.borderStrong
+                    : blueFlashBorderColor,
+                backgroundColor:
+                  selectedPortalColor === 'BLUE'
+                    ? BOARD_COLORS.bluePortal
+                    : shellTheme.surface,
               },
             ]}
           >
-            <View style={styles.portalBtnTopRow}>
-              <Svg width={22} height={16} viewBox="0 0 22 16">
-                <Ellipse
-                  cx={11}
-                  cy={8}
-                  rx={8.5}
-                  ry={5}
-                  fill={
-                    gameState.portals.blue ? BOARD_COLORS.bluePortal : 'none'
-                  }
-                  fillOpacity={gameState.portals.blue ? 0.25 : 0}
-                  stroke={
-                    selectedPortalColor === 'BLUE'
-                      ? BOARD_COLORS.white
-                      : BOARD_COLORS.bluePortal
-                  }
-                  strokeWidth={2.8}
-                />
-              </Svg>
+            <Pressable
+              onPress={() => onTogglePortalButton('BLUE')}
+              style={styles.portalBtnInner}
+            >
+              <View style={styles.portalBtnTopRow}>
+                <Svg width={22} height={16} viewBox="0 0 22 16">
+                  <Ellipse
+                    cx={11}
+                    cy={8}
+                    rx={8.5}
+                    ry={5}
+                    fill={
+                      gameState.portals.blue ? BOARD_COLORS.bluePortal : 'none'
+                    }
+                    fillOpacity={gameState.portals.blue ? 0.25 : 0}
+                    stroke={
+                      selectedPortalColor === 'BLUE'
+                        ? BOARD_COLORS.white
+                        : BOARD_COLORS.bluePortal
+                    }
+                    strokeWidth={2.8}
+                  />
+                </Svg>
+                <Text
+                  style={[
+                    styles.portalBtnTitle,
+                    selectedPortalColor === 'BLUE' &&
+                      styles.portalBtnTitleSelected,
+                  ]}
+                >
+                  {t.playDeck.bluePortalTitle}
+                </Text>
+              </View>
               <Text
                 style={[
-                  styles.portalBtnTitle,
+                  styles.portalBtnStatus,
                   selectedPortalColor === 'BLUE' &&
                     styles.portalBtnTitleSelected,
                 ]}
               >
-                {t.playDeck.bluePortalTitle}
+                {selectedPortalColor === 'BLUE'
+                  ? t.playDeck.portalSelectedStatus
+                  : gameState.portals.blue
+                    ? t.playDeck.portalPlacedStatus(
+                        gameState.portals.blue.x,
+                        gameState.portals.blue.y,
+                      )
+                    : t.playDeck.portalNotPlacedStatus}
               </Text>
-            </View>
-            <Text
-              style={[
-                styles.portalBtnStatus,
-                selectedPortalColor === 'BLUE' && styles.portalBtnTitleSelected,
-              ]}
-            >
-              {selectedPortalColor === 'BLUE'
-                ? t.playDeck.portalSelectedStatus
-                : gameState.portals.blue
-                  ? t.playDeck.portalPlacedStatus(
-                      gameState.portals.blue.x,
-                      gameState.portals.blue.y,
-                    )
-                  : t.playDeck.portalNotPlacedStatus}
-            </Text>
-          </Pressable>
+            </Pressable>
+          </Animated.View>
         </View>
       )}
     </View>
@@ -565,58 +599,24 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '700',
       color: shell.textSecondary,
       letterSpacing: 0.4,
+      lineHeight: 14,
       textAlign: 'center',
     },
     deckHintWarning: {
       color: shell.dangerText,
       fontWeight: '900',
     },
-    deckHintSuccess: {
-      color: shell.successText,
-      fontWeight: '900',
-    },
-    spoolControlBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 7,
-      paddingVertical: 7,
-      paddingHorizontal: 12,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-    },
-    spoolPickupReadyBtn: {
-      backgroundColor: shell.accentFill,
-      borderColor: shell.accentFill,
-    },
-    spoolControlBtnDisabled: {
-      borderColor: shell.borderDisabled,
-      backgroundColor: shell.surfaceDisabled,
-    },
-    spoolControlText: {
-      fontSize: 11,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.6,
-    },
-    spoolControlTextInverted: {
-      color: shell.accentText,
-    },
-    spoolControlTextDisabled: {
-      color: shell.textDisabled,
-    },
     portalButtonsRow: {
       flexDirection: 'row',
       gap: 10,
     },
-    portalBtn: {
+    portalBtnFrame: {
       flex: 1,
+      borderWidth: 2.5,
+    },
+    portalBtnInner: {
       paddingVertical: 9,
       paddingHorizontal: 10,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
       gap: 3,
     },
     portalBtnTopRow: {

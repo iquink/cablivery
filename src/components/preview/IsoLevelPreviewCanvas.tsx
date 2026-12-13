@@ -137,6 +137,10 @@ export const IsoLevelPreviewCanvas: React.FC<IsoLevelPreviewCanvasProps> = ({
         spoolPos: null,
         hasPortalGun: false,
         portalGunPos: level.portalGunPos,
+        exitPos: level.exitPos,
+        exitChannel: level.exitChannel,
+        // В статическом предпросмотре показываем сервер поднятым, чтобы точка финиша сразу читалась на схеме
+        isExitLocked: false,
         playerPos: level.playerStart,
         crates: level.crates,
         walls: level.walls,

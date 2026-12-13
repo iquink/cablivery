@@ -69,7 +69,7 @@ export interface WallSubBlock {
   readonly diagPosXPosY: boolean;
 }
 
-/** Элемент верхнего объёмного Z-слоя (шлагбаумы, стены, стойки, пушка, кубы сущностей). */
+/** Элемент верхнего объёмного Z-слоя (шлагбаумы, стены, сервер выхода, стойки, пушка, кубы сущностей). */
 export type ElevatedRenderItem =
   | {
       readonly kind: 'BARRIER_WALL';
@@ -86,6 +86,14 @@ export type ElevatedRenderItem =
       readonly depth: number;
       readonly tie: number;
       readonly block: WallSubBlock;
+    }
+  | {
+      readonly kind: 'EXIT_SERVER';
+      readonly depth: number;
+      readonly tie: number;
+      readonly pos: GridPos;
+      readonly exitChannel: SignalChannel | null;
+      readonly revealProgress: number;
     }
   | {
       readonly kind: 'SPOOL_STAND';
@@ -303,6 +311,9 @@ export function buildElevatedRenderItems(params: {
   readonly spoolPos: GridPos | null;
   readonly hasPortalGun: boolean;
   readonly portalGunPos: GridPos | null;
+  readonly exitPos: GridPos | null;
+  readonly exitChannel: SignalChannel | null;
+  readonly isExitLocked: boolean;
   readonly playerPos: GridPos | null;
   readonly crates: readonly CrateEntity[];
   readonly walls: readonly GridPos[];
@@ -321,6 +332,9 @@ export function buildElevatedRenderItems(params: {
     spoolPos,
     hasPortalGun,
     portalGunPos,
+    exitPos,
+    exitChannel,
+    isExitLocked,
     playerPos,
     crates,
     walls,
@@ -345,6 +359,26 @@ export function buildElevatedRenderItems(params: {
           openProgress,
         });
       }
+    }
+  }
+
+  if (exitPos && hasTile(tiles, exitPos)) {
+    const revealProgress =
+      mode === 'EDIT'
+        ? 1
+        : (mechanismAnim['exit:server'] ??
+            mechanismTargets['exit:server'] ??
+            (isExitLocked ? 0 : 1));
+    if (revealProgress > 0.02) {
+      items.push({
+        kind: 'EXIT_SERVER',
+        depth: exitPos.x + exitPos.y,
+        // Рисуется позади куба игрока (`tie + 0.02`), чтобы при победе монтажник аккуратно стоял перед сервером
+        tie: exitPos.x + 0.005,
+        pos: exitPos,
+        exitChannel,
+        revealProgress,
+      });
     }
   }
 

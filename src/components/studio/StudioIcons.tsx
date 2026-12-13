@@ -97,26 +97,63 @@ export const ToolIcon: React.FC<{
     case 'EXIT':
       return (
         <Svg width={18} height={18} viewBox="0 0 18 18">
-          <Polygon
-            points="9,2 16,9 9,16 2,9"
-            fill="none"
+          {/* Монитор сервера без галочки */}
+          <Rect
+            x={4}
+            y={1.8}
+            width={10}
+            height={6.2}
+            fill={invFill}
             stroke={stroke}
-            strokeWidth={1.7}
+            strokeWidth={1.5}
           />
-          <Polygon points="9,6 12,9 9,12 6,9" fill={stroke} />
+          <Line x1={6} y1={4.2} x2={12} y2={4.2} stroke={stroke} strokeWidth={1.1} />
+          <Line x1={6} y1={6} x2={9.8} y2={6} stroke={stroke} strokeWidth={1.1} />
+          <Line x1={9} y1={8} x2={9} y2={10} stroke={stroke} strokeWidth={1.6} />
+          {/* Серверный корпус-стойка */}
+          <Rect
+            x={3}
+            y={10}
+            width={12}
+            height={6.2}
+            fill={invFill}
+            stroke={stroke}
+            strokeWidth={1.6}
+          />
+          <Line x1={5} y1={12.4} x2={10.5} y2={12.4} stroke={stroke} strokeWidth={1.2} />
+          <Line x1={5} y1={14.3} x2={10.5} y2={14.3} stroke={stroke} strokeWidth={1.2} />
+          <Circle cx={12.8} cy={13.3} r={1} fill={stroke} />
         </Svg>
       );
     case 'REPEATER':
       return (
         <Svg width={18} height={18} viewBox="0 0 18 18">
-          <Polygon
-            points="9,2 16,9 9,16 2,9"
+          {/* Плоская вилка и розетка с разрывом в стиле Swiss */}
+          <Line x1={1} y1={9} x2={3} y2={9} stroke={stroke} strokeWidth={1.6} />
+          <Rect
+            x={3}
+            y={6}
+            width={4}
+            height={6}
             fill={invFill}
             stroke={stroke}
-            strokeWidth={1.7}
-            strokeDasharray="3,2"
+            strokeWidth={1.5}
           />
-          <Circle cx={9} cy={9} r={2.6} fill={BOARD_COLORS.orangePortal} />
+          <Line x1={7} y1={7.6} x2={8.7} y2={7.6} stroke={stroke} strokeWidth={1.4} />
+          <Line x1={7} y1={10.4} x2={8.7} y2={10.4} stroke={stroke} strokeWidth={1.4} />
+          <Rect
+            x={11}
+            y={6}
+            width={4}
+            height={6}
+            fill={invFill}
+            stroke={stroke}
+            strokeWidth={1.5}
+          />
+          <Line x1={15} y1={9} x2={17} y2={9} stroke={stroke} strokeWidth={1.6} />
+          {/* Штрихи разрыва сверху и снизу */}
+          <Line x1={9.4} y1={2.5} x2={9.4} y2={4.5} stroke={stroke} strokeWidth={1.3} />
+          <Line x1={9.4} y1={13.5} x2={9.4} y2={15.5} stroke={stroke} strokeWidth={1.3} />
         </Svg>
       );
     case 'SPOOL_STAND':
@@ -706,51 +743,3 @@ export const PlayTriangleIcon: React.FC<{
     />
   </Svg>
 );
-
-export const SpoolIcon: React.FC<{
-  readonly disabled?: boolean;
-  readonly inverted?: boolean;
-  readonly shellTheme?: ShellTheme;
-}> = ({ disabled = false, inverted = false, shellTheme = LIGHT_SHELL_THEME }) => {
-  const stroke = disabled
-    ? shellTheme.textDisabled
-    : inverted
-      ? shellTheme.accentText
-      : shellTheme.textPrimary;
-  const fill = disabled
-    ? shellTheme.surfaceDisabled
-    : inverted
-      ? shellTheme.accentFill
-      : shellTheme.surface;
-
-  return (
-    <Svg width={18} height={16} viewBox="0 0 18 16">
-      <Ellipse
-        cx={9}
-        cy={11.5}
-        rx={6.5}
-        ry={3}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={1.5}
-      />
-      <Rect x={4.2} y={5} width={9.6} height={6.5} fill={stroke} />
-      <Ellipse
-        cx={9}
-        cy={5}
-        rx={6.5}
-        ry={3}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={1.5}
-      />
-      <Ellipse
-        cx={9}
-        cy={5}
-        rx={3}
-        ry={1.5}
-        fill={disabled ? shellTheme.textDisabled : BOARD_COLORS.orangePortal}
-      />
-    </Svg>
-  );
-};

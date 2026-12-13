@@ -11,16 +11,27 @@ import { isBarrierOpen, isPressurePlatePressed, posKey } from '../../core';
 import { clamp, MECHANISM_ANIM_DURATION_MS } from './isoMath';
 import { AdjacentTilePair } from './sceneGraph';
 
+/** Длительность плавного выезда/убирания сервера выхода из-под земли (мс). */
+const EXIT_SERVER_ANIM_DURATION_MS = 280;
+
 /**
  * Плавная интерполяция (`0..1`) механических элементов на поле:
  * - `plate:x,y` — степень нажатия кнопки в пол (`0` — поднята, `1` — утоплена);
- * - `barrier:key` — степень открытия шлагбаума (`0` — поднят, `1` — полностью убран в паз мостика).
+ * - `barrier:key` — степень открытия шлагбаума (`0` — поднят, `1` — полностью убран в паз мостика);
+ * - `exit:server` — выезд сервера выхода (`0` — убран под пол, `1` — полностью выехал на позицию).
+ *
+ * При старте или перезапуске карты в `PLAY` сервер всегда стартует из-под земли (`0`):
+ * если условий блокировки нет — он плавно выезжает сразу при старте, а если выход заблокирован
+ * репитерами или каналом кнопки — остаётся под полом до снятия всех условий.
  */
 export function useMechanismAnim(params: {
   readonly mode: StudioMode;
+  readonly exitSpawnKey?: string;
   readonly pressurePlates: readonly PressurePlate[];
   readonly adjacentTilePairs: readonly AdjacentTilePair[];
   readonly playerPos: GridPos | null;
+  readonly exitPos: GridPos | null;
+  readonly isExitLocked: boolean;
   readonly crates: readonly CrateEntity[];
   readonly monsters: readonly MonsterEntity[];
   readonly cablePath: readonly CableSegment[];
@@ -30,9 +41,12 @@ export function useMechanismAnim(params: {
 } {
   const {
     mode,
+    exitSpawnKey = 'default',
     pressurePlates,
     adjacentTilePairs,
     playerPos,
+    exitPos,
+    isExitLocked,
     crates,
     monsters,
     cablePath,
@@ -66,29 +80,57 @@ export function useMechanismAnim(params: {
         map[k] = open ? 1 : 0;
       }
     }
+
+    if (exitPos) {
+      map['exit:server'] = mode === 'EDIT' ? 1 : isExitLocked ? 0 : 1;
+    }
+
     return map;
   }, [
     mode,
     pressurePlates,
     adjacentTilePairs,
     playerPos,
+    exitPos,
+    isExitLocked,
     crates,
     monsters,
     cablePath,
   ]);
 
+  const spawnToken = `${mode}:${exitSpawnKey}`;
+  const prevSpawnTokenRef = useRef<string | null>(null);
+
   const [mechanismAnim, setMechanismAnim] = useState<Record<string, number>>(
-    () => mechanismTargets,
+    () => {
+      // В режиме PLAY стартовое положение сервера — под полом (0), чтобы он плавно выехал при старте
+      if (mode === 'PLAY' && 'exit:server' in mechanismTargets) {
+        return { ...mechanismTargets, 'exit:server': 0 };
+      }
+      return mechanismTargets;
+    },
   );
   const mechanismAnimRef = useRef<Record<string, number>>(mechanismAnim);
   mechanismAnimRef.current = mechanismAnim;
 
   useEffect(() => {
+    const isFreshPlaySpawn =
+      mode === 'PLAY' && prevSpawnTokenRef.current !== spawnToken;
+    prevSpawnTokenRef.current = spawnToken;
+
     const fromSnapshot = { ...mechanismAnimRef.current };
     let needsAnim = false;
     const startSnapshot: Record<string, number> = {};
 
     for (const [k, targetVal] of Object.entries(mechanismTargets)) {
+      if (k === 'exit:server' && isFreshPlaySpawn) {
+        startSnapshot[k] = 0;
+        if (Math.abs(targetVal) > 0.01) {
+          needsAnim = true;
+        }
+        continue;
+      }
+
       const curVal = fromSnapshot[k];
       if (curVal === undefined) {
         startSnapshot[k] = targetVal;
@@ -111,19 +153,27 @@ export function useMechanismAnim(params: {
 
     const stepAnim = () => {
       const elapsed = Date.now() - startTs;
-      const t = clamp(elapsed / MECHANISM_ANIM_DURATION_MS, 0, 1);
-      const eased = 1 - Math.pow(1 - t, 3);
       const frameValues: Record<string, number> = {};
+      let anyRunning = false;
 
       for (const [k, targetVal] of Object.entries(mechanismTargets)) {
         const startVal = startSnapshot[k] ?? targetVal;
+        const duration =
+          k === 'exit:server'
+            ? EXIT_SERVER_ANIM_DURATION_MS
+            : MECHANISM_ANIM_DURATION_MS;
+        const t = clamp(elapsed / duration, 0, 1);
+        const eased = 1 - Math.pow(1 - t, 3);
         frameValues[k] = startVal + (targetVal - startVal) * eased;
+        if (t < 1 && Math.abs(startVal - targetVal) > 0.01) {
+          anyRunning = true;
+        }
       }
 
       mechanismAnimRef.current = frameValues;
       setMechanismAnim(frameValues);
 
-      if (t < 1) {
+      if (anyRunning) {
         rafId = requestAnimationFrame(stepAnim);
       }
     };
@@ -134,8 +184,7 @@ export function useMechanismAnim(params: {
         cancelAnimationFrame(rafId);
       }
     };
-  }, [mechanismTargets]);
+  }, [mechanismTargets, mode, spawnToken]);
 
   return { mechanismTargets, mechanismAnim };
 }
-

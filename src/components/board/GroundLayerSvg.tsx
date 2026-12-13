@@ -137,9 +137,9 @@ export interface GroundLayerSvgProps {
 
 /**
  * Отрисовка плоских и напольных слоёв изометрической сцены (слои 1–7):
- * пустые слоты конструктора, плитки пола с `EXIT` и порталами, мостики с пазами барьеров,
- * сигнальные трассы `EDIT`, нажимные плиты, подсветка целей портальной пушки, оптоволокно
- * с муфтами, репитеры и интерактивные бейджи инструмента `Bridge`.
+ * пустые слоты конструктора, плитки пола с базой сервера `EXIT` и порталами, мостики с пазами барьеров,
+ * сигнальные трассы `EDIT`, нажимные плиты, подсветка целей портальной пушки, кабельная линия
+ * с муфтами, розетки-репитеры и интерактивные бейджи инструмента `Bridge`.
  */
 export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
   mode,
@@ -225,11 +225,12 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
 
         {isExit && (
           <G>
+            {/* Посадочная площадка под сервер выхода и опциональная привязка к каналу A/B/C */}
             {exitChanColor && (
               <G>
                 <Polygon
                   points={pointsAttr(
-                    diamondPoints(cx, cy, hw * 0.78, hh * 0.78),
+                    diamondPoints(cx, cy, hw * 0.8, hh * 0.8),
                   )}
                   fill={exitChanColor}
                   fillOpacity={exitChanActive ? 0.16 : 0.06}
@@ -238,10 +239,11 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
                   strokeDasharray={exitChanActive ? undefined : '4,2.5'}
                   strokeLinejoin="miter"
                 />
+                {/* Бейдж канала вынесен к переднему углу плитки, чтобы корпус сервера его не перекрывал */}
                 <Circle
                   cx={cx}
-                  cy={cy - hh * 0.78}
-                  r={Math.max(4.2, hw * 0.14)}
+                  cy={cy + hh * 0.62}
+                  r={Math.max(4.4, hw * 0.145)}
                   fill={exitChanColor}
                   stroke={SWISS_COLORS.ink}
                   strokeWidth={1.4}
@@ -249,7 +251,7 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
                 {exitChannel &&
                   renderChannelGlyph(
                     cx,
-                    cy - hh * 0.78,
+                    cy + hh * 0.62,
                     Math.max(2.2, hw * 0.075),
                     exitChannel,
                     SWISS_COLORS.ink,
@@ -258,71 +260,31 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
               </G>
             )}
 
-            {isExitLocked ? (
-              <G>
-                <Polygon
-                  points={pointsAttr(diamondPoints(cx, cy, hw * 0.6, hh * 0.6))}
-                  fill={SWISS_COLORS.lockedFill}
-                  stroke={SWISS_COLORS.lockedStroke}
-                  strokeWidth={1.8}
-                  strokeDasharray="4,3"
-                  strokeLinejoin="miter"
-                />
-                <Polygon
-                  points={pointsAttr(
-                    diamondPoints(cx, cy, hw * 0.35, hh * 0.35),
-                  )}
-                  fill="none"
-                  stroke={SWISS_COLORS.lockedStroke}
-                  strokeWidth={1.4}
-                  strokeDasharray="3,2"
-                />
-                <Line
-                  x1={cx - hw * 0.18}
-                  y1={cy - hh * 0.18}
-                  x2={cx + hw * 0.18}
-                  y2={cy + hh * 0.18}
-                  stroke="#64645C"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                />
-                <Line
-                  x1={cx + hw * 0.18}
-                  y1={cy - hh * 0.18}
-                  x2={cx - hw * 0.18}
-                  y2={cy + hh * 0.18}
-                  stroke="#64645C"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                />
-              </G>
-            ) : (
-              <G>
-                <Polygon
-                  points={pointsAttr(diamondPoints(cx, cy, hw * 0.6, hh * 0.6))}
-                  fill="none"
-                  stroke={SWISS_COLORS.ink}
-                  strokeWidth={2.2}
-                  strokeLinejoin="miter"
-                />
-                <Polygon
-                  points={pointsAttr(
-                    diamondPoints(cx, cy, hw * 0.36, hh * 0.36),
-                  )}
-                  fill="none"
-                  stroke={SWISS_COLORS.ink}
-                  strokeWidth={1.7}
-                  strokeLinejoin="miter"
-                />
-                <Polygon
-                  points={pointsAttr(
-                    diamondPoints(cx, cy, hw * 0.18, hh * 0.18),
-                  )}
-                  fill={exitChanColor ?? SWISS_COLORS.ink}
-                  stroke={SWISS_COLORS.ink}
-                  strokeWidth={exitChanColor ? 1.2 : 0}
-                />
-              </G>
+            <Polygon
+              points={pointsAttr(
+                diamondPoints(cx, cy + hh * 0.04, hw * 0.56, hh * 0.56),
+              )}
+              fill={
+                isExitLocked ? SWISS_COLORS.lockedFill : SWISS_COLORS.white
+              }
+              stroke={
+                isExitLocked ? SWISS_COLORS.lockedStroke : SWISS_COLORS.ink
+              }
+              strokeWidth={1.7}
+              strokeDasharray={isExitLocked ? '4,3' : undefined}
+              strokeLinejoin="miter"
+            />
+            {isExitLocked && (
+              /* Закрытые створки люка серверной шахты, пока выход заблокирован */
+              <Line
+                x1={cx - hw * 0.34}
+                y1={cy + hh * 0.04}
+                x2={cx + hw * 0.34}
+                y2={cy + hh * 0.04}
+                stroke={SWISS_COLORS.lockedStroke}
+                strokeWidth={1.4}
+                strokeDasharray="3,2"
+              />
             )}
           </G>
         )}
@@ -622,49 +584,213 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
     );
   };
 
+  /**
+   * Отрисовка репитера в виде плоской швейцарской вилки/розетки (контур `#111111`):
+   * - не подключён: вилка сдвинута влево и разомкнута, штырьки укорочены, между вилкой и розеткой
+   *   виден разрыв со штрихами сверху и снизу;
+   * - подключён: вилка плотно состыкована с розеткой в единый непрерывный контур.
+   */
   const renderRepeaterNode = (rep: RepeaterNode) => {
     const { wx: cx, wy: cy } = gridToWorld(rep.pos.x, rep.pos.y, baseStepX);
+    const bh = Math.max(4.4, hh * 0.34);
+    const pinDy = bh * 0.44;
+    const cordLen = hw * 0.13;
 
     if (rep.isConnected) {
+      // Состыкованная вилка и розетка: единый непрерывный контур `#111111` без разрыва
+      const halfW = hw * 0.36;
+      const leftX = cx - halfW;
+      const rightX = cx + halfW;
+      const stepX = hw * 0.14;
+      const collarY = bh * 0.72;
+      const joinedPath = [
+        `M ${(leftX - stepX).toFixed(2)} ${(cy - collarY).toFixed(2)}`,
+        `L ${leftX.toFixed(2)} ${(cy - collarY).toFixed(2)}`,
+        `L ${leftX.toFixed(2)} ${(cy - bh).toFixed(2)}`,
+        `L ${rightX.toFixed(2)} ${(cy - bh).toFixed(2)}`,
+        `L ${rightX.toFixed(2)} ${(cy - collarY).toFixed(2)}`,
+        `L ${(rightX + stepX).toFixed(2)} ${(cy - collarY).toFixed(2)}`,
+        `L ${(rightX + stepX).toFixed(2)} ${(cy + collarY).toFixed(2)}`,
+        `L ${rightX.toFixed(2)} ${(cy + collarY).toFixed(2)}`,
+        `L ${rightX.toFixed(2)} ${(cy + bh).toFixed(2)}`,
+        `L ${leftX.toFixed(2)} ${(cy + bh).toFixed(2)}`,
+        `L ${leftX.toFixed(2)} ${(cy + collarY).toFixed(2)}`,
+        `L ${(leftX - stepX).toFixed(2)} ${(cy + collarY).toFixed(2)}`,
+        'Z',
+      ].join(' ');
+
       return (
         <G key={`rep-${rep.id}`}>
-          <Polygon
-            points={pointsAttr(diamondPoints(cx, cy, hw * 0.54, hh * 0.54))}
-            fill={SWISS_COLORS.orangePortal}
+          <Line
+            x1={leftX - stepX - cordLen}
+            y1={cy}
+            x2={leftX - stepX}
+            y2={cy}
             stroke={SWISS_COLORS.ink}
-            strokeWidth={2}
-            strokeLinejoin="round"
+            strokeWidth={2.2}
+            strokeLinecap="square"
           />
-          <Circle
-            cx={cx}
-            cy={cy}
-            r={Math.max(2.8, hw * 0.13)}
+          <Line
+            x1={rightX + stepX}
+            y1={cy}
+            x2={rightX + stepX + cordLen}
+            y2={cy}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={2.2}
+            strokeLinecap="square"
+          />
+          <Path
+            d={joinedPath}
             fill={SWISS_COLORS.white}
             stroke={SWISS_COLORS.ink}
-            strokeWidth={1.4}
+            strokeWidth={2.1}
+            strokeLinejoin="miter"
+          />
+          {/* Линия стыка состыкованного разъёма */}
+          <Line
+            x1={cx}
+            y1={cy - bh}
+            x2={cx}
+            y2={cy + bh}
+            stroke={SWISS_COLORS.ink}
+            strokeWidth={1.7}
           />
         </G>
       );
     }
 
+    // Не подключён: вилка сдвинута влево с укороченными штырьками, справа розетка,
+    // между ними открытый разрыв со штрихами сверху и снизу
+    const gapHalf = hw * 0.145;
+    const plugW = hw * 0.25;
+    const sockW = hw * 0.25;
+    const plugRight = cx - gapHalf;
+    const plugLeft = plugRight - plugW;
+    const sockLeft = cx + gapHalf;
+    const sockRight = sockLeft + sockW;
+    const prongLen = hw * 0.095;
+    const gapCenter = (plugRight + prongLen + sockLeft) * 0.5;
+    const tickSpread = hw * 0.065;
+    const tickInnerY = bh + 1.1;
+    const tickOuterY = bh + 3.6;
+
     return (
       <G key={`rep-${rep.id}`}>
-        <Polygon
-          points={pointsAttr(diamondPoints(cx, cy, hw * 0.52, hh * 0.52))}
-          fill={SWISS_COLORS.white}
+        {/* Подвод кабеля слева к вилке и справа к розетке */}
+        <Line
+          x1={plugLeft - cordLen}
+          y1={cy}
+          x2={plugLeft}
+          y2={cy}
           stroke={SWISS_COLORS.ink}
           strokeWidth={2}
-          strokeDasharray="5,3"
-          strokeLinejoin="round"
+          strokeLinecap="square"
         />
-        <Ellipse
-          cx={cx}
-          cy={cy}
-          rx={hw * 0.21}
-          ry={hh * 0.21}
+        <Line
+          x1={sockRight}
+          y1={cy}
+          x2={sockRight + cordLen}
+          y2={cy}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={2}
+          strokeLinecap="square"
+        />
+
+        {/* Корпус сдвинутой вилки (слева) */}
+        <Rect
+          x={plugLeft}
+          y={cy - bh}
+          width={plugW}
+          height={bh * 2}
           fill={SWISS_COLORS.white}
           stroke={SWISS_COLORS.ink}
-          strokeWidth={1.8}
+          strokeWidth={1.9}
+        />
+        {/* Укороченные штырьки вилки */}
+        <Line
+          x1={plugRight}
+          y1={cy - pinDy}
+          x2={plugRight + prongLen}
+          y2={cy - pinDy}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.85}
+          strokeLinecap="square"
+        />
+        <Line
+          x1={plugRight}
+          y1={cy + pinDy}
+          x2={plugRight + prongLen}
+          y2={cy + pinDy}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.85}
+          strokeLinecap="square"
+        />
+
+        {/* Корпус розетки (справа) с посадочными гнёздами */}
+        <Rect
+          x={sockLeft}
+          y={cy - bh}
+          width={sockW}
+          height={bh * 2}
+          fill={SWISS_COLORS.white}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.9}
+        />
+        <Line
+          x1={sockLeft}
+          y1={cy - pinDy}
+          x2={sockLeft + sockW * 0.34}
+          y2={cy - pinDy}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.7}
+          strokeLinecap="square"
+        />
+        <Line
+          x1={sockLeft}
+          y1={cy + pinDy}
+          x2={sockLeft + sockW * 0.34}
+          y2={cy + pinDy}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.7}
+          strokeLinecap="square"
+        />
+
+        {/* Штрихи разрыва сверху и снизу между вилкой и розеткой */}
+        <Line
+          x1={gapCenter - tickSpread}
+          y1={cy - tickOuterY}
+          x2={gapCenter - tickSpread * 0.25}
+          y2={cy - tickInnerY}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.45}
+          strokeLinecap="square"
+        />
+        <Line
+          x1={gapCenter + tickSpread}
+          y1={cy - tickOuterY}
+          x2={gapCenter + tickSpread * 0.25}
+          y2={cy - tickInnerY}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.45}
+          strokeLinecap="square"
+        />
+        <Line
+          x1={gapCenter - tickSpread}
+          y1={cy + tickOuterY}
+          x2={gapCenter - tickSpread * 0.25}
+          y2={cy + tickInnerY}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.45}
+          strokeLinecap="square"
+        />
+        <Line
+          x1={gapCenter + tickSpread}
+          y1={cy + tickOuterY}
+          x2={gapCenter + tickSpread * 0.25}
+          y2={cy + tickInnerY}
+          stroke={SWISS_COLORS.ink}
+          strokeWidth={1.45}
+          strokeLinecap="square"
         />
       </G>
     );
@@ -766,7 +892,7 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
           </G>
         )}
 
-      {/* 6. Трасса оптоволокна, стартовый щиток и парные муфты портальных переходов */}
+      {/* 6. Трасса кабеля, стартовый щиток и парные муфты портальных переходов */}
       {mode === 'PLAY' &&
         (cablePath.length > 0 ||
           cableJacks.length > 0 ||

@@ -88,7 +88,7 @@ export interface PortalPair {
   readonly blue: GridPos | null;
 }
 
-/** Один наземный сегмент проложенного оптоволоконного кабеля между соседними клетками. */
+/** Один наземный сегмент проложенного кабеля между соседними клетками. */
 export interface CableSegment {
   readonly from: GridPos;
   readonly to: GridPos;

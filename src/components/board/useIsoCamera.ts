@@ -39,6 +39,7 @@ export interface UseIsoCameraParams {
   readonly adjacentTilePairs: readonly AdjacentTilePair[];
   readonly onSwipeDirection?: (direction: GridDirection) => void;
   readonly onTapCell?: (pos: GridPos) => void;
+  readonly onTapOutsideCell?: () => void;
   readonly onLongPressCell?: (pos: GridPos) => void;
   readonly onToggleEdge?: (a: GridPos, b: GridPos) => void;
 }
@@ -84,6 +85,7 @@ export function useIsoCamera({
   adjacentTilePairs,
   onSwipeDirection,
   onTapCell,
+  onTapOutsideCell,
   onLongPressCell,
   onToggleEdge,
 }: UseIsoCameraParams): UseIsoCameraResult {
@@ -530,11 +532,17 @@ export function useIsoCamera({
       const gy = Math.round(fy);
       const cell: GridPos = { x: gx, y: gy };
       if (!isInBounds(cell, width, height)) {
+        if (mode === 'PLAY') {
+          onTapOutsideCell?.();
+        }
         return;
       }
 
       // Манхэттенская норма <= 0.9 точно соответствует ромбовидной форме изометрической клетки
       if (Math.abs(fx - gx) + Math.abs(fy - gy) > 0.9) {
+        if (mode === 'PLAY') {
+          onTapOutsideCell?.();
+        }
         return;
       }
 
@@ -551,6 +559,7 @@ export function useIsoCamera({
       tiles,
       selectedEdgeStart,
       onTapCell,
+      onTapOutsideCell,
     ],
   );
 

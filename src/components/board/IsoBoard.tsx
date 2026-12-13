@@ -37,6 +37,7 @@ import { useMechanismAnim } from './useMechanismAnim';
 export interface IsoBoardProps {
   readonly mode: StudioMode;
   readonly levelKey?: string;
+  readonly exitSpawnKey?: string;
   readonly editOriginShift?: GridPos;
   readonly width: number;
   readonly height: number;
@@ -65,6 +66,7 @@ export interface IsoBoardProps {
   readonly activeEditorTool: EditorTool;
   readonly onSwipeDirection?: (direction: GridDirection) => void;
   readonly onTapCell?: (pos: GridPos) => void;
+  readonly onTapOutsideCell?: () => void;
   readonly onLongPressCell?: (pos: GridPos) => void;
   readonly onToggleEdge?: (a: GridPos, b: GridPos) => void;
 }
@@ -79,6 +81,7 @@ const DEFAULT_ORIGIN_SHIFT: GridPos = { x: 0, y: 0 };
 export const IsoBoard: React.FC<IsoBoardProps> = ({
   mode,
   levelKey = 'default',
+  exitSpawnKey,
   editOriginShift = DEFAULT_ORIGIN_SHIFT,
   width,
   height,
@@ -107,6 +110,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   activeEditorTool,
   onSwipeDirection,
   onTapCell,
+  onTapOutsideCell,
   onLongPressCell,
   onToggleEdge,
 }) => {
@@ -139,6 +143,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     adjacentTilePairs,
     onSwipeDirection,
     onTapCell,
+    onTapOutsideCell,
     onLongPressCell,
     onToggleEdge,
   });
@@ -151,11 +156,21 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     [mode, pressurePlates, playerPos, crates, monsters],
   );
 
+  const isExitLocked = useMemo(() => {
+    if (mode !== 'PLAY') return false;
+    if (repeaters.some((r) => !r.isConnected)) return true;
+    if (exitChannel && !activeChannels[exitChannel]) return true;
+    return false;
+  }, [mode, repeaters, exitChannel, activeChannels]);
+
   const { mechanismTargets, mechanismAnim } = useMechanismAnim({
     mode,
+    exitSpawnKey: exitSpawnKey ?? levelKey,
     pressurePlates,
     adjacentTilePairs,
     playerPos,
+    exitPos,
+    isExitLocked,
     crates,
     monsters,
     cablePath,
@@ -197,13 +212,6 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     [pressurePlates, tiles],
   );
 
-  const isExitLocked = useMemo(() => {
-    if (mode !== 'PLAY') return false;
-    if (repeaters.some((r) => !r.isConnected)) return true;
-    if (exitChannel && !activeChannels[exitChannel]) return true;
-    return false;
-  }, [mode, repeaters, exitChannel, activeChannels]);
-
   const elevatedItems = useMemo(
     () =>
       buildElevatedRenderItems({
@@ -219,6 +227,9 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
         spoolPos,
         hasPortalGun,
         portalGunPos,
+        exitPos,
+        exitChannel,
+        isExitLocked,
         playerPos,
         crates,
         walls,
@@ -237,6 +248,9 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       spoolPos,
       hasPortalGun,
       portalGunPos,
+      exitPos,
+      exitChannel,
+      isExitLocked,
       playerPos,
       crates,
       walls,

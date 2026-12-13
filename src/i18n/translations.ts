@@ -69,10 +69,6 @@ export interface Translations {
     readonly saveBtn: string;
     readonly likeBtn: (count: number, liked: boolean) => string;
     readonly reportBrokenBtn: (reported: boolean) => string;
-    readonly dropSpool: string;
-    readonly dropSpoolNeedStand: string;
-    readonly pickUpSpool: string;
-    readonly pickUpSpoolAtStand: (x: number, y: number) => string;
     readonly orangePortalTitle: string;
     readonly bluePortalTitle: string;
     readonly portalSelectedStatus: string;
@@ -83,7 +79,6 @@ export interface Translations {
   readonly playHints: {
     readonly aimWithTargets: (color: PortalColor, count: number) => string;
     readonly aimNoTargets: string;
-    readonly portalGunPicked: string;
     readonly exitLockedRepeaters: (connected: number, total: number) => string;
     readonly exitLockedChannel: (channel: SignalChannel) => string;
     readonly exitWithoutSpool: string;
@@ -390,10 +385,10 @@ const RU_TRANSLATIONS: Translations = {
     turn: (count) => `ХОД ${count}`,
     cableMeter: (length, maxLength) =>
       `КАБЕЛЬ: ${length}${maxLength !== null ? ` / ${maxLength}` : ''} М`,
-    nodesMeter: (connected, total) => `УЗЛЫ: ${connected}/${total}`,
+    nodesMeter: (connected, total) => `РОЗЕТКИ: ${connected}/${total}`,
     exitStatus: (channel, isOpen) =>
-      `ВЫХОД [${channel}]: ${isOpen ? 'ОТКРЫТ' : 'ЗАКР.'}`,
-    editNodes: (count) => `УЗЛЫ: ${count}`,
+      `СЕРВЕР [${channel}]: ${isOpen ? 'ОТКРЫТ' : 'ЗАКР.'}`,
+    editNodes: (count) => `РОЗЕТКИ: ${count}`,
     editStands: (count) => `СТОЙКИ: ${count}`,
     editButtons: (count) => `КНОПКИ: ${count}`,
     editExitChannel: (channel) => `ВЫХОД:${channel}`,
@@ -420,15 +415,15 @@ const RU_TRANSLATIONS: Translations = {
     },
     PLAYER: {
       label: 'Старт',
-      hint: 'ТАП ПО ПЛИТКЕ: УСТАНОВИТЬ СТАРТ ИГРОКА (ЩИТОК)',
+      hint: 'ТАП ПО ПЛИТКЕ: УСТАНОВИТЬ СТАРТ МОНТАЖНИКА (ЩИТОК)',
     },
     EXIT: {
       label: 'Выход',
-      hint: 'ТАП ПО ПЛИТКЕ: УСТАНОВИТЬ ТЕРМИНАЛ ВЫХОДА',
+      hint: 'ТАП ПО ПЛИТКЕ: УСТАНОВИТЬ СЕРВЕР ВЫХОДА',
     },
     REPEATER: {
       label: 'Репитер',
-      hint: 'ТАП ПО СВОБОДНОЙ ПЛИТКЕ: ПОСТАВИТЬ / УБРАТЬ УЗЕЛ-РЕПИТЕР',
+      hint: 'ТАП ПО СВОБОДНОЙ ПЛИТКЕ: ПОСТАВИТЬ / УБРАТЬ РОЗЕТКУ-РЕПИТЕР',
     },
     SPOOL_STAND: {
       label: 'Стойка',
@@ -462,7 +457,7 @@ const RU_TRANSLATIONS: Translations = {
     victorySummary: (cableLength, turnCount) =>
       `Линия подключена (${cableLength} м · ${formatRussianTurns(turnCount)})`,
     defeatCableCut: 'КАБЕЛЬ ПОВРЕЖДЁН',
-    defeatMonsterCaught: 'Монстр перехватил игрока',
+    defeatMonsterCaught: 'Монстр перехватил монтажника',
     undoBtn: '↶ ОТМЕНА',
     restartBtn: '↻ ЗАНОВО',
     nextLevelBtn: 'СЛЕДУЮЩИЙ УРОВЕНЬ →',
@@ -473,10 +468,6 @@ const RU_TRANSLATIONS: Translations = {
       liked ? `ЛАЙК (${count}) ✓` : `ЛАЙК (${count})`,
     reportBrokenBtn: (reported) =>
       reported ? 'НЕПРОХОДИМО ✓' : 'НЕПРОХОДИМО',
-    dropSpool: 'ПОЛОЖИТЬ КАТУШКУ',
-    dropSpoolNeedStand: 'ПОЛОЖИТЬ КАТУШКУ · НУЖНА СТОЙКА',
-    pickUpSpool: 'ВЗЯТЬ КАТУШКУ',
-    pickUpSpoolAtStand: (x, y) => `ВЗЯТЬ КАТУШКУ · НА СТОЙКЕ (${x}, ${y})`,
     orangePortalTitle: 'ОРАНЖЕВЫЙ ПОРТАЛ',
     bluePortalTitle: 'СИНИЙ ПОРТАЛ',
     portalSelectedStatus: '● ВЫБРАН ДЛЯ ВЫСТРЕЛА',
@@ -488,16 +479,15 @@ const RU_TRANSLATIONS: Translations = {
     aimWithTargets: (color, count) =>
       `ВЫСТРЕЛ (${color === 'ORANGE' ? 'ОРАНЖЕВЫЙ' : 'СИНИЙ'}): ТАП ПО ПУНКТИРНОЙ ПЛИТКЕ (${count})`,
     aimNoTargets: 'НЕТ СВОБОДНЫХ ЧИСТЫХ ПЛИТОК НА ЛИНИИ ПРЯМОЙ ВИДИМОСТИ',
-    portalGunPicked: 'ТУННЕЛЬНАЯ ПУШКА ПОЛУЧЕНА',
     exitLockedRepeaters: (connected, total) =>
-      `ПОДКЛЮЧИТЕ ВСЕ УЗЛЫ (${connected}/${total})`,
+      `ПОДКЛЮЧИТЕ ВСЕ РОЗЕТКИ-РЕПИТЕРЫ (${connected}/${total})`,
     exitLockedChannel: (channel) =>
-      `УДЕРЖИВАЙТЕ КАНАЛ ${channel} АКТИВНЫМ ДЛЯ ОТКРЫТИЯ ВЫХОДА`,
-    exitWithoutSpool: 'ВЕРНИТЕСЬ ЗА КАТУШКОЙ И ДОТЯНИТЕ КАБЕЛЬ ДО ВЫХОДА',
+      `УДЕРЖИВАЙТЕ КАНАЛ ${channel} АКТИВНЫМ ДЛЯ ОТКРЫТИЯ СЕРВЕРА`,
+    exitWithoutSpool: 'ВЕРНИТЕСЬ ЗА КАТУШКОЙ И ПОДКЛЮЧИТЕ КАБЕЛЬ К СЕРВЕРУ',
     cableLimitReached:
       'ЛИМИТ БУХТЫ ИСЧЕРПАН — ОСТАВЬТЕ КАТУШКУ НА СТОЙКЕ ИЛИ ОТМЕНИТЕ ХОД',
     defaultControls:
-      '1 ПАЛЕЦ: ХОД · 2 ПАЛЬЦА: ЗУМ / ОБЗОР · ДОВЕДИТЕ КАБЕЛЬ ДО ВЫХОДА',
+      '1 ПАЛЕЦ: ХОД · ТАП: ПОЛОЖИТЬ ИЛИ ПОДОБРАТЬ КАТУШКУ · 2 ПАЛЬЦА: ЗУМ / ОБЗОР',
   },
 
   modalShell: {
@@ -801,13 +791,13 @@ const RU_TRANSLATIONS: Translations = {
     title: 'CABLIVERY · ПАРАМЕТРЫ УРОВНЯ',
     gridWidthLabel: (cols) => `ШИРИНА СЕТКИ: ${cols}`,
     gridHeightLabel: (rows) => `ВЫСОТА СЕТКИ: ${rows}`,
-    exitChannelLabel: 'ПРИВЯЗКА ВЫХОДА К КАНАЛУ:',
+    exitChannelLabel: 'ПРИВЯЗКА СЕРВЕРА ВЫХОДА К КАНАЛУ:',
     exitChannelHint:
-      'Если выбран канал, терминал выхода откроется только при активном канале кнопки',
+      'Если выбран канал, сервер выхода откроется только при активном канале кнопки',
     channelNone: 'НЕТ',
     channelItem: (ch) => `КАНАЛ ${ch}`,
     hardcoreLabel: 'РЕЖИМ СМЕТЫ',
-    hardcoreHint: 'Ограничивает доступный метраж бухты оптоволокна в игре',
+    hardcoreHint: 'Ограничивает доступный метраж кабельной бухты в игре',
     toggleOff: 'ВЫКЛ',
     toggleOn: 'ВКЛ',
     maxCableLabel: 'ЛИМИТ МЕТРОВ БУХТЫ:',
@@ -827,8 +817,8 @@ const RU_TRANSLATIONS: Translations = {
     levelNotReadyFallback: 'Уровень ещё не готов к игре',
     validation: {
       NO_TILES: 'Добавьте хотя бы одну плитку пола',
-      NO_PLAYER_START: 'Установите стартовую позицию игрока',
-      NO_EXIT: 'Установите терминал выхода на поле',
+      NO_PLAYER_START: 'Установите стартовую позицию монтажника',
+      NO_EXIT: 'Установите сервер выхода на поле',
     },
     decodeErrors: {
       EMPTY_CODE: 'Введите код уровня (формат CABLIVERY:...)',
@@ -858,7 +848,7 @@ const RU_TRANSLATIONS: Translations = {
         'Уровень по этой ссылке не найден или был удалён из каталога комьюнити.',
       INVALID_TITLE: 'Введите название уровня (от 1 до 80 символов).',
       INVALID_LEVEL:
-        'Уровень должен содержать плитку пола, старт игрока и терминал выхода.',
+        'Уровень должен содержать плитку пола, старт монтажника и сервер выхода.',
       ALREADY_VOTED: 'Голос с этого устройства уже учтён.',
       SERVER_ERROR:
         'Не удалось выполнить запрос к серверу комьюнити. Попробуйте повторить.',
@@ -880,10 +870,10 @@ const EN_TRANSLATIONS: Translations = {
     turn: (count) => `TURN ${count}`,
     cableMeter: (length, maxLength) =>
       `CABLE: ${length}${maxLength !== null ? ` / ${maxLength}` : ''} M`,
-    nodesMeter: (connected, total) => `NODES: ${connected}/${total}`,
+    nodesMeter: (connected, total) => `SOCKETS: ${connected}/${total}`,
     exitStatus: (channel, isOpen) =>
-      `EXIT [${channel}]: ${isOpen ? 'OPEN' : 'LOCKED'}`,
-    editNodes: (count) => `NODES: ${count}`,
+      `SERVER [${channel}]: ${isOpen ? 'OPEN' : 'LOCKED'}`,
+    editNodes: (count) => `SOCKETS: ${count}`,
     editStands: (count) => `STANDS: ${count}`,
     editButtons: (count) => `BUTTONS: ${count}`,
     editExitChannel: (channel) => `EXIT:${channel}`,
@@ -908,16 +898,16 @@ const EN_TRANSLATIONS: Translations = {
       hint: 'TAP BETWEEN TILES: NONE → BRIDGE → BARRIER A → B → C → NONE',
     },
     PLAYER: {
-      label: 'Player',
-      hint: 'TAP TILE: SET PLAYER START (JUNCTION BOX)',
+      label: 'Start',
+      hint: 'TAP TILE: SET CABLE INSTALLER START (JUNCTION BOX)',
     },
     EXIT: {
       label: 'Exit',
-      hint: 'TAP TILE: SET EXIT TERMINAL',
+      hint: 'TAP TILE: SET EXIT SERVER TERMINAL',
     },
     REPEATER: {
       label: 'Repeater',
-      hint: 'TAP FREE TILE: PLACE / REMOVE REPEATER NODE',
+      hint: 'TAP FREE TILE: PLACE / REMOVE REPEATER SOCKET',
     },
     SPOOL_STAND: {
       label: 'Stand',
@@ -951,7 +941,7 @@ const EN_TRANSLATIONS: Translations = {
     victorySummary: (cableLength, turnCount) =>
       `Line connected (${cableLength} m · ${turnCount === 1 ? '1 turn' : `${turnCount} turns`})`,
     defeatCableCut: 'CABLE SEVERED',
-    defeatMonsterCaught: 'Monster intercepted the player',
+    defeatMonsterCaught: 'Monster intercepted the cable installer',
     undoBtn: '↶ UNDO',
     restartBtn: '↻ RESTART',
     nextLevelBtn: 'NEXT LEVEL →',
@@ -960,10 +950,6 @@ const EN_TRANSLATIONS: Translations = {
     saveBtn: 'SAVE',
     likeBtn: (count, liked) => (liked ? `LIKED (${count})` : `LIKE (${count})`),
     reportBrokenBtn: (reported) => (reported ? 'REPORTED ✓' : 'UNBEATABLE'),
-    dropSpool: 'DROP SPOOL',
-    dropSpoolNeedStand: 'DROP SPOOL · STAND REQUIRED',
-    pickUpSpool: 'PICK UP SPOOL',
-    pickUpSpoolAtStand: (x, y) => `PICK UP SPOOL · AT STAND (${x}, ${y})`,
     orangePortalTitle: 'ORANGE PORTAL',
     bluePortalTitle: 'BLUE PORTAL',
     portalSelectedStatus: '● SELECTED TO FIRE',
@@ -975,16 +961,15 @@ const EN_TRANSLATIONS: Translations = {
     aimWithTargets: (color, count) =>
       `FIRE (${color === 'ORANGE' ? 'ORANGE' : 'BLUE'}): TAP HIGHLIGHTED TILE (${count})`,
     aimNoTargets: 'NO CLEAR TILES IN LINE OF SIGHT',
-    portalGunPicked: 'TUNNEL GUN ACQUIRED',
     exitLockedRepeaters: (connected, total) =>
-      `CONNECT ALL REPEATER NODES (${connected}/${total})`,
+      `CONNECT ALL REPEATER SOCKETS (${connected}/${total})`,
     exitLockedChannel: (channel) =>
-      `KEEP CHANNEL ${channel} ACTIVE TO UNLOCK EXIT`,
-    exitWithoutSpool: 'RETRIEVE THE SPOOL AND BRING THE CABLE TO EXIT',
+      `KEEP CHANNEL ${channel} ACTIVE TO UNLOCK SERVER`,
+    exitWithoutSpool: 'RETRIEVE THE SPOOL AND CONNECT CABLE TO SERVER',
     cableLimitReached:
       'CABLE LIMIT REACHED — PLACE SPOOL ON A STAND OR UNDO',
     defaultControls:
-      '1 FINGER: MOVE · 2 FINGERS: ZOOM / PAN · ROUTE CABLE TO EXIT',
+      '1 FINGER: MOVE · TAP TO DROP OR PICK UP SPOOL · 2 FINGERS: ZOOM / PAN',
   },
 
   modalShell: {
@@ -1289,13 +1274,13 @@ const EN_TRANSLATIONS: Translations = {
     title: 'CABLIVERY · LEVEL SETTINGS',
     gridWidthLabel: (cols) => `GRID WIDTH: ${cols}`,
     gridHeightLabel: (rows) => `GRID HEIGHT: ${rows}`,
-    exitChannelLabel: 'EXIT TERMINAL CHANNEL:',
+    exitChannelLabel: 'EXIT SERVER CHANNEL:',
     exitChannelHint:
-      'When selected, the exit terminal unlocks only while that button channel is active',
+      'When selected, the exit server unlocks only while that button channel is active',
     channelNone: 'NONE',
     channelItem: (ch) => `CHANNEL ${ch}`,
     hardcoreLabel: 'HARDCORE BUDGET',
-    hardcoreHint: 'Strictly limits available fiber-optic cable length in play',
+    hardcoreHint: 'Strictly limits available cable spool length in play',
     toggleOff: 'OFF',
     toggleOn: 'ON',
     maxCableLabel: 'MAX CABLE LENGTH:',
@@ -1315,8 +1300,8 @@ const EN_TRANSLATIONS: Translations = {
     levelNotReadyFallback: 'Level is not ready to play yet',
     validation: {
       NO_TILES: 'Place at least one floor tile',
-      NO_PLAYER_START: 'Set a player start position',
-      NO_EXIT: 'Set an exit terminal tile',
+      NO_PLAYER_START: 'Set a cable installer start position',
+      NO_EXIT: 'Set an exit server tile',
     },
     decodeErrors: {
       EMPTY_CODE: 'Enter a level code (CABLIVERY:... format)',
@@ -1346,7 +1331,7 @@ const EN_TRANSLATIONS: Translations = {
         'The linked community level could not be found or was removed.',
       INVALID_TITLE: 'Enter a level title (1 to 80 characters).',
       INVALID_LEVEL:
-        'Level must contain floor tiles, a player start, and an exit terminal.',
+        'Level must contain floor tiles, a cable installer start, and an exit server.',
       ALREADY_VOTED: 'Vote from this device has already been recorded.',
       SERVER_ERROR:
         'Community server request failed. Please try again.',
