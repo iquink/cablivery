@@ -1,188 +1,190 @@
 import React, { useMemo } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import appConfig from '../../../app.json';
 import { ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
+import { ModalShell } from './ModalShell';
 import { MoonIcon, SunIcon } from './StudioIcons';
+
+const APP_VERSION = appConfig.expo.version;
 
 export interface AppSettingsModalProps {
   readonly visible: boolean;
-  readonly showBackToMenu?: boolean;
-  readonly onBackToMenu: () => void;
+  /** Передаётся только если есть куда вернуться (например, из меню). */
+  readonly onBack?: () => void;
   readonly onClose: () => void;
+  readonly onOpenPrivacy: () => void;
+  readonly onOpenTerms: () => void;
 }
 
 /**
- * Модальное окно глобальных настроек приложения Cablivery:
- * мгновенное переключение языка интерфейса (`ru` / `en`) и темы оболочки (`light` / `dark`)
- * с сохранением выбора в `AsyncStorage` без сброса активного уровня и прогресса хода.
+ * Модальное окно глобальных настроек приложения Cablivery на общем каркасе `ModalShell`:
+ * переключение языка (`ru` / `en`), темы оболочки (`light` / `dark`),
+ * доступ к правовой информации (политика конфиденциальности и условия/лицензия)
+ * и отображение номера версии по центру в самом низу прямо над кнопкой «Готово».
  */
 export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   visible,
-  showBackToMenu = true,
-  onBackToMenu,
+  onBack,
   onClose,
+  onOpenPrivacy,
+  onOpenTerms,
 }) => {
   const { language, themeMode, shellTheme, t, setLanguage, setThemeMode } =
     useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
 
   return (
-    <Modal
+    <ModalShell
       visible={visible}
       animationType="fade"
-      transparent
-      onRequestClose={onClose}
+      title={t.appSettings.title}
+      onBack={onBack}
+      onClose={onClose}
+      scrollable
+      contentContainerStyle={styles.settingsBody}
+      footer={
+        <View style={styles.footerWrap}>
+          <Text style={styles.versionText}>
+            {t.appSettings.versionLabel(APP_VERSION)}
+          </Text>
+          <Pressable
+            onPress={onClose}
+            style={({ pressed }) => [
+              styles.doneBtn,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <Text style={styles.doneBtnText}>{t.appSettings.doneBtn}</Text>
+          </Pressable>
+        </View>
+      }
     >
-      <Pressable style={styles.modalBackdrop} onPress={onClose}>
-        <Pressable style={styles.settingsDialog} onPress={() => undefined}>
-          <View style={styles.modalHeader}>
-            {showBackToMenu && (
-              <Pressable
-                onPress={onBackToMenu}
-                style={({ pressed }) => [
-                  styles.backBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.backBtnText}>
-                  {t.appSettings.backToMenu}
-                </Text>
-              </Pressable>
-            )}
+      <View style={styles.settingSection}>
+        <Text style={styles.settingLabel}>{t.appSettings.languageLabel}</Text>
+        <Text style={styles.settingHint}>{t.appSettings.languageHint}</Text>
 
+        <View style={styles.segmentedRow}>
+          <Pressable
+            onPress={() => setLanguage('ru')}
+            style={[
+              styles.segmentBtn,
+              language === 'ru' && styles.segmentBtnActive,
+            ]}
+          >
             <Text
-              numberOfLines={1}
               style={[
-                styles.modalTitle,
-                !showBackToMenu && { textAlign: 'left' },
+                styles.segmentBtnText,
+                language === 'ru' && styles.segmentBtnTextActive,
               ]}
             >
-              {t.appSettings.title}
+              {t.appSettings.langRussian}
             </Text>
+          </Pressable>
 
-            <Pressable onPress={onClose} style={styles.modalCloseBtn}>
-              <Text style={styles.modalCloseText}>✕</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.settingsBody}>
-            <View style={styles.settingSection}>
-              <Text style={styles.settingLabel}>
-                {t.appSettings.languageLabel}
-              </Text>
-              <Text style={styles.settingHint}>
-                {t.appSettings.languageHint}
-              </Text>
-
-              <View style={styles.segmentedRow}>
-                <Pressable
-                  onPress={() => setLanguage('ru')}
-                  style={[
-                    styles.segmentBtn,
-                    language === 'ru' && styles.segmentBtnActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.segmentBtnText,
-                      language === 'ru' && styles.segmentBtnTextActive,
-                    ]}
-                  >
-                    {t.appSettings.langRussian}
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => setLanguage('en')}
-                  style={[
-                    styles.segmentBtn,
-                    language === 'en' && styles.segmentBtnActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.segmentBtnText,
-                      language === 'en' && styles.segmentBtnTextActive,
-                    ]}
-                  >
-                    {t.appSettings.langEnglish}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-
-            <View style={styles.settingSection}>
-              <Text style={styles.settingLabel}>
-                {t.appSettings.themeLabel}
-              </Text>
-              <Text style={styles.settingHint}>{t.appSettings.themeHint}</Text>
-
-              <View style={styles.segmentedRow}>
-                <Pressable
-                  onPress={() => setThemeMode('light')}
-                  style={[
-                    styles.segmentBtn,
-                    themeMode === 'light' && styles.segmentBtnActive,
-                  ]}
-                >
-                  <SunIcon
-                    color={
-                      themeMode === 'light'
-                        ? shellTheme.accentText
-                        : shellTheme.textPrimary
-                    }
-                    size={15}
-                  />
-                  <Text
-                    style={[
-                      styles.segmentBtnText,
-                      themeMode === 'light' && styles.segmentBtnTextActive,
-                    ]}
-                  >
-                    {t.appSettings.themeLight}
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => setThemeMode('dark')}
-                  style={[
-                    styles.segmentBtn,
-                    themeMode === 'dark' && styles.segmentBtnActive,
-                  ]}
-                >
-                  <MoonIcon
-                    color={
-                      themeMode === 'dark'
-                        ? shellTheme.accentText
-                        : shellTheme.textPrimary
-                    }
-                    size={15}
-                  />
-                  <Text
-                    style={[
-                      styles.segmentBtnText,
-                      themeMode === 'dark' && styles.segmentBtnTextActive,
-                    ]}
-                  >
-                    {t.appSettings.themeDark}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-
-            <Pressable
-              onPress={onClose}
-              style={({ pressed }) => [
-                styles.doneBtn,
-                pressed && styles.btnPressed,
+          <Pressable
+            onPress={() => setLanguage('en')}
+            style={[
+              styles.segmentBtn,
+              language === 'en' && styles.segmentBtnActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.segmentBtnText,
+                language === 'en' && styles.segmentBtnTextActive,
               ]}
             >
-              <Text style={styles.doneBtnText}>{t.appSettings.doneBtn}</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+              {t.appSettings.langEnglish}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.settingSection}>
+        <Text style={styles.settingLabel}>{t.appSettings.themeLabel}</Text>
+        <Text style={styles.settingHint}>{t.appSettings.themeHint}</Text>
+
+        <View style={styles.segmentedRow}>
+          <Pressable
+            onPress={() => setThemeMode('light')}
+            style={[
+              styles.segmentBtn,
+              themeMode === 'light' && styles.segmentBtnActive,
+            ]}
+          >
+            <SunIcon
+              color={
+                themeMode === 'light'
+                  ? shellTheme.accentText
+                  : shellTheme.textPrimary
+              }
+              size={15}
+            />
+            <Text
+              style={[
+                styles.segmentBtnText,
+                themeMode === 'light' && styles.segmentBtnTextActive,
+              ]}
+            >
+              {t.appSettings.themeLight}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setThemeMode('dark')}
+            style={[
+              styles.segmentBtn,
+              themeMode === 'dark' && styles.segmentBtnActive,
+            ]}
+          >
+            <MoonIcon
+              color={
+                themeMode === 'dark'
+                  ? shellTheme.accentText
+                  : shellTheme.textPrimary
+              }
+              size={15}
+            />
+            <Text
+              style={[
+                styles.segmentBtnText,
+                themeMode === 'dark' && styles.segmentBtnTextActive,
+              ]}
+            >
+              {t.appSettings.themeDark}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.settingSection}>
+        <Text style={styles.settingLabel}>{t.appSettings.legalLabel}</Text>
+        <View style={styles.legalList}>
+          <Pressable
+            onPress={onOpenPrivacy}
+            style={({ pressed }) => [
+              styles.legalRowBtn,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <Text style={styles.legalRowText}>{t.appSettings.privacyBtn}</Text>
+            <Text style={styles.legalRowArrow}>→</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={onOpenTerms}
+            style={({ pressed }) => [
+              styles.legalRowBtn,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <Text style={styles.legalRowText}>{t.appSettings.termsBtn}</Text>
+            <Text style={styles.legalRowArrow}>→</Text>
+          </Pressable>
+        </View>
+      </View>
+    </ModalShell>
   );
 };
 
@@ -190,63 +192,6 @@ function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
     btnPressed: {
       opacity: 0.74,
-    },
-    modalBackdrop: {
-      flex: 1,
-      backgroundColor: shell.backdrop,
-      justifyContent: 'center',
-      padding: 16,
-    },
-    settingsDialog: {
-      backgroundColor: shell.bg,
-      borderWidth: 2.5,
-      borderColor: shell.modalBorder,
-    },
-    modalHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 11,
-      borderBottomWidth: 2,
-      borderBottomColor: shell.borderStrong,
-      backgroundColor: shell.surfaceElevated,
-    },
-    backBtn: {
-      paddingHorizontal: 8,
-      paddingVertical: 5,
-      borderWidth: 1.8,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surfaceSubtle,
-    },
-    backBtnText: {
-      fontSize: 10,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.5,
-    },
-    modalTitle: {
-      flex: 1,
-      textAlign: 'center',
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.8,
-    },
-    modalCloseBtn: {
-      width: 28,
-      height: 28,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: shell.surfaceSubtle,
-    },
-    modalCloseText: {
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
     },
     settingsBody: {
       padding: 14,
@@ -295,13 +240,48 @@ function createStyles(shell: ShellTheme) {
     segmentBtnTextActive: {
       color: shell.accentText,
     },
+    legalList: {
+      gap: 7,
+      marginTop: 2,
+    },
+    legalRowBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+      paddingVertical: 10,
+      paddingHorizontal: 11,
+      borderWidth: 1.8,
+      borderColor: shell.borderStrong,
+      backgroundColor: shell.surface,
+    },
+    legalRowText: {
+      flex: 1,
+      fontSize: 12,
+      fontWeight: '700',
+      color: shell.textPrimary,
+    },
+    legalRowArrow: {
+      fontSize: 13,
+      fontWeight: '900',
+      color: shell.textSecondary,
+    },
+    footerWrap: {
+      gap: 8,
+    },
+    versionText: {
+      textAlign: 'center',
+      fontSize: 11,
+      fontWeight: '800',
+      color: shell.textSecondary,
+      letterSpacing: 0.5,
+    },
     doneBtn: {
       paddingVertical: 11,
       backgroundColor: shell.accentFill,
       borderWidth: 2,
       borderColor: shell.accentFill,
       alignItems: 'center',
-      marginTop: 2,
     },
     doneBtnText: {
       color: shell.accentText,
@@ -311,4 +291,3 @@ function createStyles(shell: ShellTheme) {
     },
   });
 }
-

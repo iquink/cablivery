@@ -1,36 +1,28 @@
 import React, { useCallback, useMemo } from 'react';
-import {
-  Linking,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ShellTheme } from '../../theme/swissTheme';
 import { LEGAL_DOCUMENT_URLS } from '../../legal/legalConfig';
 import { useAppPreferences } from '../../i18n';
-import { useModalSheetMaxHeight } from './useModalSheetMaxHeight';
+import { ModalShell } from './ModalShell';
 
 export type LegalDocKind = 'PRIVACY' | 'TERMS';
 
 export interface LegalDocumentModalProps {
   readonly docKind: LegalDocKind | null;
+  readonly onBack?: () => void;
   readonly onClose: () => void;
 }
 
 /**
- * Модальное окно юридических документов («Политика конфиденциальности» и «Условия использования и публикации»).
- * Текстовые секции берутся из `src/i18n/translations.ts` (`legalModal`), а опциональные внешние веб-ссылки —
- * из `src/legal/legalConfig.ts`, что позволяет заменить шаблон или подключить публичный URL в одну строку.
+ * Модальное окно юридических документов («Политика конфиденциальности» и «Условия использования и публикации»)
+ * на общем каркасе `ModalShell`, открываемое из раздела «Настройки».
  */
 export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
   docKind,
+  onBack,
   onClose,
 }) => {
   const { shellTheme, t } = useAppPreferences();
-  const sheetMaxHeight = useModalSheetMaxHeight(0.86);
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
 
   const isPrivacy = docKind === 'PRIVACY';
@@ -48,75 +40,44 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
   }, [externalUrl]);
 
   return (
-    <Modal
+    <ModalShell
       visible={docKind !== null}
       animationType="fade"
-      transparent
-      onRequestClose={onClose}
+      title={title}
+      onBack={onBack}
+      onClose={onClose}
+      scrollable
+      maxHeightFraction={0.86}
+      primaryCloseAction={{
+        label: t.legalModal.closeBtn,
+        onPress: onClose,
+      }}
     >
-      <View style={styles.modalBackdrop}>
-      {/*
-        Подложка закрытия — отдельный соседний слой под карточкой: если обернуть карточку
-        в `Pressable`, он становится респондером касания и перехватывает вертикальный свайп
-        у вложенного `ScrollView` (скролл работал бы только со вспомогательных элементов).
-      */}
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.dialogSheet, { maxHeight: sheetMaxHeight }]}>
-          <View style={styles.modalHeader}>
-            <Text numberOfLines={1} style={styles.modalTitle}>
-              {title}
-            </Text>
-            <Pressable onPress={onClose} style={styles.modalCloseBtn}>
-              <Text style={styles.modalCloseText}>✕</Text>
-            </Pressable>
-          </View>
-
-          <ScrollView
-            style={styles.scrollArea}
-            contentContainerStyle={styles.bodyContent}
-          >
-            <View style={styles.noticeBox}>
-              <Text style={styles.noticeText}>
-                {t.legalModal.placeholderNotice}
-              </Text>
-            </View>
-
-            {externalUrl && externalUrl.trim().length > 0 && (
-              <Pressable
-                onPress={handleOpenExternalUrl}
-                style={({ pressed }) => [
-                  styles.externalLinkBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.externalLinkBtnText}>
-                  {t.legalModal.openExternalLinkBtn}
-                </Text>
-              </Pressable>
-            )}
-
-            {sections.map((sec) => (
-              <View key={sec.heading} style={styles.sectionBlock}>
-                <Text style={styles.sectionHeading}>{sec.heading}</Text>
-                <Text style={styles.sectionBody}>{sec.body}</Text>
-              </View>
-            ))}
-          </ScrollView>
-
-          <View style={styles.footer}>
-            <Pressable
-              onPress={onClose}
-              style={({ pressed }) => [
-                styles.closeBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.closeBtnText}>{t.legalModal.closeBtn}</Text>
-            </Pressable>
-          </View>
-        </View>
+      <View style={styles.noticeBox}>
+        <Text style={styles.noticeText}>{t.legalModal.placeholderNotice}</Text>
       </View>
-    </Modal>
+
+      {externalUrl && externalUrl.trim().length > 0 && (
+        <Pressable
+          onPress={handleOpenExternalUrl}
+          style={({ pressed }) => [
+            styles.externalLinkBtn,
+            pressed && styles.btnPressed,
+          ]}
+        >
+          <Text style={styles.externalLinkBtnText}>
+            {t.legalModal.openExternalLinkBtn}
+          </Text>
+        </Pressable>
+      )}
+
+      {sections.map((sec) => (
+        <View key={sec.heading} style={styles.sectionBlock}>
+          <Text style={styles.sectionHeading}>{sec.heading}</Text>
+          <Text style={styles.sectionBody}>{sec.body}</Text>
+        </View>
+      ))}
+    </ModalShell>
   );
 };
 
@@ -124,58 +85,6 @@ function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
     btnPressed: {
       opacity: 0.74,
-    },
-    modalBackdrop: {
-      flex: 1,
-      backgroundColor: shell.backdrop,
-      justifyContent: 'center',
-      padding: 16,
-    },
-    dialogSheet: {
-      overflow: 'hidden',
-      backgroundColor: shell.bg,
-      borderWidth: 2.5,
-      borderColor: shell.modalBorder,
-    },
-    modalHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
-      paddingHorizontal: 14,
-      paddingVertical: 11,
-      borderBottomWidth: 2,
-      borderBottomColor: shell.borderStrong,
-      backgroundColor: shell.surfaceElevated,
-    },
-    modalTitle: {
-      flex: 1,
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.8,
-    },
-    modalCloseBtn: {
-      width: 28,
-      height: 28,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: shell.surfaceSubtle,
-    },
-    modalCloseText: {
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
-    },
-    scrollArea: {
-      flexGrow: 0,
-      flexShrink: 1,
-    },
-    bodyContent: {
-      padding: 14,
-      gap: 12,
     },
     noticeBox: {
       padding: 10,
@@ -221,26 +130,6 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '500',
       color: shell.textSecondary,
       lineHeight: 17,
-    },
-    footer: {
-      padding: 14,
-      paddingTop: 10,
-      borderTopWidth: 2,
-      borderTopColor: shell.borderStrong,
-      backgroundColor: shell.surfaceElevated,
-    },
-    closeBtn: {
-      paddingVertical: 11,
-      borderWidth: 2,
-      borderColor: shell.accentFill,
-      backgroundColor: shell.accentFill,
-      alignItems: 'center',
-    },
-    closeBtnText: {
-      fontSize: 11,
-      fontWeight: '900',
-      color: shell.accentText,
-      letterSpacing: 0.8,
     },
   });
 }

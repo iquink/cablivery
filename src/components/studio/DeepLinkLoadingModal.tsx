@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -10,6 +9,7 @@ import {
 import { CommunityErrorCode } from '../../types/game';
 import { ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
+import { ModalShell } from './ModalShell';
 
 export interface DeepLinkLoadingModalProps {
   readonly visible: boolean;
@@ -20,8 +20,8 @@ export interface DeepLinkLoadingModalProps {
 }
 
 /**
- * Модальное окно загрузки уровня комьюнити по входящей ссылке `cablivery://community/<id>`.
- * Отображает индикатор ожидания при «пробуждении» БД и кнопку «Повторить» при сетевой ошибке.
+ * Модальное окно загрузки уровня сообщества по входящей ссылке `cablivery://community/<id>`
+ * на общем каркасе `ModalShell`.
  */
 export const DeepLinkLoadingModal: React.FC<DeepLinkLoadingModalProps> = ({
   visible,
@@ -32,75 +32,66 @@ export const DeepLinkLoadingModal: React.FC<DeepLinkLoadingModalProps> = ({
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
+  const canRetry = !isLoading && Boolean(errorCode) && errorCode !== 'LEVEL_NOT_FOUND';
 
   return (
-    <Modal
+    <ModalShell
       visible={visible}
       animationType="fade"
-      transparent
-      onRequestClose={onClose}
-    >
-      <View style={styles.modalBackdrop}>
-        <View style={styles.dialogCard}>
-          <View style={styles.modalHeader}>
-            <Text numberOfLines={1} style={styles.modalTitle}>
-              {t.deepLinkModal.title}
-            </Text>
-            <Pressable onPress={onClose} style={styles.modalCloseBtn}>
-              <Text style={styles.modalCloseText}>✕</Text>
+      title={t.deepLinkModal.title}
+      onClose={onClose}
+      bodyContainerStyle={styles.bodyContent}
+      footer={
+        canRetry ? (
+          <View style={styles.actionsRow}>
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [
+                styles.secondaryBtn,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <Text style={styles.secondaryBtnText}>
+                {t.deepLinkModal.closeBtn}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={onRetry}
+              style={({ pressed }) => [
+                styles.primaryBtn,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <Text style={styles.primaryBtnText}>
+                {t.deepLinkModal.retryBtn}
+              </Text>
             </Pressable>
           </View>
-
-          <View style={styles.bodyContent}>
-            {isLoading ? (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator
-                  size="small"
-                  color={shellTheme.textPrimary}
-                />
-                <Text style={styles.loadingText}>
-                  {t.deepLinkModal.loadingText}
-                </Text>
-              </View>
-            ) : errorCode ? (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorText}>
-                  {t.messages.communityErrors[errorCode]}
-                </Text>
-              </View>
-            ) : null}
-
-            <View style={styles.actionsRow}>
-              <Pressable
-                onPress={onClose}
-                style={({ pressed }) => [
-                  styles.secondaryBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.secondaryBtnText}>
-                  {t.deepLinkModal.closeBtn}
-                </Text>
-              </Pressable>
-
-              {!isLoading && errorCode && errorCode !== 'LEVEL_NOT_FOUND' && (
-                <Pressable
-                  onPress={onRetry}
-                  style={({ pressed }) => [
-                    styles.primaryBtn,
-                    pressed && styles.btnPressed,
-                  ]}
-                >
-                  <Text style={styles.primaryBtnText}>
-                    {t.deepLinkModal.retryBtn}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
+        ) : undefined
+      }
+      primaryCloseAction={
+        canRetry
+          ? undefined
+          : {
+              label: t.deepLinkModal.closeBtn,
+              onPress: onClose,
+            }
+      }
+    >
+      {isLoading ? (
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="small" color={shellTheme.textPrimary} />
+          <Text style={styles.loadingText}>{t.deepLinkModal.loadingText}</Text>
         </View>
-      </View>
-    </Modal>
+      ) : errorCode ? (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>
+            {t.messages.communityErrors[errorCode]}
+          </Text>
+        </View>
+      ) : null}
+    </ModalShell>
   );
 };
 
@@ -109,55 +100,12 @@ function createStyles(shell: ShellTheme) {
     btnPressed: {
       opacity: 0.74,
     },
-    modalBackdrop: {
-      flex: 1,
-      backgroundColor: shell.backdrop,
-      justifyContent: 'center',
-      padding: 18,
-    },
-    dialogCard: {
-      backgroundColor: shell.bg,
-      borderWidth: 2.5,
-      borderColor: shell.modalBorder,
-    },
-    modalHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
-      paddingHorizontal: 14,
-      paddingVertical: 11,
-      borderBottomWidth: 2,
-      borderBottomColor: shell.borderStrong,
-      backgroundColor: shell.surfaceElevated,
-    },
-    modalTitle: {
-      flex: 1,
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.8,
-    },
-    modalCloseBtn: {
-      width: 28,
-      height: 28,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: shell.surfaceSubtle,
-    },
-    modalCloseText: {
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
-    },
     bodyContent: {
       padding: 16,
-      gap: 14,
+      gap: 12,
     },
     loadingBox: {
-      paddingVertical: 16,
+      paddingVertical: 14,
       alignItems: 'center',
       gap: 10,
     },

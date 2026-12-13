@@ -1,16 +1,8 @@
 import React, { useMemo } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
+import { ModalShell } from './ModalShell';
 
 export interface ImportLevelModalProps {
   readonly visible: boolean;
@@ -21,7 +13,10 @@ export interface ImportLevelModalProps {
   readonly onConfirmImport: () => void;
 }
 
-/** Модальное окно импорта уровня из текстового кода `CABLIVERY:...`. */
+/**
+ * Модальное окно импорта уровня из текстового кода `CABLIVERY:...` на общем каркасе `ModalShell`.
+ * В нижней панели рендерится собственная пара действий «Отмена» + «Загрузить» без лишней кнопки «Закрыть».
+ */
 export const ImportLevelModal: React.FC<ImportLevelModalProps> = ({
   visible,
   importCodeText,
@@ -34,113 +29,72 @@ export const ImportLevelModal: React.FC<ImportLevelModalProps> = ({
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
 
   return (
-    <Modal
+    <ModalShell
       visible={visible}
       animationType="fade"
-      transparent
-      onRequestClose={onClose}
-    >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.modalBackdrop}
-      >
-        <View style={styles.importDialog}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>{t.importModal.title}</Text>
-            <Pressable onPress={onClose} style={styles.modalCloseBtn}>
-              <Text style={styles.modalCloseText}>✕</Text>
-            </Pressable>
-          </View>
+      title={t.importModal.title}
+      onClose={onClose}
+      keyboardAvoiding
+      bodyContainerStyle={styles.bodyContent}
+      footer={
+        <View style={styles.actionsRow}>
+          <Pressable
+            onPress={onClose}
+            style={({ pressed }) => [
+              styles.cancelBtn,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <Text style={styles.cancelText}>{t.importModal.cancelBtn}</Text>
+          </Pressable>
 
-          <Text style={styles.importLabel}>{t.importModal.promptLabel}</Text>
-
-          <TextInput
-            value={importCodeText}
-            onChangeText={onChangeCodeText}
-            placeholder="CABLIVERY:eyJ2IjoxLC..."
-            placeholderTextColor={shellTheme.placeholder}
-            multiline
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={styles.importInput}
-          />
-
-          {importError && (
-            <Text style={styles.importErrorText}>{importError}</Text>
-          )}
-
-          <View style={styles.importActionsRow}>
-            <Pressable onPress={onClose} style={styles.importCancelBtn}>
-              <Text style={styles.importCancelText}>
-                {t.importModal.cancelBtn}
-              </Text>
-            </Pressable>
-
-            <Pressable onPress={onConfirmImport} style={styles.importSubmitBtn}>
-              <Text style={styles.importSubmitText}>
-                {t.importModal.submitBtn}
-              </Text>
-            </Pressable>
-          </View>
+          <Pressable
+            onPress={onConfirmImport}
+            style={({ pressed }) => [
+              styles.submitBtn,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <Text style={styles.submitText}>{t.importModal.submitBtn}</Text>
+          </Pressable>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      }
+    >
+      <Text style={styles.importLabel}>{t.importModal.promptLabel}</Text>
+
+      <TextInput
+        value={importCodeText}
+        onChangeText={onChangeCodeText}
+        placeholder="CABLIVERY:eyJ2IjoxLC..."
+        placeholderTextColor={shellTheme.placeholder}
+        multiline
+        autoCapitalize="none"
+        autoCorrect={false}
+        style={styles.importInput}
+      />
+
+      {importError && (
+        <Text style={styles.importErrorText}>{importError}</Text>
+      )}
+    </ModalShell>
   );
 };
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
-    modalBackdrop: {
-      flex: 1,
-      backgroundColor: shell.backdrop,
-      justifyContent: 'center',
-      padding: 16,
+    btnPressed: {
+      opacity: 0.74,
     },
-    importDialog: {
-      backgroundColor: shell.bg,
-      borderWidth: 2.5,
-      borderColor: shell.modalBorder,
-    },
-    modalHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 14,
-      paddingVertical: 11,
-      borderBottomWidth: 2,
-      borderBottomColor: shell.borderStrong,
-      backgroundColor: shell.surfaceElevated,
-    },
-    modalTitle: {
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.8,
-    },
-    modalCloseBtn: {
-      width: 28,
-      height: 28,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: shell.surfaceSubtle,
-    },
-    modalCloseText: {
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
+    bodyContent: {
+      padding: 14,
+      gap: 9,
     },
     importLabel: {
       fontSize: 12,
       fontWeight: '700',
       color: shell.textPrimary,
-      paddingHorizontal: 14,
-      paddingTop: 12,
-      paddingBottom: 8,
     },
     importInput: {
-      marginHorizontal: 14,
       minHeight: 92,
       borderWidth: 2,
       borderColor: shell.borderStrong,
@@ -152,18 +106,15 @@ function createStyles(shell: ShellTheme) {
       textAlignVertical: 'top',
     },
     importErrorText: {
-      marginHorizontal: 14,
-      marginTop: 8,
       fontSize: 11,
       fontWeight: '800',
       color: shell.dangerText,
     },
-    importActionsRow: {
+    actionsRow: {
       flexDirection: 'row',
       gap: 10,
-      padding: 14,
     },
-    importCancelBtn: {
+    cancelBtn: {
       flex: 1,
       paddingVertical: 10,
       borderWidth: 2,
@@ -171,13 +122,13 @@ function createStyles(shell: ShellTheme) {
       backgroundColor: shell.surface,
       alignItems: 'center',
     },
-    importCancelText: {
+    cancelText: {
       fontSize: 11,
       fontWeight: '800',
       color: shell.textPrimary,
       letterSpacing: 0.6,
     },
-    importSubmitBtn: {
+    submitBtn: {
       flex: 1,
       paddingVertical: 10,
       borderWidth: 2,
@@ -185,7 +136,7 @@ function createStyles(shell: ShellTheme) {
       backgroundColor: shell.accentFill,
       alignItems: 'center',
     },
-    importSubmitText: {
+    submitText: {
       fontSize: 11,
       fontWeight: '800',
       color: shell.accentText,

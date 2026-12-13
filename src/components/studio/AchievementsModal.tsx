@@ -1,17 +1,10 @@
 import React, { useMemo } from 'react';
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { AchievementChallengeId, useAppPreferences } from '../../i18n';
 import { AchievementStats } from '../../storage/achievementsStorage';
+import { ModalShell } from './ModalShell';
 import { TrophyIcon } from './StudioIcons';
-import { useModalSheetMaxHeight } from './useModalSheetMaxHeight';
 
 export interface AchievementsModalProps {
   readonly visible: boolean;
@@ -21,15 +14,15 @@ export interface AchievementsModalProps {
   readonly communityLiked: number;
   readonly workshopCount: number;
   readonly achievementStats: AchievementStats;
+  /** Передаётся только если окно открыто из меню и есть куда вернуться. */
+  readonly onBack?: () => void;
   readonly onClose: () => void;
 }
 
 /**
- * Модальное окно раздела «Достижения» (`Achievements`):
+ * Модальное окно раздела «Достижения» (`Achievements`) на общем каркасе `ModalShell`:
  * отображает общую статистику прогресса, накопительные тактические счётчики
- * (победы без Туннельной пушки, соблюдение лимита кабеля, телепортации ящиков и багов)
- * и список испытаний с живым прогрессом (бейдж «СКОРО / COMING SOON» выводится только
- * у карточек с явным флагом `comingSoon: true`).
+ * и список испытаний с живым прогрессом.
  */
 export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   visible,
@@ -39,11 +32,11 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   communityLiked,
   workshopCount,
   achievementStats,
+  onBack,
   onClose,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
-  const sheetMaxHeight = useModalSheetMaxHeight(0.88);
 
   const resolveChallengeProgress = (
     id: AchievementChallengeId,
@@ -79,273 +72,177 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   };
 
   return (
-    <Modal
+    <ModalShell
       visible={visible}
       animationType="fade"
-      transparent
-      onRequestClose={onClose}
+      title={t.achievementsModal.title}
+      titleIcon={<TrophyIcon color={shellTheme.textPrimary} size={16} />}
+      onBack={onBack}
+      onClose={onClose}
+      scrollable
+      maxHeightFraction={0.88}
+      contentContainerStyle={styles.bodyContent}
+      primaryCloseAction={{
+        label: t.achievementsModal.closeBtn,
+        onPress: onClose,
+      }}
     >
-      <View style={styles.modalBackdrop}>
-      {/*
-        Подложка закрытия — отдельный соседний слой под карточкой: если обернуть карточку
-        в `Pressable`, он становится респондером касания и перехватывает вертикальный свайп
-        у вложенного `ScrollView` (скролл работал бы только со вспомогательных элементов).
-      */}
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.dialogSheet, { maxHeight: sheetMaxHeight }]}>
-          <View style={styles.modalHeader}>
-            <View style={styles.headerTitleRow}>
-              <TrophyIcon color={shellTheme.textPrimary} size={16} />
-              <Text numberOfLines={1} style={styles.modalTitle}>
-                {t.achievementsModal.title}
-              </Text>
-            </View>
-            <Pressable onPress={onClose} style={styles.modalCloseBtn}>
-              <Text style={styles.modalCloseText}>✕</Text>
-            </Pressable>
+      <View style={styles.bannerCard}>
+        <View style={styles.soonBadge}>
+          <Text style={styles.soonBadgeText}>
+            {t.achievementsModal.soonBadge}
+          </Text>
+        </View>
+        <Text style={styles.soonDescription}>
+          {t.achievementsModal.soonDescription}
+        </Text>
+      </View>
+
+      <Text style={styles.sectionHeading}>
+        {t.achievementsModal.progressSectionTitle}
+      </Text>
+
+      <View style={styles.statsGrid}>
+        <View style={styles.statBox}>
+          <Text style={styles.statNumber}>
+            {campaignCompleted}/{campaignTotal}
+          </Text>
+          <Text style={styles.statLabel}>
+            {t.achievementsModal.statCampaign}
+          </Text>
+        </View>
+
+        <View style={styles.statBox}>
+          <Text style={styles.statNumber}>{communityCompleted}</Text>
+          <Text style={styles.statLabel}>
+            {t.achievementsModal.statCommunity}
+          </Text>
+        </View>
+
+        <View style={styles.statBox}>
+          <Text style={styles.statNumber}>{communityLiked}</Text>
+          <Text style={styles.statLabel}>{t.achievementsModal.statLikes}</Text>
+        </View>
+
+        <View style={styles.statBox}>
+          <Text style={styles.statNumber}>{workshopCount}</Text>
+          <Text style={styles.statLabel}>
+            {t.achievementsModal.statWorkshop}
+          </Text>
+        </View>
+      </View>
+
+      <Text style={styles.sectionHeading}>
+        {t.achievementsModal.gameplaySectionTitle}
+      </Text>
+
+      <View style={styles.tacticalList}>
+        <View style={styles.tacticalRowCard}>
+          <Text style={styles.tacticalLabel}>
+            {t.achievementsModal.statNoTunnelGun}
+          </Text>
+          <View style={styles.tacticalCounterBadge}>
+            <Text style={styles.tacticalCounterText}>
+              {achievementStats.noTunnelGunWins}
+            </Text>
           </View>
+        </View>
 
-          <ScrollView
-            style={styles.scrollArea}
-            contentContainerStyle={styles.bodyContent}
-          >
-            <View style={styles.bannerCard}>
-              <View style={styles.soonBadge}>
-                <Text style={styles.soonBadgeText}>
-                  {t.achievementsModal.soonBadge}
-                </Text>
-              </View>
-              <Text style={styles.soonDescription}>
-                {t.achievementsModal.soonDescription}
-              </Text>
-            </View>
-
-            {/* Блок общего прогресса */}
-            <Text style={styles.sectionHeading}>
-              {t.achievementsModal.progressSectionTitle}
+        <View style={styles.tacticalRowCard}>
+          <Text style={styles.tacticalLabel}>
+            {t.achievementsModal.statWithinCableLimit}
+          </Text>
+          <View style={styles.tacticalCounterBadge}>
+            <Text style={styles.tacticalCounterText}>
+              {achievementStats.withinCableLimitWins}
             </Text>
+          </View>
+        </View>
 
-            <View style={styles.statsGrid}>
-              <View style={styles.statBox}>
-                <Text style={styles.statNumber}>
-                  {campaignCompleted}/{campaignTotal}
-                </Text>
-                <Text style={styles.statLabel}>
-                  {t.achievementsModal.statCampaign}
-                </Text>
-              </View>
-
-              <View style={styles.statBox}>
-                <Text style={styles.statNumber}>{communityCompleted}</Text>
-                <Text style={styles.statLabel}>
-                  {t.achievementsModal.statCommunity}
-                </Text>
-              </View>
-
-              <View style={styles.statBox}>
-                <Text style={styles.statNumber}>{communityLiked}</Text>
-                <Text style={styles.statLabel}>
-                  {t.achievementsModal.statLikes}
-                </Text>
-              </View>
-
-              <View style={styles.statBox}>
-                <Text style={styles.statNumber}>{workshopCount}</Text>
-                <Text style={styles.statLabel}>
-                  {t.achievementsModal.statWorkshop}
-                </Text>
-              </View>
-            </View>
-
-            {/* Тактические счётчики игровых механик */}
-            <Text style={styles.sectionHeading}>
-              {t.achievementsModal.gameplaySectionTitle}
+        <View style={styles.tacticalRowCard}>
+          <View style={styles.tacticalLabelCol}>
+            <Text style={styles.tacticalLabel}>
+              {t.achievementsModal.statPortalTeleports}
             </Text>
-
-            <View style={styles.tacticalList}>
-              <View style={styles.tacticalRowCard}>
-                <Text style={styles.tacticalLabel}>
-                  {t.achievementsModal.statNoTunnelGun}
-                </Text>
-                <View style={styles.tacticalCounterBadge}>
-                  <Text style={styles.tacticalCounterText}>
-                    {achievementStats.noTunnelGunWins}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.tacticalRowCard}>
-                <Text style={styles.tacticalLabel}>
-                  {t.achievementsModal.statWithinCableLimit}
-                </Text>
-                <View style={styles.tacticalCounterBadge}>
-                  <Text style={styles.tacticalCounterText}>
-                    {achievementStats.withinCableLimitWins}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.tacticalRowCard}>
-                <View style={styles.tacticalLabelCol}>
-                  <Text style={styles.tacticalLabel}>
-                    {t.achievementsModal.statPortalTeleports}
-                  </Text>
-                  <Text style={styles.tacticalSublabel}>
-                    {t.achievementsModal.statPortalTeleportsBreakdown(
-                      achievementStats.portalCrateTeleports,
-                      achievementStats.portalMonsterTeleports,
-                    )}
-                  </Text>
-                </View>
-                <View style={styles.tacticalCounterBadge}>
-                  <Text style={styles.tacticalCounterText}>
-                    {achievementStats.portalEntityTeleports}
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Список испытаний с живыми счётчиками и полосами прогресса */}
-            <Text style={styles.sectionHeading}>
-              {t.achievementsModal.upcomingSectionTitle}
+            <Text style={styles.tacticalSublabel}>
+              {t.achievementsModal.statPortalTeleportsBreakdown(
+                achievementStats.portalCrateTeleports,
+                achievementStats.portalMonsterTeleports,
+              )}
             </Text>
-
-            <View style={styles.upcomingList}>
-              {t.achievementsModal.items.map((ach) => {
-                const { current, target } = resolveChallengeProgress(
-                  ach.id,
-                  ach.target,
-                );
-                const clamped = Math.min(current, target);
-                const ratio = target > 0 ? clamped / target : 0;
-                const isTargetMet = current >= target;
-
-                return (
-                  <View key={ach.id} style={styles.achCard}>
-                    <View style={styles.achTopRow}>
-                      <View style={styles.achTextCol}>
-                        <Text style={styles.achTitle}>{ach.title}</Text>
-                        <Text style={styles.achDesc}>{ach.description}</Text>
-                      </View>
-
-                      <View style={styles.achRightCol}>
-                        <Text
-                          style={[
-                            styles.achProgressFraction,
-                            isTargetMet && styles.achProgressFractionDone,
-                          ]}
-                        >
-                          {clamped}/{target}
-                        </Text>
-                        {ach.comingSoon && (
-                          <View style={styles.lockedTag}>
-                            <Text style={styles.lockedTagText}>
-                              {t.achievementsModal.lockedTag}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                    </View>
-
-                    <View style={styles.progressBarTrack}>
-                      <View
-                        style={[
-                          styles.progressBarFill,
-                          {
-                            width: `${Math.round(ratio * 100)}%`,
-                            backgroundColor: isTargetMet
-                              ? shellTheme.successBadgeBg
-                              : BOARD_COLORS.orangePortal,
-                          },
-                        ]}
-                      />
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          </ScrollView>
-
-          <View style={styles.footer}>
-            <Pressable
-              onPress={onClose}
-              style={({ pressed }) => [
-                styles.closeBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.closeBtnText}>
-                {t.achievementsModal.closeBtn}
-              </Text>
-            </Pressable>
+          </View>
+          <View style={styles.tacticalCounterBadge}>
+            <Text style={styles.tacticalCounterText}>
+              {achievementStats.portalEntityTeleports}
+            </Text>
           </View>
         </View>
       </View>
-    </Modal>
+
+      <Text style={styles.sectionHeading}>
+        {t.achievementsModal.upcomingSectionTitle}
+      </Text>
+
+      <View style={styles.upcomingList}>
+        {t.achievementsModal.items.map((ach) => {
+          const { current, target } = resolveChallengeProgress(
+            ach.id,
+            ach.target,
+          );
+          const clamped = Math.min(current, target);
+          const ratio = target > 0 ? clamped / target : 0;
+          const isTargetMet = current >= target;
+
+          return (
+            <View key={ach.id} style={styles.achCard}>
+              <View style={styles.achTopRow}>
+                <View style={styles.achTextCol}>
+                  <Text style={styles.achTitle}>{ach.title}</Text>
+                  <Text style={styles.achDesc}>{ach.description}</Text>
+                </View>
+
+                <View style={styles.achRightCol}>
+                  <Text
+                    style={[
+                      styles.achProgressFraction,
+                      isTargetMet && styles.achProgressFractionDone,
+                    ]}
+                  >
+                    {clamped}/{target}
+                  </Text>
+                  {ach.comingSoon && (
+                    <View style={styles.lockedTag}>
+                      <Text style={styles.lockedTagText}>
+                        {t.achievementsModal.lockedTag}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+
+              <View style={styles.progressBarTrack}>
+                <View
+                  style={[
+                    styles.progressBarFill,
+                    {
+                      width: `${Math.round(ratio * 100)}%`,
+                      backgroundColor: isTargetMet
+                        ? shellTheme.successBadgeBg
+                        : BOARD_COLORS.orangePortal,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </ModalShell>
   );
 };
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
-    btnPressed: {
-      opacity: 0.74,
-    },
-    modalBackdrop: {
-      flex: 1,
-      backgroundColor: shell.backdrop,
-      justifyContent: 'center',
-      padding: 16,
-    },
-    dialogSheet: {
-      // Высота ограничивается инлайн-значением от высоты окна; шапка остаётся на месте,
-      // а ScrollView (`scrollArea`) сжимается и прокручивается внутри рамки.
-      overflow: 'hidden',
-      backgroundColor: shell.bg,
-      borderWidth: 2.5,
-      borderColor: shell.modalBorder,
-    },
-    modalHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
-      paddingHorizontal: 14,
-      paddingVertical: 11,
-      borderBottomWidth: 2,
-      borderBottomColor: shell.borderStrong,
-      backgroundColor: shell.surfaceElevated,
-    },
-    headerTitleRow: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 7,
-    },
-    modalTitle: {
-      flex: 1,
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.8,
-    },
-    modalCloseBtn: {
-      width: 28,
-      height: 28,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: shell.surfaceSubtle,
-    },
-    modalCloseText: {
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
-    },
-    scrollArea: {
-      flexGrow: 0,
-      flexShrink: 1,
-    },
     bodyContent: {
       padding: 14,
       gap: 11,
@@ -517,26 +414,6 @@ function createStyles(shell: ShellTheme) {
     },
     progressBarFill: {
       height: '100%',
-    },
-    footer: {
-      padding: 14,
-      paddingTop: 10,
-      borderTopWidth: 2,
-      borderTopColor: shell.borderStrong,
-      backgroundColor: shell.surfaceElevated,
-    },
-    closeBtn: {
-      paddingVertical: 11,
-      borderWidth: 2,
-      borderColor: shell.accentFill,
-      backgroundColor: shell.accentFill,
-      alignItems: 'center',
-    },
-    closeBtnText: {
-      fontSize: 11,
-      fontWeight: '900',
-      color: shell.accentText,
-      letterSpacing: 0.8,
     },
   });
 }

@@ -5,15 +5,13 @@ import { IsoBoard } from '../components/board/IsoBoard';
 import { AchievementsModal } from '../components/studio/AchievementsModal';
 import { AppMenuModal } from '../components/studio/AppMenuModal';
 import { AppSettingsModal } from '../components/studio/AppSettingsModal';
-import { CampaignLevelsModal } from '../components/studio/CampaignLevelsModal';
-import { CommunityLevelsModal } from '../components/studio/CommunityLevelsModal';
 import { ConfirmBrokenModal } from '../components/studio/ConfirmBrokenModal';
 import { DeepLinkLoadingModal } from '../components/studio/DeepLinkLoadingModal';
 import { EditPalette } from '../components/studio/EditPalette';
 import { ImportLevelModal } from '../components/studio/ImportLevelModal';
 import { LegalDocumentModal } from '../components/studio/LegalDocumentModal';
 import { LevelSettingsModal } from '../components/studio/LevelSettingsModal';
-import { LevelsListModal } from '../components/studio/LevelsListModal';
+import { LevelsHubModal } from '../components/studio/LevelsHubModal';
 import { OutcomeCard, PlayDeck } from '../components/studio/PlayDeck';
 import { ShareLevelModal } from '../components/studio/ShareLevelModal';
 import { StartScreenView } from '../components/studio/StartScreenView';
@@ -23,8 +21,8 @@ import { useAppPreferences } from '../i18n';
 
 /**
  * Корневой экран Cablivery:
- * переключает стартовый экран (`StartScreenView`) и игровую студию (`IsoBoard` + `PlayDeck` / `EditPalette`),
- * удерживая единый набор модальных окон для кампании, комьюнити, предпросмотра, достижений, настроек и документов.
+ * показывает стартовый экран (`StartScreenView`) только при запуске приложения,
+ * а после перехода в сессию/редактор открывает меню и все модальные окна поверх текущего контекста.
  */
 export const GameStudioScreen: React.FC = () => {
   const { shellTheme } = useAppPreferences();
@@ -32,9 +30,11 @@ export const GameStudioScreen: React.FC = () => {
   const boardData =
     studio.mode === 'PLAY' ? studio.gameState : studio.editorLevel;
 
+  // Кнопка «Непроходимо» доступна только для оригинальной (несохранённой локально) карты сообщества
   const showHeaderReportBroken =
     studio.mode === 'PLAY' &&
     studio.isActiveCommunityLevel &&
+    studio.isCommunityUnsaved &&
     studio.gameState.status !== 'VICTORY';
 
   return (
@@ -56,10 +56,8 @@ export const GameStudioScreen: React.FC = () => {
           onOpenWorkshop={() => {
             void studio.handleOpenWorkshop();
           }}
-          onOpenAchievements={() => studio.setAchievementsModalOpen(true)}
+          onOpenAchievements={studio.handleOpenAchievementsFromStart}
           onOpenSettings={studio.handleOpenAppSettingsFromStart}
-          onOpenPrivacy={() => studio.setLegalDocKind('PRIVACY')}
-          onOpenTerms={() => studio.setLegalDocKind('TERMS')}
         />
       ) : (
         <>
@@ -84,9 +82,13 @@ export const GameStudioScreen: React.FC = () => {
             onSwitchMode={studio.handleSwitchMode}
             onOpenCampaignStages={studio.handleOpenCampaignModal}
             onSaveCommunityCopy={studio.handleSaveCommunityCopy}
-            onOpenLevelsModal={studio.handleOpenLevelsModal}
+            onOpenLevelsModal={() => {
+              void studio.handleOpenLevelsModal();
+            }}
             onOpenImportModal={studio.handleOpenImportModal}
-            onShareLevel={studio.handleShareLevel}
+            onShareLevel={() => {
+              void studio.handleShareLevel(false);
+            }}
             onUndo={studio.handleUndo}
             onRestart={studio.handleRestart}
             onRequestReportBroken={studio.handleRequestReportBroken}
@@ -204,36 +206,72 @@ export const GameStudioScreen: React.FC = () => {
 
       <AppMenuModal
         visible={studio.appMenuOpen}
-        mode={studio.mode}
-        levelsCount={studio.levels.length}
         onClose={() => studio.setAppMenuOpen(false)}
-        onReturnToStartScreen={() => {
-          void studio.handleReturnToStartScreen();
+        onOpenLevelsHub={studio.handleOpenLevelsHubFromMenu}
+        onOpenLevelEditor={() => {
+          void studio.handleOpenLevelEditorFromMenu();
         }}
-        onOpenCommunityModal={studio.handleOpenCommunityModal}
+        onOpenAchievements={studio.handleOpenAchievementsFromMenu}
         onOpenAppSettings={studio.handleOpenAppSettingsFromMenu}
-        onOpenLevelsModal={studio.handleOpenLevelsModal}
-        onOpenImportModal={studio.handleOpenImportModal}
-        onShareLevel={studio.handleShareLevel}
-        onOpenLevelSettingsModal={studio.handleOpenSettingsModal}
+      />
+
+      <LevelsHubModal
+        visible={studio.levelsHubOpen}
+        activeTab={studio.levelsHubTab}
+        visibleTabs={studio.levelsHubVisibleTabs}
+        onBack={
+          studio.levelsHubOpenedFromMenu
+            ? studio.handleBackFromLevelsHubToMenu
+            : undefined
+        }
+        onClose={studio.handleCloseLevelsHub}
+        onChangeTab={studio.handleChangeLevelsHubTab}
+        campaignStages={studio.campaignStages}
+        completedCampaignIds={studio.completedCampaignIds}
+        currentCampaignStageId={studio.resolvedCampaignPointerId}
+        onPlayCampaignStage={(stage) => {
+          void studio.launchCampaignStage(stage);
+        }}
+        storedLevels={studio.levels}
+        currentLevelId={studio.currentLevelId}
+        newGridSize={studio.newGridSize}
+        onSelectNewGridSize={studio.setNewGridSize}
+        onCreateNewLevel={studio.handleCreateNewLevel}
+        onCreateStarterDemo={studio.handleCreateStarterDemo}
+        onSelectStoredLevel={studio.handleSelectStoredLevel}
+        onPublishStoredLevel={studio.handlePublishStoredLevel}
+        onRenameStoredLevel={studio.handleRenameStoredLevel}
+        onDuplicateStoredLevel={studio.handleDuplicateStoredLevel}
+        onDeleteStoredLevel={studio.handleDeleteStoredLevel}
+        communityLevels={studio.displayedCommunityLevels}
+        communitySortMode={studio.communitySortMode}
+        hideProblematic={studio.hideProblematicLevels}
+        isCommunityLoading={studio.isCommunityLoading}
+        communityErrorCode={studio.communityErrorCode}
+        completedCommunityIds={studio.completedCommunityIds}
+        likedCommunityIds={studio.likedCommunityIds}
+        onChangeCommunitySortMode={studio.handleChangeCommunitySortMode}
+        onToggleHideProblematic={studio.handleToggleHideProblematic}
+        onRefreshCommunity={() => {
+          void studio.loadCommunityCatalog();
+        }}
+        onOpenPublishCurrent={() => {
+          void studio.handleShareLevel(true);
+        }}
+        onPlayCommunityLevel={studio.handlePlayCommunityLevel}
+        onShareCommunityLevelLink={studio.handleShareCommunityLevelLink}
       />
 
       <AppSettingsModal
         visible={studio.appSettingsOpen}
-        showBackToMenu={studio.settingsOpenedFromMenu}
-        onBackToMenu={studio.handleBackFromAppSettingsToMenu}
-        onClose={() => studio.setAppSettingsOpen(false)}
-      />
-
-      <CampaignLevelsModal
-        visible={studio.campaignModalOpen}
-        stages={studio.campaignStages}
-        completedStageIds={studio.completedCampaignIds}
-        currentStageId={studio.resolvedCampaignPointerId}
-        onClose={() => studio.setCampaignModalOpen(false)}
-        onSelectStage={(stage) => {
-          void studio.launchCampaignStage(stage);
-        }}
+        onBack={
+          studio.settingsOpenedFromMenu
+            ? studio.handleBackFromAppSettingsToMenu
+            : undefined
+        }
+        onClose={studio.handleCloseAppSettings}
+        onOpenPrivacy={() => studio.handleOpenLegalFromSettings('PRIVACY')}
+        onOpenTerms={() => studio.handleOpenLegalFromSettings('TERMS')}
       />
 
       <AchievementsModal
@@ -244,32 +282,22 @@ export const GameStudioScreen: React.FC = () => {
         communityLiked={studio.likedCommunityIds.size}
         workshopCount={studio.levels.length}
         achievementStats={studio.achievementStats}
-        onClose={() => studio.setAchievementsModalOpen(false)}
+        onBack={
+          studio.achievementsOpenedFromMenu
+            ? studio.handleBackFromAchievementsToMenu
+            : undefined
+        }
+        onClose={studio.handleCloseAchievements}
       />
 
       <LegalDocumentModal
         docKind={studio.legalDocKind}
-        onClose={() => studio.setLegalDocKind(null)}
-      />
-
-      <CommunityLevelsModal
-        visible={studio.communityModalOpen}
-        levels={studio.displayedCommunityLevels}
-        sortMode={studio.communitySortMode}
-        hideProblematic={studio.hideProblematicLevels}
-        isLoading={studio.isCommunityLoading}
-        errorCode={studio.communityErrorCode}
-        completedIds={studio.completedCommunityIds}
-        likedIds={studio.likedCommunityIds}
-        onClose={() => studio.setCommunityModalOpen(false)}
-        onChangeSortMode={studio.handleChangeCommunitySortMode}
-        onToggleHideProblematic={studio.handleToggleHideProblematic}
-        onRefresh={() => {
-          void studio.loadCommunityCatalog();
-        }}
-        onOpenPublishCurrent={studio.handleShareLevel}
-        onPlayLevel={studio.handlePlayCommunityLevel}
-        onShareLevelLink={studio.handleShareCommunityLevelLink}
+        onBack={
+          studio.legalOpenedFromSettings
+            ? studio.handleBackFromLegalToSettings
+            : undefined
+        }
+        onClose={studio.handleCloseLegalModal}
       />
 
       <DeepLinkLoadingModal
@@ -292,12 +320,16 @@ export const GameStudioScreen: React.FC = () => {
       <ShareLevelModal
         visible={studio.shareModalOpen}
         level={studio.shareTargetLevel}
-        titleDraft={studio.shareTitleDraft}
+        levelTitle={studio.shareTargetTitle}
         isPublishing={studio.isPublishingCommunity}
         publishErrorCode={studio.publishErrorCode}
         publishSuccess={studio.publishSuccess}
-        onClose={() => studio.setShareModalOpen(false)}
-        onChangeTitleDraft={studio.handleChangeShareTitleDraft}
+        onBack={
+          studio.shareOpenedFromLevelsHub
+            ? studio.handleBackFromShareToLevelsHub
+            : undefined
+        }
+        onClose={studio.handleCloseShareModal}
         onPublishToCommunity={studio.handlePublishToCommunity}
         onOpenCommunityCatalog={studio.handleOpenCommunityModal}
         onSystemShareCode={studio.handleSystemShareCode}
@@ -313,23 +345,6 @@ export const GameStudioScreen: React.FC = () => {
         onToggleHardcoreMode={studio.handleToggleHardcoreMode}
         onUpdateMaxCableDraft={studio.handleUpdateMaxCableDraft}
         onStepMaxCable={studio.handleStepMaxCable}
-      />
-
-      <LevelsListModal
-        visible={studio.levelsModalOpen}
-        levels={studio.levels}
-        currentLevelId={studio.currentLevelId}
-        newGridSize={studio.newGridSize}
-        onClose={() => studio.setLevelsModalOpen(false)}
-        onOpenCommunityModal={studio.handleOpenCommunityModal}
-        onSelectNewGridSize={studio.setNewGridSize}
-        onCreateNewLevel={studio.handleCreateNewLevel}
-        onCreateStarterDemo={studio.handleCreateStarterDemo}
-        onSelectLevel={studio.handleSelectStoredLevel}
-        onPublishLevel={studio.handlePublishStoredLevel}
-        onRenameLevel={studio.handleRenameStoredLevel}
-        onDuplicateLevel={studio.handleDuplicateStoredLevel}
-        onDeleteLevel={studio.handleDeleteStoredLevel}
       />
 
       <ImportLevelModal

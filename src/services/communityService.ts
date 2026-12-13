@@ -114,29 +114,110 @@ function parseTimestamp(iso: string): number {
 }
 
 /**
+ * Генерирует RFC 4122 UUID v4 для поля `title` при публикации уровня в каталог сообщества.
+ * Используется вместо свободного текстового названия, чтобы исключить немодерируемый текст в публичной БД.
+ */
+export function generateCommunityLevelUuid(): string {
+  const bytes = new Uint8Array(16);
+  const webCrypto =
+    typeof globalThis !== 'undefined'
+      ? (globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => Uint8Array } })
+          .crypto
+      : undefined;
+
+  if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
+    webCrypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+
+  // Версия 4 (0100) и вариант RFC 4122 (10xx)
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/**
+ * Возвращает отображаемый номер карты сообщества (`#1`, `#2`, ...).
+ * Свободный текст из поля `title` БД никогда не выводится в интерфейсе.
+ */
+export function formatCommunityLevelLabel(
+  level: Pick<CommunityLevel, 'id' | 'serialNumber'>,
+): string {
+  if (
+    typeof level.serialNumber === 'number' &&
+    Number.isFinite(level.serialNumber) &&
+    level.serialNumber > 0
+  ) {
+    return `#${Math.floor(level.serialNumber)}`;
+  }
+  const compact = String(level.id)
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 6)
+    .toUpperCase();
+  return `#${compact || '1'}`;
+}
+
+/**
+ * Присваивает каждой карте стабильный порядковый номер (`#1`, `#2`, ...) по возрастанию
+ * времени создания (`createdAt`, при равенстве — по `id`), чтобы номер не менялся
+ * при переключении между «Новые», «Топ» и «Избранное».
+ */
+export function assignCommunitySerialNumbers(
+  levels: readonly CommunityLevel[],
+): CommunityLevel[] {
+  const ordered = [...levels].sort((a, b) => {
+    const diff = parseTimestamp(a.createdAt) - parseTimestamp(b.createdAt);
+    if (diff !== 0) return diff;
+    return a.id.localeCompare(b.id);
+  });
+
+  const numberById = new Map<string, number>();
+  ordered.forEach((item, idx) => {
+    numberById.set(item.id, idx + 1);
+  });
+
+  return levels.map((item) => ({
+    ...item,
+    serialNumber: numberById.get(item.id) ?? item.serialNumber ?? null,
+  }));
+}
+
+/**
  * Чистая детерминированная фильтрация и сортировка загруженных карт комьюнити.
  * Вынесена на клиентскую сторону поверх выборки PostgREST, так как выражение
- * `likes_count - broken_reports_count * 4` и сравнение двух колонок `likes_count < broken_reports_count`
- * не поддерживаются стандартными query-параметрами `.order()` / `.lt()` без вычисляемых колонок в БД.
+ * `likes_count - broken_reports_count * 4`, фильтр «Избранное» по локальным `likedLevelIds`
+ * и сравнение двух колонок `likes_count < broken_reports_count` не поддерживаются стандартными
+ * query-параметрами `.order()` / `.lt()` без вычисляемых колонок в БД.
  */
 export function sortAndFilterCommunityLevels(
   levels: readonly CommunityLevel[],
   sortMode: CommunitySortMode,
   hideProblematic: boolean,
   locallyReportedIds?: ReadonlySet<string>,
+  likedLevelIds?: ReadonlySet<string>,
 ): CommunityLevel[] {
+  let filtered =
+    sortMode === 'FAVORITES'
+      ? levels.filter((item) => likedLevelIds?.has(item.id) ?? false)
+      : [...levels];
+
   // Карту, которую пользователь сам пометил «непроходимо», скрываем сразу: серверный счётчик
   // обновится только при следующей загрузке каталога, а владелец жалобы уже вынес вердикт.
-  const filtered = hideProblematic
-    ? levels.filter(
-        (item) =>
-          !locallyReportedIds?.has(item.id) &&
-          !isProblematicCommunityLevel(
-            item.likesCount,
-            item.brokenReportsCount,
-          ),
-      )
-    : [...levels];
+  if (hideProblematic) {
+    filtered = filtered.filter(
+      (item) =>
+        !locallyReportedIds?.has(item.id) &&
+        !isProblematicCommunityLevel(
+          item.likesCount,
+          item.brokenReportsCount,
+        ),
+    );
+  }
 
   filtered.sort((a, b) => {
     if (sortMode === 'TOP' && b.score !== a.score) {
@@ -181,6 +262,7 @@ function mapRowToCommunityLevel(row: CommunityLevelRow): CommunityLevel | null {
       id: String(row.id),
       rpcId: row.id,
       title,
+      serialNumber: null,
       levelCode: row.level_code,
       levelData: croppedData,
       gridCols,
@@ -198,11 +280,12 @@ function mapRowToCommunityLevel(row: CommunityLevelRow): CommunityLevel | null {
   }
 }
 
-/** Загружает каталог уровней из `public.community_levels` с применением сортировки и фильтра. */
+/** Загружает каталог уровней из `public.community_levels` с присвоением порядковых номеров `#1`, `#2`, ... */
 export async function fetchCommunityLevels(options?: {
   readonly sortMode?: CommunitySortMode;
   readonly hideProblematic?: boolean;
   readonly limit?: number;
+  readonly includeIds?: readonly string[];
 }): Promise<CommunityLevel[]> {
   const sortMode = options?.sortMode ?? 'NEW';
   const hideProblematic = options?.hideProblematic ?? false;
@@ -230,15 +313,36 @@ export async function fetchCommunityLevels(options?: {
       throw classifySupabaseError(error);
     }
 
-    const mapped: CommunityLevel[] = [];
+    const mappedById = new Map<string, CommunityLevel>();
     for (const rawRow of (data ?? []) as CommunityLevelRow[]) {
       const parsed = mapRowToCommunityLevel(rawRow);
       if (parsed) {
-        mapped.push(parsed);
+        mappedById.set(parsed.id, parsed);
       }
     }
 
-    return sortAndFilterCommunityLevels(mapped, sortMode, hideProblematic);
+    // Догружаем лайкнутые уровни, если они не попали в верхнее окно выборки
+    const missingLikedIds = (options?.includeIds ?? []).filter(
+      (id) => id.trim().length > 0 && !mappedById.has(id),
+    );
+    if (missingLikedIds.length > 0) {
+      const { data: extraRows } = await client
+        .from(COMMUNITY_LEVELS_TABLE)
+        .select(
+          'id, title, level_code, grid_cols, grid_rows, likes_count, broken_reports_count, created_at',
+        )
+        .in('id', missingLikedIds);
+
+      for (const rawRow of (extraRows ?? []) as CommunityLevelRow[]) {
+        const parsed = mapRowToCommunityLevel(rawRow);
+        if (parsed) {
+          mappedById.set(parsed.id, parsed);
+        }
+      }
+    }
+
+    const numbered = assignCommunitySerialNumbers(Array.from(mappedById.values()));
+    return sortAndFilterCommunityLevels(numbered, sortMode, hideProblematic);
   } catch (err) {
     throw classifySupabaseError(err);
   }
@@ -293,40 +397,47 @@ export async function fetchCommunityLevelById(
       );
     }
 
-    return mapped;
+    // Пробуем получить точный порядковый номер карты по хронологии создания в БД
+    let serialNumber: number | null = null;
+    try {
+      const { count } = await client
+        .from(COMMUNITY_LEVELS_TABLE)
+        .select('id', { count: 'exact', head: true })
+        .lte('created_at', mapped.createdAt);
+      if (typeof count === 'number' && count > 0) {
+        serialNumber = count;
+      }
+    } catch {
+      serialNumber = null;
+    }
+
+    return {
+      ...mapped,
+      serialNumber,
+    };
   } catch (err) {
     throw classifySupabaseError(err);
   }
 }
 
 export interface PublishCommunityLevelInput {
-  readonly title: string;
   readonly level?: LevelData;
   readonly levelCode?: string;
 }
 
 /**
- * Валидирует название (`1..80` символов), проверяет целостность и проходимость базовых точек
- * уровня через `decodeLevel` + `validateLevelForPlay`, вычисляет `grid_cols` / `grid_rows`
+ * Проверяет целостность и проходимость базовых точек уровня через `decodeLevel` + `validateLevelForPlay`,
+ * генерирует UUID v4 вместо пользовательского текстового названия, вычисляет `grid_cols` / `grid_rows`
  * и публикует запись в `public.community_levels` с нулевыми счётчиками голосов.
  */
 export async function publishCommunityLevel(
   input: PublishCommunityLevelInput,
 ): Promise<CommunityLevel> {
-  const cleanTitle = input.title.trim();
-  if (
-    cleanTitle.length === 0 ||
-    cleanTitle.length > MAX_COMMUNITY_TITLE_LENGTH
-  ) {
-    throw new CommunityServiceError(
-      'INVALID_TITLE',
-      'Название уровня должно содержать от 1 до 80 символов',
-    );
-  }
+  const uuidTitle = generateCommunityLevelUuid();
 
   let candidateCode: string;
   if (input.level) {
-    candidateCode = encodeLevel(input.level, cleanTitle);
+    candidateCode = encodeLevel(input.level, uuidTitle);
   } else if (input.levelCode && input.levelCode.trim().length > 0) {
     candidateCode = input.levelCode.trim();
   } else {
@@ -354,10 +465,10 @@ export async function publishCommunityLevel(
     );
   }
 
-  // Обрезаем внешние пустые клетки и перекодируем уровень с подтверждённым названием,
-  // чтобы grid_cols / grid_rows и код в БД отражали реальный используемый размер поля.
+  // Обрезаем внешние пустые клетки и кодируем уровень с UUID вместо свободного текста,
+  // чтобы grid_cols / grid_rows и payload в БД не содержали пользовательских строк.
   const croppedData = cropLevelToUsedBounds(decodedData);
-  const canonicalCode = encodeLevel(croppedData, cleanTitle);
+  const canonicalCode = encodeLevel(croppedData, uuidTitle);
   const gridCols = croppedData.width;
   const gridRows = croppedData.height;
 
@@ -366,7 +477,7 @@ export async function publishCommunityLevel(
     const { data, error } = await client
       .from(COMMUNITY_LEVELS_TABLE)
       .insert({
-        title: cleanTitle,
+        title: uuidTitle,
         level_code: canonicalCode,
         grid_cols: gridCols,
         grid_rows: gridRows,
@@ -393,7 +504,8 @@ export async function publishCommunityLevel(
     return {
       id: fallbackId,
       rpcId: fallbackId,
-      title: cleanTitle,
+      title: uuidTitle,
+      serialNumber: null,
       levelCode: canonicalCode,
       levelData: croppedData,
       gridCols,

@@ -1,275 +1,220 @@
 import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { CommunityErrorCode, LevelData } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
-import { useModalSheetMaxHeight } from './useModalSheetMaxHeight';
 import {
   cropLevelToUsedBounds,
   encodeLevel,
   getUsedLevelDimensions,
   validateLevelForPlay,
 } from '../../core';
-import { MAX_COMMUNITY_TITLE_LENGTH } from '../../services/communityService';
+import { ModalShell } from './ModalShell';
 import { CommunityGlobeIcon, ShareBoxIcon } from './StudioIcons';
 
 export interface ShareLevelModalProps {
   readonly visible: boolean;
   readonly level: LevelData;
-  readonly titleDraft: string;
+  /** Локальное название используется только при экспорте текстового кода `CABLIVERY:...`. */
+  readonly levelTitle: string;
   readonly isPublishing: boolean;
   readonly publishErrorCode: CommunityErrorCode | null;
   readonly publishSuccess: boolean;
+  readonly onBack?: () => void;
   readonly onClose: () => void;
-  readonly onChangeTitleDraft: (text: string) => void;
   readonly onPublishToCommunity: () => void;
   readonly onOpenCommunityCatalog: () => void;
   readonly onSystemShareCode: (code: string, cleanTitle: string) => void;
 }
 
 /**
- * Единое модальное окно шеринга и публикации карты:
- * 1) публикация проверенного уровня в облачный каталог `public.community_levels` с вводом названия;
+ * Единое модальное окно шеринга и публикации карты на общем каркасе `ModalShell`:
+ * 1) публикация проверенного уровня в облачный каталог `public.community_levels`
+ *    с автоматической генерацией UUID в БД и отображением порядкового номера (`#1`, `#2`, ...);
  * 2) локальный экспорт компактного кода `CABLIVERY:...` для отправки в мессенджер или заметки.
  */
 export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
   visible,
   level,
-  titleDraft,
+  levelTitle,
   isPublishing,
   publishErrorCode,
   publishSuccess,
+  onBack,
   onClose,
-  onChangeTitleDraft,
   onPublishToCommunity,
   onOpenCommunityCatalog,
   onSystemShareCode,
 }) => {
   const { shellTheme, t } = useAppPreferences();
-  const sheetMaxHeight = useModalSheetMaxHeight(0.88);
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
 
-  const trimmedTitle = titleDraft.trim();
+  const cleanLocalTitle = levelTitle.trim() || 'Cablivery';
   const validation = useMemo(() => validateLevelForPlay(level), [level]);
   const croppedLevel = useMemo(() => cropLevelToUsedBounds(level), [level]);
   const usedDims = useMemo(() => getUsedLevelDimensions(level), [level]);
   const shareCode = useMemo(
-    () => encodeLevel(croppedLevel, trimmedTitle || 'Cablivery'),
-    [croppedLevel, trimmedTitle],
+    () => encodeLevel(croppedLevel, cleanLocalTitle),
+    [croppedLevel, cleanLocalTitle],
   );
 
-  const canPublish =
-    validation.valid &&
-    trimmedTitle.length > 0 &&
-    trimmedTitle.length <= MAX_COMMUNITY_TITLE_LENGTH &&
-    !isPublishing &&
-    !publishSuccess;
+  const canPublish = validation.valid && !isPublishing && !publishSuccess;
 
   return (
-    <Modal
+    <ModalShell
       visible={visible}
       animationType="fade"
-      transparent
-      onRequestClose={onClose}
+      title={t.shareModal.title}
+      onBack={onBack}
+      onClose={onClose}
+      scrollable
+      maxHeightFraction={0.88}
+      contentContainerStyle={styles.bodyContent}
+      primaryCloseAction={{
+        label: t.shareModal.closeBtn,
+        onPress: onClose,
+      }}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.modalBackdrop}
-      >
-        <View style={[styles.dialogSheet, { maxHeight: sheetMaxHeight }]}>
-          <View style={styles.modalHeader}>
-            <Text numberOfLines={1} style={styles.modalTitle}>
-              {t.shareModal.title}
+      {/* Блок 1: Публикация в каталог сообщества (без свободного текстового названия) */}
+      <View style={styles.sectionCard}>
+        <View style={styles.sectionHeaderRow}>
+          <CommunityGlobeIcon color={shellTheme.textPrimary} size={16} />
+          <Text style={styles.sectionTitle}>
+            {t.shareModal.communitySectionLabel}
+          </Text>
+        </View>
+        <Text style={styles.sectionHint}>
+          {t.shareModal.communitySectionHint}
+        </Text>
+        <Text style={styles.croppedSizeTag}>
+          {t.shareModal.croppedGridInfo(
+            usedDims.cols,
+            usedDims.rows,
+            croppedLevel.tiles.length,
+          )}
+        </Text>
+
+        <View style={styles.autoNumberBox}>
+          <Text style={styles.autoNumberText}>
+            {t.shareModal.autoNumberNote}
+          </Text>
+        </View>
+
+        {!validation.valid && (
+          <View style={styles.warningBox}>
+            <Text style={styles.warningText}>
+              {validation.reasonCode
+                ? t.messages.validation[validation.reasonCode]
+                : t.messages.levelNotReadyFallback}
             </Text>
-            <Pressable onPress={onClose} style={styles.modalCloseBtn}>
-              <Text style={styles.modalCloseText}>✕</Text>
-            </Pressable>
           </View>
+        )}
 
-          <ScrollView
-            style={styles.scrollArea}
-            contentContainerStyle={styles.bodyContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            {/* Блок 1: Публикация в каталог комьюнити */}
-            <View style={styles.sectionCard}>
-              <View style={styles.sectionHeaderRow}>
-                <CommunityGlobeIcon color={shellTheme.textPrimary} size={16} />
-                <Text style={styles.sectionTitle}>
-                  {t.shareModal.communitySectionLabel}
-                </Text>
-              </View>
-              <Text style={styles.sectionHint}>
-                {t.shareModal.communitySectionHint}
-              </Text>
-              <Text style={styles.croppedSizeTag}>
-                {t.shareModal.croppedGridInfo(
-                  usedDims.cols,
-                  usedDims.rows,
-                  croppedLevel.tiles.length,
-                )}
-              </Text>
-
-              <Text style={styles.fieldLabel}>
-                {t.shareModal.levelTitleLabel(
-                  trimmedTitle.length,
-                  MAX_COMMUNITY_TITLE_LENGTH,
-                )}
-              </Text>
-              <TextInput
-                value={titleDraft}
-                onChangeText={onChangeTitleDraft}
-                maxLength={MAX_COMMUNITY_TITLE_LENGTH}
-                editable={!isPublishing && !publishSuccess}
-                placeholder={t.shareModal.levelTitlePlaceholder}
-                placeholderTextColor={shellTheme.placeholder}
-                style={styles.titleInput}
-              />
-
-              {!validation.valid && (
-                <View style={styles.warningBox}>
-                  <Text style={styles.warningText}>
-                    {validation.reasonCode
-                      ? t.messages.validation[validation.reasonCode]
-                      : t.messages.levelNotReadyFallback}
-                  </Text>
-                </View>
-              )}
-
-              {publishErrorCode && (
-                <View style={styles.errorBox}>
-                  <Text style={styles.errorText}>
-                    {t.messages.communityErrors[publishErrorCode]}
-                  </Text>
-                  {(publishErrorCode === 'TIMEOUT_OR_PAUSED' ||
-                    publishErrorCode === 'NETWORK_ERROR' ||
-                    publishErrorCode === 'SERVER_ERROR') && (
-                    <Pressable
-                      onPress={onPublishToCommunity}
-                      disabled={isPublishing}
-                      style={({ pressed }) => [
-                        styles.retryBtn,
-                        pressed && styles.btnPressed,
-                      ]}
-                    >
-                      <Text style={styles.retryBtnText}>
-                        {t.shareModal.retryPublishBtn}
-                      </Text>
-                    </Pressable>
-                  )}
-                </View>
-              )}
-
-              {publishSuccess ? (
-                <View style={styles.successBox}>
-                  <Text style={styles.successText}>
-                    ✓ {t.shareModal.publishedSuccess}
-                  </Text>
-                  <Pressable
-                    onPress={onOpenCommunityCatalog}
-                    style={({ pressed }) => [
-                      styles.openCommunityBtn,
-                      pressed && styles.btnPressed,
-                    ]}
-                  >
-                    <Text style={styles.openCommunityBtnText}>
-                      {t.shareModal.openCommunityAfterPublishBtn}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <Pressable
-                  disabled={!canPublish}
-                  onPress={onPublishToCommunity}
-                  style={({ pressed }) => [
-                    styles.primaryBtn,
-                    !canPublish && styles.primaryBtnDisabled,
-                    pressed && canPublish && styles.btnPressed,
-                  ]}
-                >
-                  {isPublishing && (
-                    <ActivityIndicator
-                      size="small"
-                      color={shellTheme.accentText}
-                    />
-                  )}
-                  <Text
-                    style={[
-                      styles.primaryBtnText,
-                      !canPublish && styles.primaryBtnTextDisabled,
-                    ]}
-                  >
-                    {isPublishing
-                      ? t.shareModal.publishingBtn
-                      : t.shareModal.publishBtn}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-
-            {/* Блок 2: Локальный экспорт кода CABLIVERY:... */}
-            <View style={styles.sectionCard}>
-              <View style={styles.sectionHeaderRow}>
-                <ShareBoxIcon color={shellTheme.textPrimary} size={16} />
-                <Text style={styles.sectionTitle}>
-                  {t.shareModal.localCodeSectionLabel}
-                </Text>
-              </View>
-              <Text style={styles.sectionHint}>
-                {t.shareModal.localCodeSectionHint}
-              </Text>
-
-              <View style={styles.codePreviewBox}>
-                <Text
-                  selectable
-                  numberOfLines={3}
-                  style={styles.codePreviewText}
-                >
-                  {shareCode}
-                </Text>
-              </View>
-
+        {publishErrorCode && (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>
+              {t.messages.communityErrors[publishErrorCode]}
+            </Text>
+            {(publishErrorCode === 'TIMEOUT_OR_PAUSED' ||
+              publishErrorCode === 'NETWORK_ERROR' ||
+              publishErrorCode === 'SERVER_ERROR') && (
               <Pressable
-                onPress={() =>
-                  onSystemShareCode(shareCode, trimmedTitle || 'Cablivery')
-                }
+                onPress={onPublishToCommunity}
+                disabled={isPublishing}
                 style={({ pressed }) => [
-                  styles.secondaryBtn,
+                  styles.retryBtn,
                   pressed && styles.btnPressed,
                 ]}
               >
-                <Text style={styles.secondaryBtnText}>
-                  {t.shareModal.systemShareBtn}
+                <Text style={styles.retryBtnText}>
+                  {t.shareModal.retryPublishBtn}
                 </Text>
               </Pressable>
-            </View>
+            )}
+          </View>
+        )}
 
+        {publishSuccess ? (
+          <View style={styles.successBox}>
+            <Text style={styles.successText}>
+              ✓ {t.shareModal.publishedSuccess}
+            </Text>
             <Pressable
-              onPress={onClose}
+              onPress={onOpenCommunityCatalog}
               style={({ pressed }) => [
-                styles.closeFooterBtn,
+                styles.openCommunityBtn,
                 pressed && styles.btnPressed,
               ]}
             >
-              <Text style={styles.closeFooterBtnText}>
-                {t.shareModal.closeBtn}
+              <Text style={styles.openCommunityBtnText}>
+                {t.shareModal.openCommunityAfterPublishBtn}
               </Text>
             </Pressable>
-          </ScrollView>
+          </View>
+        ) : (
+          <Pressable
+            disabled={!canPublish}
+            onPress={onPublishToCommunity}
+            style={({ pressed }) => [
+              styles.primaryBtn,
+              !canPublish && styles.primaryBtnDisabled,
+              pressed && canPublish && styles.btnPressed,
+            ]}
+          >
+            {isPublishing && (
+              <ActivityIndicator size="small" color={shellTheme.accentText} />
+            )}
+            <Text
+              style={[
+                styles.primaryBtnText,
+                !canPublish && styles.primaryBtnTextDisabled,
+              ]}
+            >
+              {isPublishing
+                ? t.shareModal.publishingBtn
+                : t.shareModal.publishBtn}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+
+      {/* Блок 2: Локальный экспорт кода CABLIVERY:... */}
+      <View style={styles.sectionCard}>
+        <View style={styles.sectionHeaderRow}>
+          <ShareBoxIcon color={shellTheme.textPrimary} size={16} />
+          <Text style={styles.sectionTitle}>
+            {t.shareModal.localCodeSectionLabel}
+          </Text>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+        <Text style={styles.sectionHint}>
+          {t.shareModal.localCodeSectionHint}
+        </Text>
+
+        <View style={styles.codePreviewBox}>
+          <Text selectable numberOfLines={3} style={styles.codePreviewText}>
+            {shareCode}
+          </Text>
+        </View>
+
+        <Pressable
+          onPress={() => onSystemShareCode(shareCode, cleanLocalTitle)}
+          style={({ pressed }) => [
+            styles.secondaryBtn,
+            pressed && styles.btnPressed,
+          ]}
+        >
+          <Text style={styles.secondaryBtnText}>
+            {t.shareModal.systemShareBtn}
+          </Text>
+        </Pressable>
+      </View>
+    </ModalShell>
   );
 };
 
@@ -277,54 +222,6 @@ function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
     btnPressed: {
       opacity: 0.74,
-    },
-    modalBackdrop: {
-      flex: 1,
-      backgroundColor: shell.backdrop,
-      justifyContent: 'center',
-      padding: 16,
-    },
-    dialogSheet: {
-      overflow: 'hidden',
-      backgroundColor: shell.bg,
-      borderWidth: 2.5,
-      borderColor: shell.modalBorder,
-    },
-    modalHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
-      paddingHorizontal: 14,
-      paddingVertical: 11,
-      borderBottomWidth: 2,
-      borderBottomColor: shell.borderStrong,
-      backgroundColor: shell.surfaceElevated,
-    },
-    modalTitle: {
-      flex: 1,
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.8,
-    },
-    modalCloseBtn: {
-      width: 28,
-      height: 28,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: shell.surfaceSubtle,
-    },
-    modalCloseText: {
-      fontSize: 13,
-      fontWeight: '900',
-      color: shell.textPrimary,
-    },
-    scrollArea: {
-      flexGrow: 0,
-      flexShrink: 1,
     },
     bodyContent: {
       padding: 14,
@@ -360,22 +257,17 @@ function createStyles(shell: ShellTheme) {
       color: shell.orangeAccent,
       letterSpacing: 0.4,
     },
-    fieldLabel: {
-      fontSize: 10,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.5,
-      marginTop: 2,
+    autoNumberBox: {
+      padding: 9,
+      borderWidth: 1.5,
+      borderColor: shell.border,
+      backgroundColor: shell.surfaceSubtle,
     },
-    titleInput: {
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.inputBg,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-      fontSize: 13,
-      fontWeight: '700',
-      color: shell.textPrimary,
+    autoNumberText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: shell.textSecondary,
+      lineHeight: 15,
     },
     warningBox: {
       padding: 9,
@@ -487,19 +379,6 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '900',
       color: shell.textPrimary,
       letterSpacing: 0.6,
-    },
-    closeFooterBtn: {
-      paddingVertical: 10,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-      alignItems: 'center',
-    },
-    closeFooterBtnText: {
-      fontSize: 11,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.7,
     },
   });
 }

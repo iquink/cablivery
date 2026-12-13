@@ -18,6 +18,21 @@ import {
 /** Маркер карты из комьюнити в названии уровня шапки (вместо отдельного блока над полем). */
 const COMMUNITY_TITLE_MARKER = '🌐';
 
+/**
+ * Единые размеры верхней полосы шапки между стартовым экраном и игровой студией:
+ * гарантируют одинаковую высоту, отступы, рамку и масштаб бейджа бренда без рывков при переходе.
+ */
+export const APP_HEADER_METRICS = {
+  minHeight: 46,
+  paddingHorizontal: 10,
+  paddingVertical: 7,
+  borderBottomWidth: 2,
+  brandPaddingVertical: 5,
+  brandPaddingHorizontal: 7,
+  brandFontSize: 10,
+  brandLetterSpacing: 0.7,
+} as const;
+
 export interface StudioHeaderProps {
   readonly mode: StudioMode;
   readonly currentTitle: string;
@@ -376,13 +391,13 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
     topBar: {
+      minHeight: APP_HEADER_METRICS.minHeight,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 10,
-      paddingTop: 6,
-      paddingBottom: 8,
-      borderBottomWidth: 2,
+      paddingHorizontal: APP_HEADER_METRICS.paddingHorizontal,
+      paddingVertical: APP_HEADER_METRICS.paddingVertical,
+      borderBottomWidth: APP_HEADER_METRICS.borderBottomWidth,
       borderBottomColor: shell.borderStrong,
       backgroundColor: shell.bg,
       gap: 5,
@@ -396,16 +411,16 @@ function createStyles(shell: ShellTheme) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      paddingVertical: 5,
-      paddingHorizontal: 6,
+      paddingVertical: APP_HEADER_METRICS.brandPaddingVertical,
+      paddingHorizontal: APP_HEADER_METRICS.brandPaddingHorizontal,
       backgroundColor: shell.brandBadgeBg,
       borderWidth: 2,
       borderColor: shell.brandBadgeBorder,
     },
     brandBadgeText: {
-      fontSize: 9.5,
+      fontSize: APP_HEADER_METRICS.brandFontSize,
       fontWeight: '900',
-      letterSpacing: 0.6,
+      letterSpacing: APP_HEADER_METRICS.brandLetterSpacing,
       color: shell.brandBadgeText,
     },
     modeSwitch: {

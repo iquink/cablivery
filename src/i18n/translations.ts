@@ -91,6 +91,11 @@ export interface Translations {
     readonly defaultControls: string;
   };
 
+  readonly modalShell: {
+    readonly backBtn: string;
+    readonly closeA11y: string;
+  };
+
   readonly startScreen: {
     readonly tagline: string;
     readonly campaignTitle: string;
@@ -110,8 +115,14 @@ export interface Translations {
     readonly workshopCountBadge: (count: number) => string;
     readonly achievementsBtn: string;
     readonly settingsBtn: string;
-    readonly privacyLink: string;
-    readonly termsLink: string;
+  };
+
+  readonly levelsHub: {
+    readonly title: string;
+    readonly tabCampaign: string;
+    readonly tabMyLevels: string;
+    readonly tabCommunity: string;
+    readonly closeBtn: string;
   };
 
   readonly pagination: {
@@ -132,7 +143,6 @@ export interface Translations {
       tilesCount: number,
       maxCable: number | null,
     ) => string;
-    readonly playStageBtn: string;
   };
 
   readonly achievementsModal: {
@@ -181,11 +191,10 @@ export interface Translations {
     readonly closeBtn: string;
   };
 
-  readonly communityPreviewModal: {
+  readonly levelPreviewModal: {
     readonly title: string;
     readonly playBtn: string;
     readonly shareLinkBtn: string;
-    readonly closeBtn: string;
   };
 
   readonly deepLinkModal: {
@@ -197,27 +206,21 @@ export interface Translations {
 
   readonly appMenu: {
     readonly title: string;
-    readonly homeTitle: string;
-    readonly homeSubtitle: string;
-    readonly communityTitle: string;
-    readonly communitySubtitle: string;
+    readonly continueTitle: string;
+    readonly continueSubtitle: string;
+    readonly levelsTitle: string;
+    readonly levelsSubtitle: string;
+    readonly editorTitle: string;
+    readonly editorSubtitle: string;
+    readonly achievementsTitle: string;
+    readonly achievementsSubtitle: string;
     readonly settingsTitle: string;
     readonly settingsSubtitle: string;
     readonly settingsBadge: (lang: AppLanguage, theme: ThemeMode) => string;
-    readonly levelsTitle: (count: number) => string;
-    readonly levelsSubtitle: string;
-    readonly importTitle: string;
-    readonly importSubtitle: string;
-    readonly shareTitle: string;
-    readonly shareSubtitle: string;
-    readonly levelParamsTitle: string;
-    readonly levelParamsSubtitle: string;
-    readonly closeBtn: string;
   };
 
   readonly appSettings: {
     readonly title: string;
-    readonly backToMenu: string;
     readonly languageLabel: string;
     readonly languageHint: string;
     readonly langRussian: string;
@@ -226,6 +229,10 @@ export interface Translations {
     readonly themeHint: string;
     readonly themeLight: string;
     readonly themeDark: string;
+    readonly legalLabel: string;
+    readonly privacyBtn: string;
+    readonly termsBtn: string;
+    readonly versionLabel: (version: string) => string;
     readonly doneBtn: string;
   };
 
@@ -251,7 +258,6 @@ export interface Translations {
     readonly renameAction: string;
     readonly duplicateAction: string;
     readonly deleteAction: string;
-    readonly openCommunityBtn: string;
     readonly defaultLevelTitle: (index: number) => string;
     readonly copyTitle: (originalTitle: string) => string;
   };
@@ -260,12 +266,16 @@ export interface Translations {
     readonly title: string;
     readonly sortNew: string;
     readonly sortTop: string;
+    readonly sortFavorites: string;
     readonly hideProblematicFilter: string;
     readonly publishCurrentBtn: string;
+    readonly refreshA11y: string;
     readonly loadingText: string;
     readonly retryBtn: string;
     readonly emptyListTitle: string;
     readonly emptyListSubtitle: string;
+    readonly emptyFavoritesTitle: string;
+    readonly emptyFavoritesSubtitle: string;
     readonly cardMeta: (params: {
       readonly width: number;
       readonly height: number;
@@ -277,8 +287,7 @@ export interface Translations {
     readonly completedBadge: string;
     readonly likesStat: (count: number) => string;
     readonly brokenBadge: (count: number) => string;
-    readonly previewBtn: string;
-    readonly playBtn: string;
+    readonly savedLocalTitle: (label: string) => string;
   };
 
   readonly confirmBrokenModal: {
@@ -295,13 +304,12 @@ export interface Translations {
     readonly title: string;
     readonly communitySectionLabel: string;
     readonly communitySectionHint: string;
+    readonly autoNumberNote: string;
     readonly croppedGridInfo: (
       cols: number,
       rows: number,
       tilesCount: number,
     ) => string;
-    readonly levelTitleLabel: (len: number, max: number) => string;
-    readonly levelTitlePlaceholder: string;
     readonly publishBtn: string;
     readonly publishingBtn: string;
     readonly publishedSuccess: string;
@@ -492,6 +500,11 @@ const RU_TRANSLATIONS: Translations = {
       '1 ПАЛЕЦ: ХОД · 2 ПАЛЬЦА: ЗУМ / ОБЗОР · ДОВЕДИТЕ КАБЕЛЬ ДО ВЫХОДА',
   },
 
+  modalShell: {
+    backBtn: '← НАЗАД',
+    closeA11y: 'Закрыть окно',
+  },
+
   startScreen: {
     tagline: 'ИЗОМЕТРИЧЕСКАЯ ПРОКЛАДКА КАБЕЛЯ И СТУДИЯ УРОВНЕЙ',
     campaignTitle: 'КАМПАНИЯ',
@@ -511,8 +524,14 @@ const RU_TRANSLATIONS: Translations = {
     workshopCountBadge: (count) => `КАРТ: ${count}`,
     achievementsBtn: 'ДОСТИЖЕНИЯ',
     settingsBtn: 'НАСТРОЙКИ',
-    privacyLink: 'Политика конфиденциальности',
-    termsLink: 'Условия использования и публикации',
+  },
+
+  levelsHub: {
+    title: 'CABLIVERY · УРОВНИ',
+    tabCampaign: 'КАМПАНИЯ',
+    tabMyLevels: 'МОИ УРОВНИ',
+    tabCommunity: 'СООБЩЕСТВО',
+    closeBtn: 'ЗАКРЫТЬ',
   },
 
   pagination: {
@@ -532,7 +551,6 @@ const RU_TRANSLATIONS: Translations = {
     stageMeta: (cols, rows, tilesCount, maxCable) =>
       `${cols}×${rows} · ${tilesCount} пл.` +
       (maxCable !== null ? ` · смета ≤${maxCable} м` : ''),
-    playStageBtn: 'ИГРАТЬ',
   },
 
   achievementsModal: {
@@ -636,11 +654,10 @@ const RU_TRANSLATIONS: Translations = {
     closeBtn: 'ПОНЯТНО',
   },
 
-  communityPreviewModal: {
+  levelPreviewModal: {
     title: 'CABLIVERY · ПРЕДПРОСМОТР',
     playBtn: 'ИГРАТЬ',
     shareLinkBtn: 'ПОДЕЛИТЬСЯ ССЫЛКОЙ',
-    closeBtn: 'НАЗАД К СПИСКУ',
   },
 
   deepLinkModal: {
@@ -652,28 +669,22 @@ const RU_TRANSLATIONS: Translations = {
 
   appMenu: {
     title: 'CABLIVERY · МЕНЮ',
-    homeTitle: '← ГЛАВНЫЙ ЭКРАН',
-    homeSubtitle: 'Кампания, комьюнити, редактор и достижения',
-    communityTitle: 'КОМЬЮНИТИ',
-    communitySubtitle: 'Каталог уровней игроков, рейтинг и публикация',
+    continueTitle: 'ПРОДОЛЖИТЬ',
+    continueSubtitle: 'Вернуться в текущий уровень или редактор',
+    levelsTitle: 'УРОВНИ',
+    levelsSubtitle: 'Кампания, мои уровни и уровни сообщества',
+    editorTitle: 'РЕДАКТОР УРОВНЕЙ',
+    editorSubtitle: 'Открыть конструктор карт и инструменты сборки',
+    achievementsTitle: 'ДОСТИЖЕНИЯ',
+    achievementsSubtitle: 'Прогресс, тактические счётчики и испытания',
     settingsTitle: 'НАСТРОЙКИ',
-    settingsSubtitle: 'Язык интерфейса и тема оболочки',
+    settingsSubtitle: 'Язык, тема оболочки и правовая информация',
     settingsBadge: (_lang, theme) =>
       `РУС · ${theme === 'dark' ? 'ТЁМНАЯ' : 'СВЕТЛАЯ'}`,
-    levelsTitle: (count) => `МОИ УРОВНИ (${count})`,
-    levelsSubtitle: 'Коллекция, создание и выбор уровней',
-    importTitle: 'ИМПОРТ УРОВНЯ',
-    importSubtitle: 'Загрузить уровень из кода CABLIVERY:...',
-    shareTitle: 'ЭКСПОРТ И ПУБЛИКАЦИЯ',
-    shareSubtitle: 'Отправить код уровня или опубликовать в комьюнити',
-    levelParamsTitle: 'ПАРАМЕТРЫ УРОВНЯ',
-    levelParamsSubtitle: 'Размер сетки, канал выхода и лимит бухты',
-    closeBtn: 'ЗАКРЫТЬ',
   },
 
   appSettings: {
     title: 'CABLIVERY · НАСТРОЙКИ',
-    backToMenu: '← МЕНЮ',
     languageLabel: 'ЯЗЫК',
     languageHint: 'Мгновенно меняет язык всех панелей, кнопок и подсказок',
     langRussian: 'Русский',
@@ -683,6 +694,10 @@ const RU_TRANSLATIONS: Translations = {
       'Переключает оформление оболочки и окон. Игровое поле всегда остаётся светлым',
     themeLight: 'Светлая',
     themeDark: 'Тёмная',
+    legalLabel: 'ПРАВОВАЯ ИНФОРМАЦИЯ',
+    privacyBtn: 'Политика конфиденциальности',
+    termsBtn: 'Условия использования и лицензия',
+    versionLabel: (version) => `Версия ${version}`,
     doneBtn: 'ГОТОВО',
   },
 
@@ -712,22 +727,26 @@ const RU_TRANSLATIONS: Translations = {
     renameAction: 'ИМЯ',
     duplicateAction: 'КОПИЯ',
     deleteAction: 'УДАЛ.',
-    openCommunityBtn: 'КОМЬЮНИТИ →',
     defaultLevelTitle: (index) => `Уровень #${index}`,
     copyTitle: (originalTitle) => `${originalTitle} (копия)`,
   },
 
   communityModal: {
-    title: 'CABLIVERY · КОМЬЮНИТИ',
+    title: 'CABLIVERY · УРОВНИ СООБЩЕСТВА',
     sortNew: 'НОВЫЕ',
     sortTop: 'ТОП',
+    sortFavorites: 'ИЗБРАННОЕ',
     hideProblematicFilter: 'СКРЫТЬ ПРОБЛЕМНЫЕ',
     publishCurrentBtn: '+ ОПУБЛИКОВАТЬ',
-    loadingText: 'ЗАГРУЗКА УРОВНЕЙ КОМЬЮНИТИ...',
+    refreshA11y: 'Обновить список уровней сообщества',
+    loadingText: 'ЗАГРУЗКА УРОВНЕЙ СООБЩЕСТВА...',
     retryBtn: '↻ ПОВТОРИТЬ',
     emptyListTitle: 'УРОВНЕЙ ПОКА НЕТ',
     emptyListSubtitle:
       'Опубликуйте первый уровень в каталог или отключите фильтр проблемных карт',
+    emptyFavoritesTitle: 'НЕТ ИЗБРАННЫХ УРОВНЕЙ',
+    emptyFavoritesSubtitle:
+      'Поставьте лайк понравившемуся уровню сообщества после прохождения — он появится в этом разделе',
     cardMeta: ({
       width,
       height,
@@ -743,8 +762,7 @@ const RU_TRANSLATIONS: Translations = {
     completedBadge: '✓ ПРОЙДЕНО',
     likesStat: (count) => `ЛАЙКИ: ${count}`,
     brokenBadge: (count) => `ЖАЛОБЫ: ${count}`,
-    previewBtn: 'ОБЗОР',
-    playBtn: 'ИГРАТЬ',
+    savedLocalTitle: (label) => `Уровень ${label}`,
   },
 
   confirmBrokenModal: {
@@ -763,10 +781,10 @@ const RU_TRANSLATIONS: Translations = {
     communitySectionLabel: 'ОПУБЛИКОВАТЬ В КОМЬЮНИТИ',
     communitySectionHint:
       'Уровень появится в общем каталоге карт для всех игроков',
+    autoNumberNote:
+      'В каталоге сообщества карте автоматически присваивается порядковый номер (#1, #2...) без текстового названия.',
     croppedGridInfo: (cols, rows, tilesCount) =>
       `РЕАЛЬНЫЙ РАЗМЕР ПОЛЯ: ${cols}×${rows} (${tilesCount} ПЛ.)`,
-    levelTitleLabel: (len, max) => `НАЗВАНИЕ УРОВНЯ (${len}/${max}):`,
-    levelTitlePlaceholder: 'Введите название уровня',
     publishBtn: 'ОПУБЛИКОВАТЬ В КОМЬЮНИТИ',
     publishingBtn: 'ПУБЛИКАЦИЯ...',
     publishedSuccess: 'Уровень опубликован в каталоге комьюнити',
@@ -969,6 +987,11 @@ const EN_TRANSLATIONS: Translations = {
       '1 FINGER: MOVE · 2 FINGERS: ZOOM / PAN · ROUTE CABLE TO EXIT',
   },
 
+  modalShell: {
+    backBtn: '← BACK',
+    closeA11y: 'Close modal',
+  },
+
   startScreen: {
     tagline: 'ISOMETRIC CABLE-ROUTING PUZZLE & LEVEL STUDIO',
     campaignTitle: 'CAMPAIGN',
@@ -989,8 +1012,14 @@ const EN_TRANSLATIONS: Translations = {
     workshopCountBadge: (count) => `MAPS: ${count}`,
     achievementsBtn: 'ACHIEVEMENTS',
     settingsBtn: 'SETTINGS',
-    privacyLink: 'Privacy Policy',
-    termsLink: 'Terms of Use & Publishing',
+  },
+
+  levelsHub: {
+    title: 'CABLIVERY · LEVELS',
+    tabCampaign: 'CAMPAIGN',
+    tabMyLevels: 'MY LEVELS',
+    tabCommunity: 'COMMUNITY',
+    closeBtn: 'CLOSE',
   },
 
   pagination: {
@@ -1010,7 +1039,6 @@ const EN_TRANSLATIONS: Translations = {
     stageMeta: (cols, rows, tilesCount, maxCable) =>
       `${cols}×${rows} · ${tilesCount} tiles` +
       (maxCable !== null ? ` · budget ≤${maxCable} m` : ''),
-    playStageBtn: 'PLAY',
   },
 
   achievementsModal: {
@@ -1114,11 +1142,10 @@ const EN_TRANSLATIONS: Translations = {
     closeBtn: 'CLOSE',
   },
 
-  communityPreviewModal: {
+  levelPreviewModal: {
     title: 'CABLIVERY · LEVEL PREVIEW',
     playBtn: 'PLAY',
     shareLinkBtn: 'SHARE LINK',
-    closeBtn: 'BACK TO LIST',
   },
 
   deepLinkModal: {
@@ -1130,28 +1157,22 @@ const EN_TRANSLATIONS: Translations = {
 
   appMenu: {
     title: 'CABLIVERY · MENU',
-    homeTitle: '← START SCREEN',
-    homeSubtitle: 'Campaign, community, level editor, and achievements',
-    communityTitle: 'COMMUNITY',
-    communitySubtitle: 'Player levels catalog, ratings, and publishing',
+    continueTitle: 'CONTINUE',
+    continueSubtitle: 'Return to your current level or editor',
+    levelsTitle: 'LEVELS',
+    levelsSubtitle: 'Campaign, my levels, and community catalog',
+    editorTitle: 'LEVEL EDITOR',
+    editorSubtitle: 'Open the map builder and editing tools',
+    achievementsTitle: 'ACHIEVEMENTS',
+    achievementsSubtitle: 'Progress, gameplay counters, and challenges',
     settingsTitle: 'SETTINGS',
-    settingsSubtitle: 'Interface language and shell UI theme',
+    settingsSubtitle: 'Language, shell theme, and legal information',
     settingsBadge: (_lang, theme) =>
       `EN · ${theme === 'dark' ? 'DARK' : 'LIGHT'}`,
-    levelsTitle: (count) => `MY LEVELS (${count})`,
-    levelsSubtitle: 'Browse, create, and manage saved levels',
-    importTitle: 'IMPORT LEVEL',
-    importSubtitle: 'Load a level from a CABLIVERY:... code',
-    shareTitle: 'SHARE & PUBLISH',
-    shareSubtitle: 'Export level code or publish to community',
-    levelParamsTitle: 'LEVEL SETTINGS',
-    levelParamsSubtitle: 'Grid dimensions, exit channel, and cable budget',
-    closeBtn: 'CLOSE',
   },
 
   appSettings: {
     title: 'CABLIVERY · SETTINGS',
-    backToMenu: '← MENU',
     languageLabel: 'LANGUAGE',
     languageHint: 'Instantly updates all panels, buttons, and hints',
     langRussian: 'Русский',
@@ -1161,6 +1182,10 @@ const EN_TRANSLATIONS: Translations = {
       'Switches shell and modal appearance. The game board always stays light',
     themeLight: 'Light',
     themeDark: 'Dark',
+    legalLabel: 'LEGAL INFORMATION',
+    privacyBtn: 'Privacy Policy',
+    termsBtn: 'Terms of Use & License',
+    versionLabel: (version) => `Version ${version}`,
     doneBtn: 'DONE',
   },
 
@@ -1190,22 +1215,26 @@ const EN_TRANSLATIONS: Translations = {
     renameAction: 'RENAME',
     duplicateAction: 'CLONE',
     deleteAction: 'DELETE',
-    openCommunityBtn: 'COMMUNITY →',
     defaultLevelTitle: (index) => `Level #${index}`,
     copyTitle: (originalTitle) => `${originalTitle} (Copy)`,
   },
 
   communityModal: {
-    title: 'CABLIVERY · COMMUNITY',
+    title: 'CABLIVERY · COMMUNITY LEVELS',
     sortNew: 'NEW',
     sortTop: 'TOP',
+    sortFavorites: 'FAVORITES',
     hideProblematicFilter: 'HIDE BROKEN',
     publishCurrentBtn: '+ PUBLISH',
+    refreshA11y: 'Refresh community levels',
     loadingText: 'LOADING COMMUNITY LEVELS...',
     retryBtn: '↻ RETRY',
     emptyListTitle: 'NO COMMUNITY LEVELS YET',
     emptyListSubtitle:
       'Publish the first level to the catalog or disable the broken levels filter',
+    emptyFavoritesTitle: 'NO FAVORITE LEVELS YET',
+    emptyFavoritesSubtitle:
+      'Like a community level after completing it and it will appear here',
     cardMeta: ({
       width,
       height,
@@ -1221,8 +1250,7 @@ const EN_TRANSLATIONS: Translations = {
     completedBadge: '✓ COMPLETED',
     likesStat: (count) => `LIKES: ${count}`,
     brokenBadge: (count) => `BROKEN: ${count}`,
-    previewBtn: 'PREVIEW',
-    playBtn: 'PLAY',
+    savedLocalTitle: (label) => `Level ${label}`,
   },
 
   confirmBrokenModal: {
@@ -1241,10 +1269,10 @@ const EN_TRANSLATIONS: Translations = {
     communitySectionLabel: 'PUBLISH TO COMMUNITY',
     communitySectionHint:
       'Your map will appear in the public community catalog for all players',
+    autoNumberNote:
+      'Published levels automatically receive a sequential catalog number (#1, #2...) with no free-text title.',
     croppedGridInfo: (cols, rows, tilesCount) =>
       `ACTUAL BOARD SIZE: ${cols}×${rows} (${tilesCount} TILES)`,
-    levelTitleLabel: (len, max) => `LEVEL TITLE (${len}/${max}):`,
-    levelTitlePlaceholder: 'Enter level title',
     publishBtn: 'PUBLISH TO COMMUNITY',
     publishingBtn: 'PUBLISHING...',
     publishedSuccess: 'Level published to community catalog',

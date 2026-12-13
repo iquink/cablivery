@@ -692,26 +692,17 @@ export const LinkShareIcon: React.FC<{
   </Svg>
 );
 
-export const HomeGridIcon: React.FC<{
+export const PlayTriangleIcon: React.FC<{
   readonly color?: string;
   readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 16 }) => (
+}> = ({ color = BOARD_COLORS.ink, size = 15 }) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
-    <Path
-      d="M2 7.4 L8 2.4 L14 7.4 V13.8 H2 Z"
-      fill="none"
+    <Polygon
+      points="4,2.5 13.5,8 4,13.5"
+      fill={color}
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={1.2}
       strokeLinejoin="miter"
-    />
-    <Rect
-      x={6.3}
-      y={9.4}
-      width={3.4}
-      height={4.4}
-      fill="none"
-      stroke={color}
-      strokeWidth={1.5}
     />
   </Svg>
 );

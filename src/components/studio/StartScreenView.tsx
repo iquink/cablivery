@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
+import { APP_HEADER_METRICS } from './StudioHeader';
 import {
   CampaignRouteIcon,
   CommunityGlobeIcon,
@@ -23,14 +24,12 @@ export interface StartScreenViewProps {
   readonly onOpenWorkshop: () => void;
   readonly onOpenAchievements: () => void;
   readonly onOpenSettings: () => void;
-  readonly onOpenPrivacy: () => void;
-  readonly onOpenTerms: () => void;
 }
 
 /**
- * Стартовый экран Cablivery в эстетике Swiss minimalism:
- * три ключевых направления (Кампания, Комьюнити, Редактор уровней),
- * сервисные разделы (Достижения, Настройки) и подвал с юридическими документами.
+ * Стартовый экран Cablivery, отображаемый только при запуске приложения.
+ * Верхняя шапка выровнена по высоте и стилю с `StudioHeader` (без номера версии),
+ * а юридические документы перенесены внутрь окна «Настройки».
  */
 export const StartScreenView: React.FC<StartScreenViewProps> = ({
   campaignCompletedCount,
@@ -45,8 +44,6 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
   onOpenWorkshop,
   onOpenAchievements,
   onOpenSettings,
-  onOpenPrivacy,
-  onOpenTerms,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
@@ -54,24 +51,22 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
   const hasStartedCampaign = campaignCompletedCount > 0;
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.scrollContent}
-      showsVerticalScrollIndicator={false}
-    >
-      <View style={styles.topSection}>
-        {/* Шапка бренда */}
-        <View style={styles.heroBlock}>
-          <View style={styles.brandRow}>
-            <View style={styles.brandPlate}>
-              <Text style={styles.brandPlateText}>CABLIVERY</Text>
-            </View>
-            <View style={styles.versionTag}>
-              <Text style={styles.versionTagText}>1.0</Text>
-            </View>
-          </View>
-          <Text style={styles.taglineText}>{t.startScreen.tagline}</Text>
+    <View style={styles.root}>
+      {/* Унифицированная шапка без версии (размеры синхронизированы с StudioHeader) */}
+      <View style={styles.topBar}>
+        <View style={styles.brandBadge}>
+          <Text style={styles.brandBadgeText}>CABLIVERY</Text>
         </View>
+      </View>
 
+      <View style={styles.subHeader}>
+        <Text style={styles.taglineText}>{t.startScreen.tagline}</Text>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Три основных раздела */}
         <View style={styles.mainCardsCol}>
           {/* 1. Кампания */}
@@ -192,7 +187,7 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
             )}
           </View>
 
-          {/* 2. Комьюнити (без счётчика пройденных карт на входной карточке) */}
+          {/* 2. Комьюнити */}
           <Pressable
             onPress={onOpenCommunity}
             style={({ pressed }) => [
@@ -247,127 +242,98 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
             </View>
           </Pressable>
         </View>
-      </View>
 
-      {/* Сервисные кнопки и формальности */}
-      <View style={styles.bottomSection}>
-        <View style={styles.serviceRow}>
-          <Pressable
-            onPress={onOpenAchievements}
-            style={({ pressed }) => [
-              styles.serviceBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <TrophyIcon color={shellTheme.textPrimary} size={15} />
-            <Text style={styles.serviceBtnText}>
-              {t.startScreen.achievementsBtn}
-            </Text>
-          </Pressable>
+        {/* Сервисные кнопки (правовая информация и версия — внутри «Настроек») */}
+        <View style={styles.bottomSection}>
+          <View style={styles.serviceRow}>
+            <Pressable
+              onPress={onOpenAchievements}
+              style={({ pressed }) => [
+                styles.serviceBtn,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <TrophyIcon color={shellTheme.textPrimary} size={15} />
+              <Text style={styles.serviceBtnText}>
+                {t.startScreen.achievementsBtn}
+              </Text>
+            </Pressable>
 
-          <Pressable
-            onPress={onOpenSettings}
-            style={({ pressed }) => [
-              styles.serviceBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <GearIcon color={shellTheme.textPrimary} size={15} />
-            <Text style={styles.serviceBtnText}>
-              {t.startScreen.settingsBtn}
-            </Text>
-          </Pressable>
+            <Pressable
+              onPress={onOpenSettings}
+              style={({ pressed }) => [
+                styles.serviceBtn,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <GearIcon color={shellTheme.textPrimary} size={15} />
+              <Text style={styles.serviceBtnText}>
+                {t.startScreen.settingsBtn}
+              </Text>
+            </Pressable>
+          </View>
         </View>
-
-        <View style={styles.legalLinksRow}>
-          <Pressable
-            onPress={onOpenPrivacy}
-            style={({ pressed }) => [
-              styles.legalLinkBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.legalLinkText}>
-              {t.startScreen.privacyLink}
-            </Text>
-          </Pressable>
-
-          <Text style={styles.legalDot}>·</Text>
-
-          <Pressable
-            onPress={onOpenTerms}
-            style={({ pressed }) => [
-              styles.legalLinkBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.legalLinkText}>{t.startScreen.termsLink}</Text>
-          </Pressable>
-        </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 };
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: shell.bg,
+    },
     btnPressed: {
       opacity: 0.74,
+    },
+    topBar: {
+      minHeight: APP_HEADER_METRICS.minHeight,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: APP_HEADER_METRICS.paddingHorizontal,
+      paddingVertical: APP_HEADER_METRICS.paddingVertical,
+      borderBottomWidth: APP_HEADER_METRICS.borderBottomWidth,
+      borderBottomColor: shell.borderStrong,
+      backgroundColor: shell.bg,
+    },
+    brandBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: APP_HEADER_METRICS.brandPaddingVertical,
+      paddingHorizontal: APP_HEADER_METRICS.brandPaddingHorizontal,
+      backgroundColor: shell.brandBadgeBg,
+      borderWidth: 2,
+      borderColor: shell.brandBadgeBorder,
+    },
+    brandBadgeText: {
+      fontSize: APP_HEADER_METRICS.brandFontSize,
+      fontWeight: '900',
+      letterSpacing: APP_HEADER_METRICS.brandLetterSpacing,
+      color: shell.brandBadgeText,
+    },
+    subHeader: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: shell.border,
+      backgroundColor: shell.bg,
+    },
+    taglineText: {
+      fontSize: 10.5,
+      fontWeight: '800',
+      color: shell.textSecondary,
+      letterSpacing: 0.6,
     },
     scrollContent: {
       flexGrow: 1,
       justifyContent: 'space-between',
       paddingHorizontal: 16,
-      paddingTop: 18,
-      paddingBottom: 14,
+      paddingTop: 16,
+      paddingBottom: 16,
       gap: 20,
       backgroundColor: shell.bg,
-    },
-    topSection: {
-      gap: 18,
-    },
-    heroBlock: {
-      paddingBottom: 14,
-      borderBottomWidth: 2.5,
-      borderBottomColor: shell.borderStrong,
-      gap: 9,
-    },
-    brandRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    brandPlate: {
-      paddingVertical: 7,
-      paddingHorizontal: 12,
-      backgroundColor: shell.brandBadgeBg,
-      borderWidth: 2.5,
-      borderColor: shell.brandBadgeBorder,
-    },
-    brandPlateText: {
-      fontSize: 18,
-      fontWeight: '900',
-      letterSpacing: 1.6,
-      color: shell.brandBadgeText,
-    },
-    versionTag: {
-      paddingVertical: 4,
-      paddingHorizontal: 7,
-      borderWidth: 1.8,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-    },
-    versionTagText: {
-      fontSize: 10,
-      fontWeight: '900',
-      color: shell.textSecondary,
-      letterSpacing: 0.6,
-    },
-    taglineText: {
-      fontSize: 11,
-      fontWeight: '800',
-      color: shell.textSecondary,
-      letterSpacing: 0.7,
     },
     mainCardsCol: {
       gap: 12,
@@ -511,7 +477,6 @@ function createStyles(shell: ShellTheme) {
       paddingTop: 12,
       borderTopWidth: 1.5,
       borderTopColor: shell.border,
-      gap: 12,
     },
     serviceRow: {
       flexDirection: 'row',
@@ -534,28 +499,6 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '900',
       color: shell.textPrimary,
       letterSpacing: 0.6,
-    },
-    legalLinksRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-    },
-    legalLinkBtn: {
-      paddingVertical: 3,
-      paddingHorizontal: 4,
-    },
-    legalLinkText: {
-      fontSize: 11,
-      fontWeight: '700',
-      color: shell.textSecondary,
-      textDecorationLine: 'underline',
-    },
-    legalDot: {
-      fontSize: 12,
-      fontWeight: '900',
-      color: shell.textSecondary,
     },
   });
 }

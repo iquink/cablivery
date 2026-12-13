@@ -170,7 +170,7 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
           </Text>
         </Pressable>
 
-        {!isVictory && isCommunityLevel && (
+        {!isVictory && isCommunityLevel && isCommunityUnsaved && (
           <Pressable
             disabled={isCommunityBrokenReported || isVotingCommunity}
             onPress={onRequestReportBroken}

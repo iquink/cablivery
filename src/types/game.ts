@@ -240,8 +240,11 @@ export type LevelDecodeErrorCode =
   | 'INVALID_FORMAT'
   | 'UNSUPPORTED_VERSION';
 
-/** Режим сортировки каталога уровней комьюнити: «Новые» или «Топ» по формуле рейтинга. */
-export type CommunitySortMode = 'NEW' | 'TOP';
+/** Режим сортировки и фильтрации каталога уровней сообщества: «Новые», «Топ» или «Избранное». */
+export type CommunitySortMode = 'NEW' | 'TOP' | 'FAVORITES';
+
+/** Вкладка единого окна выбора уровней. */
+export type LevelsHubTab = 'CAMPAIGN' | 'MY_LEVELS' | 'COMMUNITY';
 
 /** Коды ошибок при обращении к облачному каталогу комьюнити (Supabase). */
 export type CommunityErrorCode =
@@ -256,12 +259,15 @@ export type CommunityErrorCode =
 
 /**
  * Десериализованная карточка уровня из таблицы `public.community_levels`,
- * обогащённая проверенным `LevelData` и вычисленным рейтингом `score`.
+ * обогащённая проверенным `LevelData`, рейтингом `score` и стабильным порядковым номером `serialNumber`.
  */
 export interface CommunityLevel {
   readonly id: string;
   readonly rpcId: string | number;
+  /** Техническое значение поля `title` в БД (для новых публикаций — UUID v4; в UI не показывается). */
   readonly title: string;
+  /** Порядковый номер карты в каталоге (`#1`, `#2`, ...), вычисляемый по хронологии создания. */
+  readonly serialNumber: number | null;
   readonly levelCode: string;
   readonly levelData: LevelData;
   readonly gridCols: number;
