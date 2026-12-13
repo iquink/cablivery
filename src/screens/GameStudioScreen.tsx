@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { GridPos } from '../types/game';
+import { samePos } from '../core';
 import { IsoBoard } from '../components/board/IsoBoard';
 import { AchievementsModal } from '../components/studio/AchievementsModal';
 import { AppMenuModal } from '../components/studio/AppMenuModal';
@@ -19,6 +21,9 @@ import { StudioHeader } from '../components/studio/StudioHeader';
 import { useGameStudio } from '../hooks/useGameStudio';
 import { useAppPreferences } from '../i18n';
 
+/** Задержка перед показом плашки победы, чтобы игрок увидел доводку кабеля и «Матрицу» на мониторе сервера. */
+const VICTORY_OUTCOME_DELAY_MS = 950;
+
 /**
  * Корневой экран Cablivery:
  * показывает стартовый экран (`StartScreenView`) только при запуске приложения,
@@ -29,6 +34,60 @@ export const GameStudioScreen: React.FC = () => {
   const studio = useGameStudio();
   const boardData =
     studio.mode === 'PLAY' ? studio.gameState : studio.editorLevel;
+
+  const isPlayVictory =
+    studio.mode === 'PLAY' && studio.gameState.status === 'VICTORY';
+
+  // Вычисляем плитку перед сервером EXIT, на которой визуально остаётся персонаж при подключении кабеля
+  const victoryStandPos = useMemo<GridPos | null>(() => {
+    const exitPos = studio.gameState.exitPos;
+    if (!isPlayVictory || !exitPos) {
+      return null;
+    }
+
+    const { cablePath, history } = studio.gameState;
+    for (let i = cablePath.length - 1; i >= 0; i -= 1) {
+      const seg = cablePath[i];
+      if (samePos(seg.to, exitPos) && !samePos(seg.from, exitPos)) {
+        return seg.from;
+      }
+      if (samePos(seg.from, exitPos) && !samePos(seg.to, exitPos)) {
+        return seg.to;
+      }
+    }
+
+    for (let i = history.length - 1; i >= 0; i -= 1) {
+      const prevPos = history[i].playerPos;
+      if (!samePos(prevPos, exitPos)) {
+        return prevPos;
+      }
+    }
+
+    return null;
+  }, [isPlayVictory, studio.gameState]);
+
+  const [victoryOutcomeVisible, setVictoryOutcomeVisible] = useState(false);
+
+  useEffect(() => {
+    if (!isPlayVictory) {
+      setVictoryOutcomeVisible(false);
+      return;
+    }
+
+    setVictoryOutcomeVisible(false);
+    const timer = setTimeout(() => {
+      setVictoryOutcomeVisible(true);
+    }, VICTORY_OUTCOME_DELAY_MS);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [isPlayVictory, studio.currentLevelId, studio.playRoundSeq]);
+
+  const showOutcomeCard =
+    studio.mode === 'PLAY' &&
+    (studio.gameState.status === 'DEFEAT' ||
+      (isPlayVictory && victoryOutcomeVisible));
 
   // Кнопка «Непроходимо» доступна только для оригинальной (несохранённой локально) карты сообщества
   const showHeaderReportBroken =
@@ -145,6 +204,8 @@ export const GameStudioScreen: React.FC = () => {
               cableJacks={
                 studio.mode === 'PLAY' ? studio.gameState.cableJacks : []
               }
+              isVictory={isPlayVictory}
+              victoryStandPos={victoryStandPos}
               selectedPortalColor={
                 studio.mode === 'PLAY' ? studio.selectedPortalColor : null
               }
@@ -157,8 +218,7 @@ export const GameStudioScreen: React.FC = () => {
               onToggleEdge={studio.handleToggleEdge}
             />
 
-            {studio.mode === 'PLAY' &&
-              studio.gameState.status !== 'PLAYING' && (
+            {showOutcomeCard && (
                 <OutcomeCard
                   gameState={studio.gameState}
                   isCampaignLevel={studio.isCampaignLevel}

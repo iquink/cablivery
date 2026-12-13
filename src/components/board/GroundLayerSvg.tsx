@@ -135,6 +135,9 @@ export interface GroundLayerSvgProps {
   readonly cablePath: readonly CableSegment[];
   readonly cableJacks: readonly GridPos[];
   readonly cabledNodePositions: readonly GridPos[];
+  readonly isVictory?: boolean;
+  readonly victoryStandPos?: GridPos | null;
+  readonly victoryCableProgress?: number;
 }
 
 /**
@@ -175,6 +178,9 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
   cablePath,
   cableJacks,
   cabledNodePositions,
+  isVictory = false,
+  victoryStandPos = null,
+  victoryCableProgress = 1,
 }) => {
   // Предвычисляем клетки, где деревянный ящик стоит прямо поверх розетки-репитера,
   // чтобы мягко подсветить подложку клетки серым оттенком без потери контраста линий.
@@ -929,13 +935,25 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
             {cablePath.map((seg, idx) => {
               const p1 = gridToWorld(seg.from.x, seg.from.y, baseStepX);
               const p2 = gridToWorld(seg.to.x, seg.to.y, baseStepX);
+              // При победе последний сегмент кабеля плавно вытягивается от позиции игрока к базе сервера EXIT
+              const isFinalExitSeg =
+                isVictory &&
+                exitPos !== null &&
+                idx === cablePath.length - 1 &&
+                samePos(seg.to, exitPos);
+              const endX = isFinalExitSeg
+                ? p1.wx + (p2.wx - p1.wx) * victoryCableProgress
+                : p2.wx;
+              const endY = isFinalExitSeg
+                ? p1.wy + (p2.wy - p1.wy) * victoryCableProgress
+                : p2.wy;
               return (
                 <Line
                   key={`cable-seg-${idx}`}
                   x1={p1.wx}
                   y1={p1.wy}
-                  x2={p2.wx}
-                  y2={p2.wy}
+                  x2={endX}
+                  y2={endY}
                   stroke={SWISS_COLORS.ink}
                   strokeWidth={4}
                   strokeLinecap="round"
@@ -943,10 +961,48 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
               );
             })}
 
+            {/* Резервная доводка кабеля, если победа наступила через подбор катушки без нового сегмента */}
+            {isVictory &&
+              victoryStandPos !== null &&
+              exitPos !== null &&
+              !samePos(victoryStandPos, exitPos) &&
+              !cablePath.some(
+                (seg) =>
+                  (samePos(seg.from, victoryStandPos) &&
+                    samePos(seg.to, exitPos)) ||
+                  (samePos(seg.to, victoryStandPos) &&
+                    samePos(seg.from, exitPos)),
+              ) &&
+              (() => {
+                const p1 = gridToWorld(
+                  victoryStandPos.x,
+                  victoryStandPos.y,
+                  baseStepX,
+                );
+                const p2 = gridToWorld(exitPos.x, exitPos.y, baseStepX);
+                const endX = p1.wx + (p2.wx - p1.wx) * victoryCableProgress;
+                const endY = p1.wy + (p2.wy - p1.wy) * victoryCableProgress;
+                return (
+                  <Line
+                    key="victory-exit-connector"
+                    x1={p1.wx}
+                    y1={p1.wy}
+                    x2={endX}
+                    y2={endY}
+                    stroke={SWISS_COLORS.ink}
+                    strokeWidth={4}
+                    strokeLinecap="round"
+                  />
+                );
+              })()}
+
             {cabledNodePositions.map((node) => {
               if (
                 hasCableJackAt(cableJacks, node) ||
-                samePos(node, playerStart)
+                samePos(node, playerStart) ||
+                (isVictory &&
+                  samePos(node, exitPos) &&
+                  victoryCableProgress < 0.92)
               ) {
                 return null;
               }

@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   Circle,
+  ClipPath,
+  Defs,
   Ellipse,
   G,
   Line,
@@ -40,8 +42,29 @@ export interface ElevatedLayerSvgProps {
   readonly hh: number;
   readonly hasSpool: boolean;
   readonly hasPortalGun: boolean;
+  readonly isVictory?: boolean;
+  readonly victoryCableProgress?: number;
+  readonly matrixTick?: number;
   readonly elevatedItems: readonly ElevatedRenderItem[];
 }
+
+/** Палитра и параметры потоков зелёных псевдосимволов («Матрица») на мониторе сервера EXIT. */
+const MATRIX_COLUMNS = [
+  { offset: 0, speed: 1.0 },
+  { offset: 3, speed: 1.35 },
+  { offset: 6, speed: 0.85 },
+  { offset: 2, speed: 1.5 },
+  { offset: 5, speed: 1.1 },
+  { offset: 1, speed: 1.25 },
+] as const;
+
+const MATRIX_TRAIL_COLORS = [
+  '#9BFFB0',
+  '#22FF66',
+  '#00C853',
+  '#0E7A38',
+  '#073D1D',
+] as const;
 
 /**
  * Отрисовка Z-отсортированного объёмного слоя сцены:
@@ -55,6 +78,9 @@ export const ElevatedLayerSvg: React.FC<ElevatedLayerSvgProps> = ({
   hh,
   hasSpool,
   hasPortalGun,
+  isVictory = false,
+  victoryCableProgress = 0,
+  matrixTick = 0,
   elevatedItems,
 }) => {
   const renderBarrierWall = (
@@ -332,11 +358,33 @@ export const ElevatedLayerSvg: React.FC<ElevatedLayerSvgProps> = ({
     const scrW = Math.max(6, monW - bezelPad * 2);
     const scrH = Math.max(0, curMonH - bezelPad * 1.7);
 
+    const showMatrixScreen =
+      mode === 'PLAY' &&
+      isVictory &&
+      victoryCableProgress >= 0.45 &&
+      monT > 0.7 &&
+      scrH > 1.5;
+    const isPluggedIn =
+      mode === 'PLAY' && isVictory && victoryCableProgress >= 0.85;
+    const clipId = `exit-scr-clip-${pos.x}-${pos.y}`;
+
     return (
       <G key={`exit-server-${pos.x}-${pos.y}`}>
         {/* Корпус серверной стойки выезжает из-под плитки */}
         {curRackH > 0.6 && (
           <G>
+            {/* Подвод финального кабеля от центра плитки прямо в нижний порт серверной стойки */}
+            {isPluggedIn && (
+              <Line
+                x1={sx}
+                y1={cy}
+                x2={sx}
+                y2={sy + rh * 0.42}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={3.2}
+                strokeLinecap="round"
+              />
+            )}
             <Polygon
               points={pointsAttr(leftFace)}
               fill={SWISS_COLORS.ink}
@@ -396,9 +444,11 @@ export const ElevatedLayerSvg: React.FC<ElevatedLayerSvgProps> = ({
                   cy={topY + rh * 0.5 + curRackH * 0.66}
                   r={Math.max(1.7, hw * 0.055)}
                   fill={
-                    exitChannel
-                      ? CHANNEL_COLORS[exitChannel]
-                      : SWISS_COLORS.white
+                    isPluggedIn
+                      ? '#00E676'
+                      : exitChannel
+                        ? CHANNEL_COLORS[exitChannel]
+                        : SWISS_COLORS.white
                   }
                   stroke={SWISS_COLORS.ink}
                   strokeWidth={1.1}
@@ -438,30 +488,133 @@ export const ElevatedLayerSvg: React.FC<ElevatedLayerSvgProps> = ({
                   y={scrY}
                   width={scrW}
                   height={scrH}
-                  fill={SWISS_COLORS.ink}
+                  fill={showMatrixScreen ? '#06110A' : SWISS_COLORS.ink}
                 />
-                {monT > 0.7 && (
+                {showMatrixScreen ? (
                   <G>
-                    {/* Лаконичные строки терминала на экране вместо галочки */}
-                    <Line
-                      x1={scrX + scrW * 0.16}
-                      y1={scrY + scrH * 0.36}
-                      x2={scrX + scrW * 0.82}
-                      y2={scrY + scrH * 0.36}
-                      stroke={SWISS_COLORS.white}
-                      strokeWidth={1.2}
-                      strokeLinecap="square"
-                    />
-                    <Line
-                      x1={scrX + scrW * 0.16}
-                      y1={scrY + scrH * 0.66}
-                      x2={scrX + scrW * 0.56}
-                      y2={scrY + scrH * 0.66}
-                      stroke={SWISS_COLORS.white}
-                      strokeWidth={1.2}
-                      strokeLinecap="square"
+                    {/*
+                      Микро-анимация падающих зелёных псевдосимволов («Матрица») строго в границах экрана:
+                      векторные глифы вместо SVG-текста остаются чёткими при любом зуме без размытия шрифтов.
+                    */}
+                    <Defs>
+                      <ClipPath id={clipId}>
+                        <Rect x={scrX} y={scrY} width={scrW} height={scrH} />
+                      </ClipPath>
+                    </Defs>
+                    <G clipPath={`url(#${clipId})`}>
+                      {MATRIX_COLUMNS.map((col, colIdx) => {
+                        const colCount = MATRIX_COLUMNS.length;
+                        const padX = Math.max(1, scrW * 0.08);
+                        const usableW = Math.max(4, scrW - padX * 2);
+                        const colStep = usableW / Math.max(1, colCount - 1);
+                        const gx = scrX + padX + colIdx * colStep;
+                        const cellH = Math.max(1.5, scrH / 5.4);
+                        const cycleRows = 8;
+                        const headRow =
+                          (Math.floor(matrixTick * col.speed) + col.offset) %
+                          cycleRows;
+                        const glyphW = Math.max(1.0, colStep * 0.52);
+
+                        return MATRIX_TRAIL_COLORS.map((color, trailIdx) => {
+                          const row = headRow - trailIdx;
+                          if (row < 0 || row > 6) return null;
+                          const gy = scrY + 0.8 + row * cellH;
+                          // Детерминированный выбор формы микро-глифа для живого мерцания потока
+                          const shape =
+                            (colIdx * 3 + row * 5 + Math.floor(matrixTick * 0.7)) %
+                            4;
+                          if (shape === 0) {
+                            return (
+                              <Rect
+                                key={`m-${colIdx}-${trailIdx}`}
+                                x={gx - glyphW * 0.45}
+                                y={gy}
+                                width={glyphW * 0.9}
+                                height={cellH * 0.62}
+                                fill={color}
+                              />
+                            );
+                          }
+                          if (shape === 1) {
+                            return (
+                              <Path
+                                key={`m-${colIdx}-${trailIdx}`}
+                                d={`M ${(gx - glyphW * 0.5).toFixed(2)} ${gy.toFixed(2)} L ${(gx + glyphW * 0.5).toFixed(2)} ${gy.toFixed(2)} M ${gx.toFixed(2)} ${gy.toFixed(2)} L ${gx.toFixed(2)} ${(gy + cellH * 0.68).toFixed(2)}`}
+                                stroke={color}
+                                strokeWidth={0.85}
+                                strokeLinecap="square"
+                                fill="none"
+                              />
+                            );
+                          }
+                          if (shape === 2) {
+                            return (
+                              <Path
+                                key={`m-${colIdx}-${trailIdx}`}
+                                d={`M ${(gx - glyphW * 0.45).toFixed(2)} ${gy.toFixed(2)} L ${(gx - glyphW * 0.45).toFixed(2)} ${(gy + cellH * 0.62).toFixed(2)} L ${(gx + glyphW * 0.45).toFixed(2)} ${(gy + cellH * 0.62).toFixed(2)}`}
+                                stroke={color}
+                                strokeWidth={0.85}
+                                strokeLinecap="square"
+                                fill="none"
+                              />
+                            );
+                          }
+                          return (
+                            <G key={`m-${colIdx}-${trailIdx}`}>
+                              <Rect
+                                x={gx - glyphW * 0.4}
+                                y={gy}
+                                width={glyphW * 0.8}
+                                height={cellH * 0.28}
+                                fill={color}
+                              />
+                              <Rect
+                                x={gx - glyphW * 0.25}
+                                y={gy + cellH * 0.4}
+                                width={glyphW * 0.65}
+                                height={cellH * 0.28}
+                                fill={color}
+                              />
+                            </G>
+                          );
+                        });
+                      })}
+                    </G>
+                    <Rect
+                      x={scrX + 0.35}
+                      y={scrY + 0.35}
+                      width={Math.max(0, scrW - 0.7)}
+                      height={Math.max(0, scrH - 0.7)}
+                      fill="none"
+                      stroke="#00C853"
+                      strokeOpacity={0.42}
+                      strokeWidth={0.7}
                     />
                   </G>
+                ) : (
+                  monT > 0.7 && (
+                    <G>
+                      {/* Лаконичные строки терминала на экране вместо галочки */}
+                      <Line
+                        x1={scrX + scrW * 0.16}
+                        y1={scrY + scrH * 0.36}
+                        x2={scrX + scrW * 0.82}
+                        y2={scrY + scrH * 0.36}
+                        stroke={SWISS_COLORS.white}
+                        strokeWidth={1.2}
+                        strokeLinecap="square"
+                      />
+                      <Line
+                        x1={scrX + scrW * 0.16}
+                        y1={scrY + scrH * 0.66}
+                        x2={scrX + scrW * 0.56}
+                        y2={scrY + scrH * 0.66}
+                        stroke={SWISS_COLORS.white}
+                        strokeWidth={1.2}
+                        strokeLinecap="square"
+                      />
+                    </G>
+                  )
                 )}
               </G>
             )}

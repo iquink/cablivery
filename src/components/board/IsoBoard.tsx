@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { G } from 'react-native-svg';
 import { GestureDetector } from 'react-native-gesture-handler';
@@ -22,7 +22,7 @@ import { BOARD_COLORS } from '../../theme/swissTheme';
 import { getActiveChannels, hasTile } from '../../core';
 import { ElevatedLayerSvg } from './ElevatedLayerSvg';
 import { GroundLayerSvg } from './GroundLayerSvg';
-import { TILE_RATIO } from './isoMath';
+import { clamp, TILE_RATIO } from './isoMath';
 import {
   buildAdjacentTilePairs,
   buildCabledNodePositions,
@@ -61,6 +61,8 @@ export interface IsoBoardProps {
   readonly spoolPos?: GridPos | null;
   readonly cablePath?: readonly CableSegment[];
   readonly cableJacks?: readonly GridPos[];
+  readonly isVictory?: boolean;
+  readonly victoryStandPos?: GridPos | null;
   readonly selectedPortalColor: PortalColor | null;
   readonly validPortalTargets: readonly GridPos[];
   readonly activeEditorTool: EditorTool;
@@ -72,6 +74,10 @@ export interface IsoBoardProps {
 }
 
 const DEFAULT_ORIGIN_SHIFT: GridPos = { x: 0, y: 0 };
+/** Длительность плавной доводки финального кабеля от персонажа к серверу EXIT (мс). */
+const VICTORY_CABLE_ANIM_MS = 220;
+/** Интервал шага анимации зелёных псевдосимволов («Матрица») на мониторе сервера (мс). */
+const MATRIX_FRAME_INTERVAL_MS = 72;
 
 /**
  * Центральный интерактивный холст изометрической сцены Cablivery.
@@ -105,6 +111,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   spoolPos = null,
   cablePath = [],
   cableJacks = [],
+  isVictory = false,
+  victoryStandPos = null,
   selectedPortalColor,
   validPortalTargets,
   activeEditorTool,
@@ -212,6 +220,59 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     [pressurePlates, tiles],
   );
 
+  const [victoryCableProgress, setVictoryCableProgress] = useState<number>(
+    isVictory ? 1 : 0,
+  );
+  const [matrixTick, setMatrixTick] = useState<number>(0);
+
+  // Анимация финиша: плавная доводка последнего сегмента кабеля к серверу EXIT
+  // и поток падающих зелёных псевдосимволов («Матрица») на мониторе сервера.
+  useEffect(() => {
+    if (mode !== 'PLAY' || !isVictory) {
+      setVictoryCableProgress(0);
+      setMatrixTick(0);
+      return;
+    }
+
+    let rafId: number | null = null;
+    const startTs = Date.now();
+    let lastMatrixTs = startTs;
+    let tickCounter = 0;
+
+    setVictoryCableProgress(0);
+    setMatrixTick(0);
+
+    const frame = () => {
+      const now = Date.now();
+      const elapsed = now - startTs;
+      const rawT = clamp(elapsed / VICTORY_CABLE_ANIM_MS, 0, 1);
+      const easedT = 1 - Math.pow(1 - rawT, 3);
+      setVictoryCableProgress(easedT);
+
+      if (now - lastMatrixTs >= MATRIX_FRAME_INTERVAL_MS) {
+        lastMatrixTs = now;
+        tickCounter += 1;
+        setMatrixTick(tickCounter);
+      }
+
+      rafId = requestAnimationFrame(frame);
+    };
+
+    rafId = requestAnimationFrame(frame);
+    return () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [mode, isVictory, exitSpawnKey]);
+
+  // На победе визуально оставляем монтажника на соседней плитке перед сервером,
+  // чтобы куб игрока не перекрывал корпус и монитор сервера EXIT.
+  const visualPlayerPos =
+    mode === 'PLAY' && isVictory && victoryStandPos
+      ? victoryStandPos
+      : playerPos;
+
   const elevatedItems = useMemo(
     () =>
       buildElevatedRenderItems({
@@ -230,7 +291,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
         exitPos,
         exitChannel,
         isExitLocked,
-        playerPos,
+        playerPos: visualPlayerPos,
         crates,
         walls,
         monsters,
@@ -251,7 +312,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       exitPos,
       exitChannel,
       isExitLocked,
-      playerPos,
+      visualPlayerPos,
       crates,
       walls,
       monsters,
@@ -330,6 +391,9 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 cablePath={cablePath}
                 cableJacks={cableJacks}
                 cabledNodePositions={cabledNodePositions}
+                isVictory={mode === 'PLAY' && isVictory}
+                victoryStandPos={victoryStandPos}
+                victoryCableProgress={victoryCableProgress}
               />
 
               <ElevatedLayerSvg
@@ -339,6 +403,9 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 hh={hh}
                 hasSpool={hasSpool}
                 hasPortalGun={hasPortalGun}
+                isVictory={mode === 'PLAY' && isVictory}
+                victoryCableProgress={victoryCableProgress}
+                matrixTick={matrixTick}
                 elevatedItems={elevatedItems}
               />
             </G>
