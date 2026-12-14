@@ -15,7 +15,12 @@ import {
   ShellTheme,
 } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
-import { ALL_SIGNAL_CHANNELS, MAX_GRID_SIZE, MIN_GRID_SIZE } from '../../core';
+import {
+  ALL_SIGNAL_CHANNELS,
+  MAX_GRID_SIZE,
+  MIN_GRID_SIZE,
+  computeSafeMinGridBounds,
+} from '../../core';
 import { ModalShell } from './ModalShell';
 
 const SLIDER_TICKS = [4, 8, 12, 16, 20] as const;
@@ -23,111 +28,6 @@ const THUMB_SIZE = 24;
 
 function clampInt(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Math.round(val)));
-}
-
-export interface OccupiedGridBoundingBox {
-  readonly minX: number;
-  readonly maxX: number;
-  readonly minY: number;
-  readonly maxY: number;
-  readonly usedCols: number;
-  readonly usedRows: number;
-}
-
-/**
- * Вычисляет реальный ограничивающий прямоугольник (bounding box) всех занятых плиток пола
- * и активных элементов поля. Возвращает `null`, если поле полностью пустое.
- */
-export function computeOccupiedBoundingBox(
-  level: LevelData,
-): OccupiedGridBoundingBox | null {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-
-  const includePos = (
-    pos: { readonly x: number; readonly y: number } | null,
-  ) => {
-    if (!pos) return;
-    if (pos.x < minX) minX = pos.x;
-    if (pos.x > maxX) maxX = pos.x;
-    if (pos.y < minY) minY = pos.y;
-    if (pos.y > maxY) maxY = pos.y;
-  };
-
-  for (const tile of level.tiles) includePos(tile);
-  includePos(level.playerStart);
-  includePos(level.exitPos);
-  includePos(level.portalGunPos);
-  for (const crate of level.crates) includePos(crate.pos);
-  for (const wall of level.walls) includePos(wall);
-  for (const monster of level.monsters) includePos(monster.pos);
-  for (const rep of level.repeaters) includePos(rep);
-  for (const stand of level.spoolStands) includePos(stand);
-  for (const plate of level.pressurePlates) includePos(plate.pos);
-
-  if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
-    return null;
-  }
-
-  return {
-    minX,
-    maxX,
-    minY,
-    maxY,
-    usedCols: maxX - minX + 1,
-    usedRows: maxY - minY + 1,
-  };
-}
-
-/** Запас в 1 свободную клетку для экспансии у краёв изометрического ромба при безопасном уменьшении сетки. */
-export const SAFE_EXPANSION_MARGIN = 1;
-
-/**
- * Вычисляет минимально допустимые ширину (`minCols`) и высоту (`minRows`) сетки:
- * - сохраняет `+ 1` свободную клетку со стороны нижнего правого (`x = cols - 1`, после `maxX`)
- *   и нижнего левого (`y = rows - 1`, после `maxY`) краёв ромба;
- * - если со стороны верхних краёв (`x = 0` / `y = 0`) уже есть пустая полоса (`minX > 0` / `minY > 0`),
- *   сохраняет и по 1 свободной клетке там, чтобы нижние края не резались вплотную за счёт верхнего отступа;
- * - ограничивает результат снизу `MIN_GRID_SIZE`, а сверху текущими размерами сетки и `MAX_GRID_SIZE`.
- */
-export function computeSafeMinGridBounds(level: LevelData): {
-  readonly minCols: number;
-  readonly minRows: number;
-} {
-  const bbox = computeOccupiedBoundingBox(level);
-  if (!bbox) {
-    return {
-      minCols: MIN_GRID_SIZE,
-      minRows: MIN_GRID_SIZE,
-    };
-  }
-
-  const maxAllowedCols = Math.max(
-    MIN_GRID_SIZE,
-    Math.min(MAX_GRID_SIZE, level.width),
-  );
-  const maxAllowedRows = Math.max(
-    MIN_GRID_SIZE,
-    Math.min(MAX_GRID_SIZE, level.height),
-  );
-
-  const leadingMarginX = bbox.minX > 0 ? SAFE_EXPANSION_MARGIN : 0;
-  const leadingMarginY = bbox.minY > 0 ? SAFE_EXPANSION_MARGIN : 0;
-
-  return {
-    minCols: clampInt(
-      bbox.usedCols + leadingMarginX + SAFE_EXPANSION_MARGIN,
-      MIN_GRID_SIZE,
-      maxAllowedCols,
-    ),
-    minRows: clampInt(
-      bbox.usedRows + leadingMarginY + SAFE_EXPANSION_MARGIN,
-      MIN_GRID_SIZE,
-      maxAllowedRows,
-    ),
-  };
 }
 
 interface SwissIntSliderProps {

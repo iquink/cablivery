@@ -10,9 +10,8 @@ import { CommunityErrorCode, LevelData } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
 import {
-  cropLevelToUsedBounds,
   encodeLevel,
-  getUsedLevelDimensions,
+  normalizeLevelWithExpansionMargin,
   validateLevelForPlay,
 } from '../../core';
 import { ModalShell } from './ModalShell';
@@ -63,11 +62,13 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
 
   const cleanLocalTitle = levelTitle.trim() || 'Cablivery';
   const validation = useMemo(() => validateLevelForPlay(level), [level]);
-  const croppedLevel = useMemo(() => cropLevelToUsedBounds(level), [level]);
-  const usedDims = useMemo(() => getUsedLevelDimensions(level), [level]);
+  const normalizedLevel = useMemo(
+    () => normalizeLevelWithExpansionMargin(level),
+    [level],
+  );
   const shareCode = useMemo(
-    () => encodeLevel(croppedLevel, cleanLocalTitle),
-    [croppedLevel, cleanLocalTitle],
+    () => encodeLevel(normalizedLevel, cleanLocalTitle),
+    [normalizedLevel, cleanLocalTitle],
   );
 
   const canPublish =
@@ -104,9 +105,9 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
         </Text>
         <Text style={styles.croppedSizeTag}>
           {t.shareModal.croppedGridInfo(
-            usedDims.cols,
-            usedDims.rows,
-            croppedLevel.tiles.length,
+            normalizedLevel.width,
+            normalizedLevel.height,
+            normalizedLevel.tiles.length,
           )}
         </Text>
 

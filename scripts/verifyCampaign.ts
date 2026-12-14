@@ -21,6 +21,8 @@ import {
   MAX_GRID_SIZE,
   applyEditorTileTapWithShift,
   areAllRepeatersConnected,
+  computeSafeMinGridBounds,
+  computeUsedLevelBounds,
   createBlankLevel,
   createGameStateFromLevel,
   cropLevelToUsedBounds,
@@ -30,8 +32,10 @@ import {
   isExitChannelSatisfied,
   makeEdgeKey,
   movePlayer,
+  normalizeLevelWithExpansionMargin,
   placePortal,
   resizeLevelGrid,
+  resizeLevelGridSafe,
   samePos,
   toggleSpool,
   undoGame,
@@ -1112,6 +1116,73 @@ export function verifyEngineMechanicsAndUndo(): boolean {
         denseDecoded.data.tiles.length === 400 &&
         denseDecoded.data.edges.length === 760,
       'сетка 20×20: авторасширение, зажим MAX_GRID_SIZE=20, обрезка границ и кодек 400 плиток / 760 рёбер OK',
+    );
+  }
+
+  // 19) Общая нормализация и безопасная обрезка с запасом +1 (computeSafeMinGridBounds, normalizeLevelWithExpansionMargin, resizeLevelGridSafe)
+  {
+    const offsetLevel = createBlankLevel(10, 10);
+    const sample: LevelData = {
+      ...offsetLevel,
+      tiles: [
+        { x: 3, y: 2 },
+        { x: 4, y: 2 },
+        { x: 5, y: 2 },
+        { x: 5, y: 3 },
+        { x: 6, y: 3 },
+      ],
+      edges: [
+        makeEdgeKey({ x: 3, y: 2 }, { x: 4, y: 2 }),
+        makeEdgeKey({ x: 4, y: 2 }, { x: 5, y: 2 }),
+        makeEdgeKey({ x: 5, y: 2 }, { x: 5, y: 3 }),
+        makeEdgeKey({ x: 5, y: 3 }, { x: 6, y: 3 }),
+      ],
+      barriers: [
+        { key: makeEdgeKey({ x: 5, y: 2 }, { x: 5, y: 3 }), channel: 'A' },
+      ],
+      playerStart: { x: 3, y: 2 },
+      exitPos: { x: 6, y: 3 },
+      pressurePlates: [{ pos: { x: 4, y: 2 }, channel: 'A' }],
+      repeaters: [{ x: 5, y: 2 }],
+    };
+
+    // Занято 4×2 (x: 3..6, y: 2..3), сверху/слева есть отступ -> safeMin = 4+1+1=6, 2+1+1=4
+    const safeMin = computeSafeMinGridBounds(sample);
+    const normalized = normalizeLevelWithExpansionMargin(sample);
+    const normalizedAgain = normalizeLevelWithExpansionMargin(normalized);
+    const normBounds = computeUsedLevelBounds(normalized);
+    const safeShrunk = resizeLevelGridSafe(sample, 4, 4, { allowCrop: false });
+    const safeShrunkBounds = computeUsedLevelBounds(safeShrunk);
+    const forceCropped = resizeLevelGridSafe(sample, 4, 4, { allowCrop: true });
+    const roundtrip = decodeLevel(encodeLevel(normalized));
+
+    check(
+      safeMin.minCols === 6 &&
+        safeMin.minRows === 4 &&
+        normalized.width === 6 &&
+        normalized.height === 4 &&
+        normBounds !== null &&
+        normBounds.minX === 1 &&
+        normBounds.maxX === 4 &&
+        normBounds.minY === 1 &&
+        normBounds.maxY === 2 &&
+        normalizedAgain.width === normalized.width &&
+        normalizedAgain.height === normalized.height &&
+        samePos(normalized.playerStart, { x: 1, y: 1 }) &&
+        samePos(normalized.exitPos, { x: 4, y: 2 }) &&
+        normalized.barriers.length === 1 &&
+        normalized.barriers[0].key === makeEdgeKey({ x: 3, y: 1 }, { x: 3, y: 2 }) &&
+        safeShrunk.width === 6 &&
+        safeShrunk.height === 4 &&
+        safeShrunkBounds !== null &&
+        safeShrunkBounds.maxX <= safeShrunk.width - 2 &&
+        safeShrunkBounds.maxY <= safeShrunk.height - 2 &&
+        forceCropped.width === 4 &&
+        forceCropped.height === 4 &&
+        roundtrip.data.width === 6 &&
+        roundtrip.data.height === 4 &&
+        roundtrip.data.tiles.length === 5,
+      'общая нормализация и безопасная обрезка (+1 на всех краях, сдвиг координат, идемпотентность и кодек OK)',
     );
   }
 

@@ -7,12 +7,12 @@ import {
 import {
   MAX_GRID_SIZE,
   createGameStateFromLevel,
-  cropLevelToUsedBounds,
   decodeBase64ToUtf8,
   decodeLevel,
   encodeLevel,
   hasTile,
   isInBounds,
+  normalizeLevelWithExpansionMargin,
   parseEdgeKey,
   samePos,
   validateLevelForPlay,
@@ -252,49 +252,52 @@ export function validateCloudLevelCode(
       return { ok: false };
     }
 
-    const cropped = cropLevelToUsedBounds(decoded.data);
-    if (!isValidGridDim(cropped.width) || !isValidGridDim(cropped.height)) {
+    const normalized = normalizeLevelWithExpansionMargin(decoded.data);
+    if (
+      !isValidGridDim(normalized.width) ||
+      !isValidGridDim(normalized.height)
+    ) {
       return { ok: false };
     }
     if (
-      !cropped.playerStart ||
-      !cropped.exitPos ||
-      !isInBounds(cropped.playerStart, cropped.width, cropped.height) ||
-      !isInBounds(cropped.exitPos, cropped.width, cropped.height) ||
-      !hasTile(cropped.tiles, cropped.playerStart) ||
-      !hasTile(cropped.tiles, cropped.exitPos) ||
-      samePos(cropped.playerStart, cropped.exitPos)
+      !normalized.playerStart ||
+      !normalized.exitPos ||
+      !isInBounds(normalized.playerStart, normalized.width, normalized.height) ||
+      !isInBounds(normalized.exitPos, normalized.width, normalized.height) ||
+      !hasTile(normalized.tiles, normalized.playerStart) ||
+      !hasTile(normalized.tiles, normalized.exitPos) ||
+      samePos(normalized.playerStart, normalized.exitPos)
     ) {
       return { ok: false };
     }
 
-    for (const tile of cropped.tiles) {
+    for (const tile of normalized.tiles) {
       if (
         !Number.isInteger(tile.x) ||
         !Number.isInteger(tile.y) ||
-        !isInBounds(tile, cropped.width, cropped.height)
+        !isInBounds(tile, normalized.width, normalized.height)
       ) {
         return { ok: false };
       }
     }
-    for (const edgeKey of cropped.edges) {
+    for (const edgeKey of normalized.edges) {
       const pair = parseEdgeKey(edgeKey);
       if (
         !pair ||
-        !isInBounds(pair[0], cropped.width, cropped.height) ||
-        !isInBounds(pair[1], cropped.width, cropped.height)
+        !isInBounds(pair[0], normalized.width, normalized.height) ||
+        !isInBounds(pair[1], normalized.width, normalized.height)
       ) {
         return { ok: false };
       }
     }
 
     // Контрольная инициализация игрового состояния: ловит любые структурные аномалии до рендера
-    const testState = createGameStateFromLevel(cropped);
+    const testState = createGameStateFromLevel(normalized);
     if (!testState || testState.tiles.length < 2) {
       return { ok: false };
     }
 
-    return { ok: true, data: cropped };
+    return { ok: true, data: normalized };
   } catch {
     return { ok: false };
   }
@@ -565,14 +568,14 @@ export async function publishCommunityLevel(
     );
   }
 
-  // Обрезаем внешние пустые клетки и кодируем уровень без свободного текстового названия,
-  // чтобы `grid_cols` / `grid_rows` и `level_code` в БД не содержали пользовательских строк.
-  const croppedData = cropLevelToUsedBounds(decodedData);
-  const canonicalCode = encodeLevel(croppedData);
+  // Нормализуем сетку с буферным запасом `+1` клетка для экспансии и кодируем без свободного названия,
+  // чтобы `grid_cols` / `grid_rows` и `level_code` в БД сохраняли место для расширения при копировании.
+  const normalizedData = normalizeLevelWithExpansionMargin(decodedData);
+  const canonicalCode = encodeLevel(normalizedData);
   const strictCheck = validateCloudLevelCode(
     canonicalCode,
-    croppedData.width,
-    croppedData.height,
+    normalizedData.width,
+    normalizedData.height,
   );
   if (!strictCheck.ok) {
     throw new CommunityServiceError(

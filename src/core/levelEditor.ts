@@ -335,25 +335,213 @@ export function cropLevelToUsedBounds(level: LevelData): LevelData {
   );
 }
 
+/** Запас в 1 свободную клетку для экспансии у краёв сетки при безопасной обрезке и нормализации. */
+export const SAFE_GRID_EXPANSION_MARGIN = 1;
+
+function clampGridInt(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, Math.round(val)));
+}
+
 /**
- * Гарантирует минимальный размер рабочей области конструктора (`4×4`) при сохранении
- * компактно обрезанного уровня комьюнити (например, `3×2`) в локальную библиотеку для редактирования.
+ * Вычисляет минимально допустимые ширину (`minCols`) и высоту (`minRows`) сетки
+ * без обрезки занятых элементов и с запасом `expansionMargin` (+1 клетка) со стороны
+ * нижнего правого (`maxX`) и нижнего левого (`maxY`) краёв изометрического ромба.
+ * Если со стороны верхних краёв (`x = 0` / `y = 0`) уже есть свободная полоса (`minX > 0` / `minY > 0`),
+ * сохраняет по `expansionMargin` и там, ограничивая итог в `[MIN_GRID_SIZE .. min(MAX_GRID_SIZE, currentSize)]`.
  */
-export function ensureEditorWorkspaceGrid(level: LevelData): LevelData {
-  const nextW = Math.max(
+export function computeSafeMinGridBounds(
+  level: LevelData,
+  expansionMargin = SAFE_GRID_EXPANSION_MARGIN,
+): {
+  readonly minCols: number;
+  readonly minRows: number;
+} {
+  const bounds = computeUsedLevelBounds(level);
+  if (!bounds) {
+    return {
+      minCols: MIN_GRID_SIZE,
+      minRows: MIN_GRID_SIZE,
+    };
+  }
+
+  const margin = Math.max(0, Math.floor(expansionMargin));
+  const maxAllowedCols = clampGridInt(level.width, MIN_GRID_SIZE, MAX_GRID_SIZE);
+  const maxAllowedRows = clampGridInt(
+    level.height,
     MIN_GRID_SIZE,
-    Math.min(MAX_GRID_SIZE, level.width),
+    MAX_GRID_SIZE,
   );
-  const nextH = Math.max(
+  const leadingMarginX = bounds.minX > 0 ? margin : 0;
+  const leadingMarginY = bounds.minY > 0 ? margin : 0;
+
+  return {
+    minCols: clampGridInt(
+      bounds.cols + leadingMarginX + margin,
+      MIN_GRID_SIZE,
+      maxAllowedCols,
+    ),
+    minRows: clampGridInt(
+      bounds.rows + leadingMarginY + margin,
+      MIN_GRID_SIZE,
+      maxAllowedRows,
+    ),
+  };
+}
+
+function computeNormalizedAxis(
+  usedSpan: number,
+  margin: number,
+  minGridSize: number,
+): { readonly size: number; readonly leadingOffset: number } {
+  const clampedUsed = Math.max(1, Math.min(MAX_GRID_SIZE, usedSpan));
+  const desiredSize = Math.max(
+    minGridSize,
+    Math.min(MAX_GRID_SIZE, clampedUsed + margin * 2),
+  );
+  const totalFree = Math.max(0, desiredSize - clampedUsed);
+  // Распределяем доступный запас поровну на верхний (`x = 0` / `y = 0`) и нижний края ромба
+  const leadingOffset = Math.floor(totalFree * 0.5);
+  return { size: desiredSize, leadingOffset };
+}
+
+/**
+ * Единая функция нормализации и обрезки уровня с буферным запасом `expansionMargin` (+1 клетка по умолчанию):
+ * отсекает лишние пустые поля, оставляя вокруг занятой области свободный ряд для экспансии
+ * в пределах `[minGridSize .. MAX_GRID_SIZE]` и синхронно пересчитывая координаты всех элементов
+ * (плитки, мостики/барьеры, старт, выход, пушка, ящики, стены, баги, репитеры, стойки, кнопки).
+ *
+ * Идемпотентна: повторный вызов на уже нормализованном уровне сохраняет размеры и координаты.
+ */
+export function normalizeLevelWithExpansionMargin(
+  level: LevelData,
+  options?: {
+    readonly expansionMargin?: number;
+    readonly minGridSize?: number;
+  },
+): LevelData {
+  const margin = Math.max(
+    0,
+    Math.floor(options?.expansionMargin ?? SAFE_GRID_EXPANSION_MARGIN),
+  );
+  const minGridSize = clampGridInt(
+    options?.minGridSize ?? MIN_GRID_SIZE,
     MIN_GRID_SIZE,
-    Math.min(MAX_GRID_SIZE, level.height),
+    MAX_GRID_SIZE,
   );
-  if (nextW === level.width && nextH === level.height) {
+  const bounds = computeUsedLevelBounds(level);
+  if (!bounds) {
+    const emptyW = clampGridInt(level.width, minGridSize, MAX_GRID_SIZE);
+    const emptyH = clampGridInt(level.height, minGridSize, MAX_GRID_SIZE);
+    return emptyW === level.width && emptyH === level.height
+      ? level
+      : resizeLevelGrid(level, emptyW, emptyH);
+  }
+
+  const axisX = computeNormalizedAxis(bounds.cols, margin, minGridSize);
+  const axisY = computeNormalizedAxis(bounds.rows, margin, minGridSize);
+  const dx = axisX.leadingOffset - bounds.minX;
+  const dy = axisY.leadingOffset - bounds.minY;
+
+  return shiftLevelCoordinates(level, dx, dy, axisX.size, axisY.size);
+}
+
+/**
+ * Безопасно изменяет размеры сетки редактора с поддержкой защиты занятых клеток и запаса `+1`:
+ * - при `allowCrop === false` (по умолчанию) ограничивает сжатие по `computeSafeMinGridBounds`
+ *   и сдвигает содержимое в лишние верхние/левые колонки, сохраняя буфер `+1` у нижних краёв ромба;
+ * - при `allowCrop === true` допускает сжатие вплоть до `MIN_GRID_SIZE`, сначала забирая пустые
+ *   верхние/левые поля, а если обрезка удалила краевые плитки — подтягивает остаток к `(0, 0)`.
+ */
+export function resizeLevelGridSafe(
+  level: LevelData,
+  nextCols: number,
+  nextRows: number,
+  options?: {
+    readonly allowCrop?: boolean;
+    readonly expansionMargin?: number;
+  },
+): LevelData {
+  const allowCrop = options?.allowCrop ?? false;
+  const margin = Math.max(
+    0,
+    Math.floor(options?.expansionMargin ?? SAFE_GRID_EXPANSION_MARGIN),
+  );
+
+  const safeMin = computeSafeMinGridBounds(level, margin);
+  const targetCols = Math.max(
+    allowCrop ? MIN_GRID_SIZE : safeMin.minCols,
+    Math.min(MAX_GRID_SIZE, Math.floor(nextCols)),
+  );
+  const targetRows = Math.max(
+    allowCrop ? MIN_GRID_SIZE : safeMin.minRows,
+    Math.min(MAX_GRID_SIZE, Math.floor(nextRows)),
+  );
+
+  const bounds = computeUsedLevelBounds(level);
+  let prepared = level;
+  if (bounds) {
+    const trailingMargin = allowCrop ? 0 : margin;
+    const keepLeadingX = !allowCrop && bounds.minX > 0 ? margin : 0;
+    const keepLeadingY = !allowCrop && bounds.minY > 0 ? margin : 0;
+
+    const maxAllowedX = targetCols - 1 - trailingMargin;
+    const maxAllowedY = targetRows - 1 - trailingMargin;
+
+    const shiftX =
+      bounds.maxX > maxAllowedX
+        ? -Math.min(
+            Math.max(0, bounds.minX - keepLeadingX),
+            bounds.maxX - maxAllowedX,
+          )
+        : 0;
+    const shiftY =
+      bounds.maxY > maxAllowedY
+        ? -Math.min(
+            Math.max(0, bounds.minY - keepLeadingY),
+            bounds.maxY - maxAllowedY,
+          )
+        : 0;
+
+    if (shiftX !== 0 || shiftY !== 0) {
+      prepared = shiftLevelCoordinates(level, shiftX, shiftY);
+    }
+  }
+
+  let updated = resizeLevelGrid(prepared, targetCols, targetRows);
+
+  if (allowCrop && updated.tiles.length < prepared.tiles.length) {
+    const remBounds = computeUsedLevelBounds(updated);
+    if (remBounds && (remBounds.minX > 0 || remBounds.minY > 0)) {
+      updated = shiftLevelCoordinates(
+        updated,
+        -remBounds.minX,
+        -remBounds.minY,
+        updated.width,
+        updated.height,
+      );
+    }
+  }
+
+  if (
+    updated.width === level.width &&
+    updated.height === level.height &&
+    prepared === level
+  ) {
     return level;
   }
-  const dx = Math.floor((nextW - level.width) * 0.5);
-  const dy = Math.floor((nextH - level.height) * 0.5);
-  return shiftLevelCoordinates(level, dx, dy, nextW, nextH);
+
+  return updated;
+}
+
+/**
+ * Гарантирует рабочую область конструктора не меньше `MIN_GRID_SIZE (4×4)` с запасом `+1` клетку
+ * вокруг занятых элементов при сохранении уровня комьюнити или импорте кода в локальную библиотеку.
+ */
+export function ensureEditorWorkspaceGrid(level: LevelData): LevelData {
+  return normalizeLevelWithExpansionMargin(level, {
+    expansionMargin: SAFE_GRID_EXPANSION_MARGIN,
+    minGridSize: MIN_GRID_SIZE,
+  });
 }
 
 /**

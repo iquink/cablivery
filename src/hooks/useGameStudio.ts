@@ -19,8 +19,6 @@ import {
 import {
   CAMPAIGN_LEVELS,
   CampaignLevelEntry,
-  MAX_GRID_SIZE,
-  MIN_GRID_SIZE,
   LevelDecodeError,
   applyEditorEdgeToggle,
   applyEditorTileTapWithShift,
@@ -29,15 +27,14 @@ import {
   createGameStateFromLevel,
   createStarterLevel,
   decodeLevel,
-  ensureEditorWorkspaceGrid,
   getActiveChannels,
   getValidPortalTargets,
   isHardcoreBudgetActive,
   movePlayer,
+  normalizeLevelWithExpansionMargin,
   placePortal,
   removeEntitiesAt,
-  resizeLevelGrid,
-  shiftLevelCoordinates,
+  resizeLevelGridSafe,
   toggleSpool,
   undoGame,
   validateLevelForPlay,
@@ -81,11 +78,6 @@ import {
   useCommunityCatalog,
 } from './useCommunityCatalog';
 import { LegalDocKind } from '../components/studio/LegalDocumentModal';
-import {
-  SAFE_EXPANSION_MARGIN,
-  computeOccupiedBoundingBox,
-  computeSafeMinGridBounds,
-} from '../components/studio/LevelSettingsModal';
 import { useAppPreferences } from '../i18n';
 
 export type { ActiveCommunityMeta };
@@ -854,7 +846,7 @@ export function useGameStudio() {
     }
     savingCopyRef.current = true;
     try {
-      const workspaceData = ensureEditorWorkspaceGrid(
+      const workspaceData = normalizeLevelWithExpansionMargin(
         cloneLevelData(latestDraftRef.current.data),
       );
       const localCopyTitle = t.communityModal.savedLocalTitle(
@@ -1043,72 +1035,10 @@ export function useGameStudio() {
   const handleChangeGridDimension = useCallback(
     (nextCols: number, nextRows: number, allowCrop = false) => {
       const prev = latestDraftRef.current.data;
-      const safeMin = computeSafeMinGridBounds(prev);
-      const targetCols = Math.max(
-        allowCrop ? MIN_GRID_SIZE : safeMin.minCols,
-        Math.min(MAX_GRID_SIZE, Math.floor(nextCols)),
-      );
-      const targetRows = Math.max(
-        allowCrop ? MIN_GRID_SIZE : safeMin.minRows,
-        Math.min(MAX_GRID_SIZE, Math.floor(nextRows)),
-      );
-
-      // При выключенной галочке обрезки сохраняем свободный буферный ряд `+1` на нижнем правом (`maxX`)
-      // и нижнем левом (`maxY`) краях ромба, сдвигая содержимое в лишние верхние/левые колонки
-      // (с сохранением верхнего отступа 1 клетки, если он уже был).
-      const bbox = computeOccupiedBoundingBox(prev);
-      let prepared = prev;
-      if (bbox) {
-        const trailingMargin = allowCrop ? 0 : SAFE_EXPANSION_MARGIN;
-        const keepLeadingX =
-          !allowCrop && bbox.minX > 0 ? SAFE_EXPANSION_MARGIN : 0;
-        const keepLeadingY =
-          !allowCrop && bbox.minY > 0 ? SAFE_EXPANSION_MARGIN : 0;
-
-        const maxAllowedX = targetCols - 1 - trailingMargin;
-        const maxAllowedY = targetRows - 1 - trailingMargin;
-
-        const shiftX =
-          bbox.maxX > maxAllowedX
-            ? -Math.min(
-                Math.max(0, bbox.minX - keepLeadingX),
-                bbox.maxX - maxAllowedX,
-              )
-            : 0;
-        const shiftY =
-          bbox.maxY > maxAllowedY
-            ? -Math.min(
-                Math.max(0, bbox.minY - keepLeadingY),
-                bbox.maxY - maxAllowedY,
-              )
-            : 0;
-        if (shiftX !== 0 || shiftY !== 0) {
-          prepared = shiftLevelCoordinates(prev, shiftX, shiftY);
-        }
-      }
-
-      let updated = resizeLevelGrid(prepared, targetCols, targetRows);
-
-      // Если принудительная обрезка удалила краевые плитки и оставила пустые левые/верхние полосы,
-      // пересчитываем координаты оставшихся элементов к `(0, 0)`, чтобы не завышать `minAllowed`.
-      if (allowCrop && updated.tiles.length < prepared.tiles.length) {
-        const remBox = computeOccupiedBoundingBox(updated);
-        if (remBox && (remBox.minX > 0 || remBox.minY > 0)) {
-          updated = shiftLevelCoordinates(
-            updated,
-            -remBox.minX,
-            -remBox.minY,
-            updated.width,
-            updated.height,
-          );
-        }
-      }
-
-      if (
-        updated.width === prev.width &&
-        updated.height === prev.height &&
-        prepared === prev
-      ) {
+      const updated = resizeLevelGridSafe(prev, nextCols, nextRows, {
+        allowCrop,
+      });
+      if (updated === prev) {
         return;
       }
       setManualResizeSeq((n) => n + 1);
@@ -1344,7 +1274,7 @@ export function useGameStudio() {
     try {
       await flushPendingSave();
       const decoded = decodeLevel(importCodeText);
-      const workspaceData = ensureEditorWorkspaceGrid(decoded.data);
+      const workspaceData = normalizeLevelWithExpansionMargin(decoded.data);
       const saved = await saveLevel({
         title: decoded.title,
         defaultTitleBuilder: t.levelsModal.defaultLevelTitle,
