@@ -42,8 +42,8 @@ export interface MyLevelsSectionProps {
 }
 
 /**
- * Переиспользуемый раздел «Мои уровни»:
- * сохраняет полный сценарий работы с локальной мастерской и редактором
+ * Переиспользуемый раздел «Моя библиотека»:
+ * сохраняет полный сценарий работы с локальной библиотекой и редактором
  * (создание 6×6..20×20, добавление демо, запуск в PLAY/EDIT, публикация, переименование, клон и удаление).
  */
 export const MyLevelsSection: React.FC<MyLevelsSectionProps> = ({
@@ -287,7 +287,7 @@ export const MyLevelsSection: React.FC<MyLevelsSectionProps> = ({
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
     container: {
-      flexShrink: 1,
+      flex: 1,
       minHeight: 0,
     },
     btnPressed: {
@@ -364,8 +364,8 @@ function createStyles(shell: ShellTheme) {
       letterSpacing: 0.5,
     },
     levelsList: {
-      flexGrow: 0,
-      flexShrink: 1,
+      flex: 1,
+      minHeight: 0,
     },
     levelsListContent: {
       padding: 12,

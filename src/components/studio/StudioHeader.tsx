@@ -65,9 +65,10 @@ export interface StudioHeaderProps {
 
 /**
  * Верхняя шапка студии Cablivery:
- * кнопка меню `☰ CABLIVERY`, переключатель режимов (для несохранённого уровня комьюнити
- * вместо `EDIT` отображается `SAVE` для сохранения копии в локальную библиотеку),
- * быстрые действия и строка телеметрии с кнопкой «Непроходимо» рядом с `Restart`.
+ * - в режиме кампании оставляет только меню `☰ CABLIVERY` и кнопку этапов `ЭТАПЫ / STAGES`
+ *   (без кнопок мастерской `PLAY`, `LEVELS`, `IMPORT`, `SHARE`);
+ * - в редакторе/мастерской и комьюнити показывает переключатель режимов (`EDIT`/`SAVE` + `PLAY`),
+ *   быстрые действия (`Уровни`, `Импорт`, `Экспорт`) и строку телеметрии.
  */
 export const StudioHeader: React.FC<StudioHeaderProps> = ({
   mode,
@@ -123,96 +124,106 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             <Text style={styles.brandBadgeText}>CABLIVERY</Text>
           </Pressable>
 
-          <View style={styles.modeSwitch}>
-            {isCampaignLevel ? (
+          {!isCampaignLevel && (
+            <View style={styles.modeSwitch}>
+              {isCommunityUnsaved ? (
+                <Pressable
+                  onPress={onSaveCommunityCopy}
+                  style={({ pressed }) => [
+                    styles.modeBtn,
+                    pressed && styles.btnPressed,
+                  ]}
+                >
+                  <Text style={styles.modeBtnText}>
+                    {t.header.saveCommunityShort}
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={() => onSwitchMode('EDIT')}
+                  style={[
+                    styles.modeBtn,
+                    mode === 'EDIT' && styles.modeBtnActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.modeBtnText,
+                      mode === 'EDIT' && styles.modeBtnTextActive,
+                    ]}
+                  >
+                    {t.header.modeEdit}
+                  </Text>
+                </Pressable>
+              )}
+
               <Pressable
-                onPress={onOpenCampaignStages}
-                style={({ pressed }) => [
-                  styles.modeBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.modeBtnText}>
-                  {t.header.campaignStagesShort}
-                </Text>
-              </Pressable>
-            ) : isCommunityUnsaved ? (
-              <Pressable
-                onPress={onSaveCommunityCopy}
-                style={({ pressed }) => [
-                  styles.modeBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.modeBtnText}>
-                  {t.header.saveCommunityShort}
-                </Text>
-              </Pressable>
-            ) : (
-              <Pressable
-                onPress={() => onSwitchMode('EDIT')}
-                style={[styles.modeBtn, mode === 'EDIT' && styles.modeBtnActive]}
+                onPress={() => onSwitchMode('PLAY')}
+                style={[styles.modeBtn, mode === 'PLAY' && styles.modeBtnActive]}
               >
                 <Text
                   style={[
                     styles.modeBtnText,
-                    mode === 'EDIT' && styles.modeBtnTextActive,
+                    mode === 'PLAY' && styles.modeBtnTextActive,
                   ]}
                 >
-                  {t.header.modeEdit}
+                  {t.header.modePlay}
                 </Text>
               </Pressable>
-            )}
+            </View>
+          )}
+        </View>
 
+        {isCampaignLevel ? (
+          <View style={styles.topActions}>
             <Pressable
-              onPress={() => onSwitchMode('PLAY')}
-              style={[styles.modeBtn, mode === 'PLAY' && styles.modeBtnActive]}
+              onPress={onOpenCampaignStages}
+              style={({ pressed }) => [
+                styles.headerBtn,
+                pressed && styles.btnPressed,
+              ]}
             >
-              <Text
-                style={[
-                  styles.modeBtnText,
-                  mode === 'PLAY' && styles.modeBtnTextActive,
-                ]}
-              >
-                {t.header.modePlay}
+              <FolderListIcon color={shellTheme.textPrimary} size={13} />
+              <Text style={styles.headerBtnText}>
+                {t.header.campaignStagesShort}
               </Text>
             </Pressable>
           </View>
-        </View>
+        ) : (
+          <View style={styles.topActions}>
+            <Pressable
+              onPress={onOpenLevelsModal}
+              style={({ pressed }) => [
+                styles.headerBtn,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <FolderListIcon color={shellTheme.textPrimary} size={13} />
+              <Text style={styles.headerBtnText}>{t.header.levels}</Text>
+            </Pressable>
 
-        <View style={styles.topActions}>
-          <Pressable
-            onPress={onOpenLevelsModal}
-            style={({ pressed }) => [
-              styles.headerBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <FolderListIcon color={shellTheme.textPrimary} size={13} />
-            <Text style={styles.headerBtnText}>{t.header.levels}</Text>
-          </Pressable>
+            <Pressable
+              onPress={onOpenImportModal}
+              style={({ pressed }) => [
+                styles.headerBtn,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <Text style={styles.headerBtnText}>{t.header.import}</Text>
+            </Pressable>
 
-          <Pressable
-            onPress={onOpenImportModal}
-            style={({ pressed }) => [
-              styles.headerBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.headerBtnText}>{t.header.import}</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={onShareLevel}
-            style={({ pressed }) => [
-              styles.headerBtn,
-              styles.headerBtnAccent,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.headerBtnAccentText}>{t.header.share}</Text>
-          </Pressable>
-        </View>
+            <Pressable
+              onPress={onShareLevel}
+              style={({ pressed }) => [
+                styles.headerBtn,
+                styles.headerBtnAccent,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <Text style={styles.headerBtnAccentText}>{t.header.share}</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
 
       <View style={styles.subHeader}>

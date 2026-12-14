@@ -1,5 +1,6 @@
 import {
   AppLanguage,
+  CampaignStageId,
   CommunityErrorCode,
   EditorTool,
   LevelDecodeErrorCode,
@@ -126,6 +127,7 @@ export interface Translations {
       tilesCount: number,
       maxCable: number | null,
     ) => string;
+    readonly stageTitles: Readonly<Record<CampaignStageId, string>>;
   };
 
   readonly achievementsModal: {
@@ -500,7 +502,7 @@ const RU_TRANSLATIONS: Translations = {
   levelsHub: {
     title: 'CABLIVERY · УРОВНИ',
     tabCampaign: 'КАМПАНИЯ',
-    tabMyLevels: 'МОИ УРОВНИ',
+    tabMyLevels: 'МОЯ БИБЛИОТЕКА',
     tabCommunity: 'СООБЩЕСТВО',
     closeBtn: 'ЗАКРЫТЬ',
   },
@@ -522,6 +524,21 @@ const RU_TRANSLATIONS: Translations = {
     stageMeta: (cols, rows, tilesCount, maxCable) =>
       `${cols}×${rows} · ${tilesCount} пл.` +
       (maxCable !== null ? ` · смета ≤${maxCable} м` : ''),
+    stageTitles: {
+      'campaign-01': '01 · Первый контур',
+      'campaign-02': '02 · Свой провод',
+      'campaign-03': '03 · Сброс катушки',
+      'campaign-04': '04 · Сигнальный контур',
+      'campaign-05': '05 · Деревянный ящик',
+      'campaign-06': '06 · Нажимная плита',
+      'campaign-07': '07 · Туннельная пушка',
+      'campaign-08': '08 · Туннельный пробой',
+      'campaign-09': '09 · Муфта под полом',
+      'campaign-10': '10 · Патрульный баг',
+      'campaign-11': '11 · Грузовой телепорт',
+      'campaign-12': '12 · Тихий обход',
+      'campaign-13': '13 · Точная смета',
+    },
   },
 
   achievementsModal: {
@@ -644,7 +661,7 @@ const RU_TRANSLATIONS: Translations = {
     continueTitle: 'ПРОДОЛЖИТЬ',
     continueSubtitle: 'Вернуться в текущий уровень или редактор',
     levelsTitle: 'УРОВНИ',
-    levelsSubtitle: 'Кампания, мои уровни и уровни сообщества',
+    levelsSubtitle: 'Кампания, моя библиотека и уровни сообщества',
     editorTitle: 'РЕДАКТОР УРОВНЕЙ',
     editorSubtitle: 'Открыть конструктор карт и инструменты сборки',
     achievementsTitle: 'ДОСТИЖЕНИЯ',
@@ -674,7 +691,7 @@ const RU_TRANSLATIONS: Translations = {
   },
 
   levelsModal: {
-    title: (count) => `CABLIVERY · МОИ УРОВНИ (${count})`,
+    title: (count) => `CABLIVERY · МОЯ БИБЛИОТЕКА (${count})`,
     gridLabel: 'СЕТКА:',
     createNewBtn: '+ НОВЫЙ УРОВЕНЬ',
     createDemoBtn: '+ ДЕМО',
@@ -839,7 +856,7 @@ const RU_TRANSLATIONS: Translations = {
       SERVER_ERROR:
         'Не удалось выполнить запрос к серверу комьюнити. Попробуйте повторить.',
     },
-    communityCopySaved: (title) => `Сохранено в «Мои уровни»: ${title}`,
+    communityCopySaved: (title) => `Сохранено в «Мою библиотеку»: ${title}`,
     autosavedToLibrary: 'Изменения сохранены в библиотеку',
     thankYouForReport: 'Отметка «Непроходимо» отправлена',
   },
@@ -975,7 +992,7 @@ const EN_TRANSLATIONS: Translations = {
   levelsHub: {
     title: 'CABLIVERY · LEVELS',
     tabCampaign: 'CAMPAIGN',
-    tabMyLevels: 'MY LEVELS',
+    tabMyLevels: 'MY LIBRARY',
     tabCommunity: 'COMMUNITY',
     closeBtn: 'CLOSE',
   },
@@ -997,6 +1014,21 @@ const EN_TRANSLATIONS: Translations = {
     stageMeta: (cols, rows, tilesCount, maxCable) =>
       `${cols}×${rows} · ${tilesCount} tiles` +
       (maxCable !== null ? ` · budget ≤${maxCable} m` : ''),
+    stageTitles: {
+      'campaign-01': '01 · First Circuit',
+      'campaign-02': '02 · Own Cable',
+      'campaign-03': '03 · Spool Drop',
+      'campaign-04': '04 · Signal Circuit',
+      'campaign-05': '05 · Wooden Crate',
+      'campaign-06': '06 · Pressure Plate',
+      'campaign-07': '07 · Tunnel Gun',
+      'campaign-08': '08 · Tunnel Breach',
+      'campaign-09': '09 · Subfloor Splice',
+      'campaign-10': '10 · Patrol Bug',
+      'campaign-11': '11 · Cargo Teleport',
+      'campaign-12': '12 · Silent Bypass',
+      'campaign-13': '13 · Strict Budget',
+    },
   },
 
   achievementsModal: {
@@ -1119,7 +1151,7 @@ const EN_TRANSLATIONS: Translations = {
     continueTitle: 'CONTINUE',
     continueSubtitle: 'Return to your current level or editor',
     levelsTitle: 'LEVELS',
-    levelsSubtitle: 'Campaign, my levels, and community catalog',
+    levelsSubtitle: 'Campaign, my library, and community catalog',
     editorTitle: 'LEVEL EDITOR',
     editorSubtitle: 'Open the map builder and editing tools',
     achievementsTitle: 'ACHIEVEMENTS',
@@ -1149,7 +1181,7 @@ const EN_TRANSLATIONS: Translations = {
   },
 
   levelsModal: {
-    title: (count) => `CABLIVERY · MY LEVELS (${count})`,
+    title: (count) => `CABLIVERY · MY LIBRARY (${count})`,
     gridLabel: 'GRID:',
     createNewBtn: '+ NEW LEVEL',
     createDemoBtn: '+ DEMO',
@@ -1314,7 +1346,7 @@ const EN_TRANSLATIONS: Translations = {
       SERVER_ERROR:
         'Community server request failed. Please try again.',
     },
-    communityCopySaved: (title) => `Saved to My Levels: ${title}`,
+    communityCopySaved: (title) => `Saved to My Library: ${title}`,
     autosavedToLibrary: 'Changes saved to library',
     thankYouForReport: 'Unbeatable level report submitted',
   },

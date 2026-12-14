@@ -45,6 +45,7 @@ import {
   GridPos,
   LevelData,
 } from '../src/types/game';
+import { TRANSLATIONS } from '../src/i18n/translations';
 import { formatActions, replay, solveLevel, stateKey } from './levelSolver';
 
 export interface LevelAblation {
@@ -390,18 +391,20 @@ export function verifyCampaignStage(
   const expectedOrder = expectedIndex + 1;
   const padNum = String(expectedOrder).padStart(2, '0');
   const expectedId = `campaign-${padNum}`;
+  const titleRu = TRANSLATIONS.ru.campaignModal.stageTitles[stage.id];
+  const titleEn = TRANSLATIONS.en.campaignModal.stageTitles[stage.id];
 
-  console.log(`\n=== Этап ${stage.order} (${stage.id}) · ${stage.titleRu} / ${stage.titleEn} ===`);
+  console.log(`\n=== Этап ${stage.order} (${stage.id}) · ${titleRu} / ${titleEn} ===`);
 
   if (stage.id !== expectedId || stage.order !== expectedOrder) {
     fail(`нарушена нумерация этапа: id="${stage.id}" (ожидался "${expectedId}"), order=${stage.order}`);
   }
-  if (!stage.titleRu.startsWith(`${padNum} · `) || !stage.titleEn.startsWith(`${padNum} · `)) {
+  if (!titleRu.startsWith(`${padNum} · `) || !titleEn.startsWith(`${padNum} · `)) {
     fail(`заголовки RU/EN должны начинаться с "${padNum} · "`);
   }
 
   const expectation = STAGE_EXPECTATIONS[stage.id] ?? {};
-  const code = encodeLevel(stage.data, stage.titleEn);
+  const code = encodeLevel(stage.data, titleEn);
 
   if (expectation.expectedCode && code !== expectation.expectedCode) {
     fail('сгенерированный код CABLIVERY:... не совпал с эталонным компактным кодом 3×3');

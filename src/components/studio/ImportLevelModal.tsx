@@ -96,6 +96,7 @@ function createStyles(shell: ShellTheme) {
     },
     importInput: {
       minHeight: 92,
+      maxHeight: 160,
       borderWidth: 2,
       borderColor: shell.borderStrong,
       backgroundColor: shell.inputBg,

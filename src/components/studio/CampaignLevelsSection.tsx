@@ -30,7 +30,7 @@ export const CampaignLevelsSection: React.FC<CampaignLevelsSectionProps> = ({
   currentStageId,
   onSelectPreview,
 }) => {
-  const { language, shellTheme, t } = useAppPreferences();
+  const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
   const { page, totalPages, pageItems, listRef, goToPage } = usePagination(
     stages,
@@ -67,7 +67,7 @@ export const CampaignLevelsSection: React.FC<CampaignLevelsSectionProps> = ({
           const isCompleted = completedStageIds.has(item.id);
           const isCurrent = item.id === currentStageId;
           const usedDims = getUsedLevelDimensions(item.data);
-          const stageTitle = language === 'ru' ? item.titleRu : item.titleEn;
+          const stageTitle = t.campaignModal.stageTitles[item.id];
 
           return (
             <Pressable
@@ -130,24 +130,26 @@ export const CampaignLevelsSection: React.FC<CampaignLevelsSectionProps> = ({
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
     container: {
-      flexShrink: 1,
+      flex: 1,
       minHeight: 0,
     },
     btnPressed: {
       opacity: 0.74,
     },
     list: {
-      flexGrow: 0,
-      flexShrink: 1,
+      flex: 1,
+      minHeight: 0,
     },
     listContent: {
       padding: 12,
       gap: 10,
     },
     emptyBox: {
+      flex: 1,
       paddingVertical: 40,
       paddingHorizontal: 22,
       alignItems: 'center',
+      justifyContent: 'center',
       gap: 10,
     },
     emptyTitle: {

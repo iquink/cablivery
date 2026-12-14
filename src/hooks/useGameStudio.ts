@@ -46,6 +46,7 @@ import {
   markCampaignStageCompleted,
   resolveTargetCampaignStage,
   saveCurrentCampaignLevel,
+  startCampaignReplay,
 } from '../storage/campaignStorage';
 import {
   AchievementStats,
@@ -97,7 +98,7 @@ export type ActiveAppScreen = 'START' | 'GAME';
  * автосохранением и игровым раундом `PLAY`.
  */
 export function useGameStudio() {
-  const { language, t } = useAppPreferences();
+  const { t } = useAppPreferences();
   const tRef = useRef(t);
   tRef.current = t;
 
@@ -126,11 +127,11 @@ export function useGameStudio() {
   const [campaignProgress, setCampaignProgress] = useState<CampaignProgress>({
     completedLevelIds: [],
     currentLevelId: CAMPAIGN_LEVELS[0]?.id ?? null,
+    replayInProgress: false,
   });
   const [activeCampaignStageId, setActiveCampaignStageId] = useState<
     string | null
   >(null);
-  const [campaignReplayActive, setCampaignReplayActive] = useState(false);
   const [achievementStats, setAchievementStats] = useState<AchievementStats>(
     EMPTY_ACHIEVEMENT_STATS,
   );
@@ -159,7 +160,7 @@ export function useGameStudio() {
   const [legalDocKind, setLegalDocKind] = useState<LegalDocKind | null>(null);
   const [legalOpenedFromSettings, setLegalOpenedFromSettings] = useState(false);
 
-  // Единая модалка уровней (Кампания / Мои уровни / Уровни сообщества) с поддержкой точечного вызова
+  // Единая модалка уровней (Кампания / Моя библиотека / Уровни сообщества) с поддержкой точечного вызова
   const [levelsHubOpen, setLevelsHubOpen] = useState(false);
   const [levelsHubTab, setLevelsHubTab] = useState<LevelsHubTab>('CAMPAIGN');
   const [levelsHubVisibleTabs, setLevelsHubVisibleTabs] =
@@ -221,12 +222,10 @@ export function useGameStudio() {
 
   const displayTitle = useMemo(() => {
     if (activeCampaignStage) {
-      return language === 'ru'
-        ? activeCampaignStage.titleRu
-        : activeCampaignStage.titleEn;
+      return t.campaignModal.stageTitles[activeCampaignStage.id];
     }
     return currentTitle;
-  }, [activeCampaignStage, language, currentTitle]);
+  }, [activeCampaignStage, t, currentTitle]);
 
   latestDraftRef.current = {
     id: currentLevelId,
@@ -357,8 +356,12 @@ export function useGameStudio() {
     t,
   });
 
-  const { hydrateVoteState, loadCommunityCatalog, prependPublishedLevel } =
-    community;
+  const {
+    hydrateVoteState,
+    loadCommunityCatalog,
+    prependPublishedLevel,
+    setConfirmBrokenModalOpen,
+  } = community;
 
   useEffect(() => {
     if (!bannerMessage) return;
@@ -431,14 +434,13 @@ export function useGameStudio() {
     const stageId = activeCampaignStageId;
     const nextId =
       getNextCampaignStage(CAMPAIGN_LEVELS, stageId)?.id ?? null;
-
-    if (nextId === null) {
-      setCampaignReplayActive(false);
-    }
+    const nextReplayFlag =
+      nextId === null ? false : Boolean(campaignProgress.replayInProgress);
 
     if (
       completedCampaignIds.has(stageId) &&
-      campaignProgress.currentLevelId === (nextId ?? stageId)
+      campaignProgress.currentLevelId === (nextId ?? stageId) &&
+      Boolean(campaignProgress.replayInProgress) === nextReplayFlag
     ) {
       return;
     }
@@ -449,6 +451,8 @@ export function useGameStudio() {
       return {
         completedLevelIds: Array.from(merged),
         currentLevelId: nextId ?? stageId,
+        replayInProgress:
+          nextId === null ? false : Boolean(prev.replayInProgress),
       };
     });
     void markCampaignStageCompleted(stageId, nextId);
@@ -459,6 +463,7 @@ export function useGameStudio() {
     activeCampaignStageId,
     completedCampaignIds,
     campaignProgress.currentLevelId,
+    campaignProgress.replayInProgress,
   ]);
 
   // Фиксация локальных тактических счётчиков достижений (телепортации ящиков/багов и победные условия)
@@ -591,10 +596,13 @@ export function useGameStudio() {
   // ==========================================================================
 
   const launchCampaignStage = useCallback(
-    async (stage: CampaignLevelEntry) => {
+    async (
+      stage: CampaignLevelEntry,
+      options?: { readonly startReplay?: boolean },
+    ) => {
       await flushPendingSave();
       const cloned = cloneLevelData(stage.data);
-      const stageTitle = language === 'ru' ? stage.titleRu : stage.titleEn;
+      const stageTitle = tRef.current.campaignModal.stageTitles[stage.id];
 
       setCurrentLevelId(`${CAMPAIGN_SESSION_PREFIX}${stage.id}`);
       setCurrentTitle(stageTitle);
@@ -615,13 +623,22 @@ export function useGameStudio() {
       setAppMenuOpen(false);
       setActiveScreen('GAME');
 
-      setCampaignProgress((prev) => ({
-        ...prev,
-        currentLevelId: stage.id,
-      }));
-      void saveCurrentCampaignLevel(stage.id);
+      if (options?.startReplay) {
+        setCampaignProgress((prev) => ({
+          ...prev,
+          currentLevelId: stage.id,
+          replayInProgress: true,
+        }));
+        void startCampaignReplay(stage.id);
+      } else {
+        setCampaignProgress((prev) => ({
+          ...prev,
+          currentLevelId: stage.id,
+        }));
+        void saveCurrentCampaignLevel(stage.id);
+      }
     },
-    [flushPendingSave, language, startFreshPlayRound],
+    [flushPendingSave, startFreshPlayRound],
   );
 
   const handleOpenCampaignModal = useCallback(() => {
@@ -646,8 +663,9 @@ export function useGameStudio() {
   }, [campaignProgress, launchCampaignStage, handleOpenCampaignModal]);
 
   /**
-   * Запускает первый этап кампании с чистого листа («Пройти сначала»),
-   * сохраняя в `completedLevelIds` факт полного прохождения кампании и цепочку переходов `Next Level`.
+   * Запускает первый этап кампании с чистого листа («Пройти заново»):
+   * сохраняет факт 100% прохождения в `completedLevelIds`, но переводит указатель
+   * стартового экрана на 1-й этап и включает отслеживание повторного прохождения.
    */
   const handleReplayCampaignFromStart = useCallback(() => {
     const firstStage = CAMPAIGN_LEVELS[0] ?? null;
@@ -655,8 +673,7 @@ export function useGameStudio() {
       handleOpenCampaignModal();
       return;
     }
-    setCampaignReplayActive(true);
-    void launchCampaignStage(firstStage);
+    void launchCampaignStage(firstStage, { startReplay: true });
   }, [launchCampaignStage, handleOpenCampaignModal]);
 
   const handleNextCampaignStage = useCallback(() => {
@@ -810,13 +827,18 @@ export function useGameStudio() {
       setCurrentTitle(saved.title);
       setIsCurrentLevelVerified(false);
       setEditorLevel(workspaceData);
+      // После сохранения копия принадлежит «Моей библиотеке»: снимаем привязку к облачному
+      // оригиналу, чтобы у локальной копии никогда не появлялась кнопка репорта на непроходимость.
+      setLevelSource('local');
+      setActiveCommunityMeta(null);
       setIsCommunitySavedLocally(true);
+      setConfirmBrokenModalOpen(false);
       setSaveIndicator('SAVED');
       showTemporaryBanner(t.messages.communityCopySaved(saved.title));
     } finally {
       savingCopyRef.current = false;
     }
-  }, [isCommunityUnsaved, showTemporaryBanner, t]);
+  }, [isCommunityUnsaved, setConfirmBrokenModalOpen, showTemporaryBanner, t]);
 
   const handleSwitchMode = useCallback(
     async (targetMode: StudioMode) => {
@@ -1183,7 +1205,7 @@ export function useGameStudio() {
   }, [loadCommunityCatalog]);
 
   // ==========================================================================
-  // Локальный импорт и коллекция «Мои уровни»
+  // Локальный импорт и коллекция «Моя библиотека»
   // ==========================================================================
 
   const handleOpenImportModal = useCallback(() => {
@@ -1504,20 +1526,8 @@ export function useGameStudio() {
     [campaignProgress],
   );
 
-  const isCampaignReplayInProgress = useMemo(() => {
-    if (!isCampaignAllCompleted || !resolvedCampaignPointerId) {
-      return false;
-    }
-    const firstStageId = CAMPAIGN_LEVELS[0]?.id ?? null;
-    const lastStageId =
-      CAMPAIGN_LEVELS.length > 0
-        ? CAMPAIGN_LEVELS[CAMPAIGN_LEVELS.length - 1].id
-        : null;
-    if (resolvedCampaignPointerId === firstStageId) {
-      return false;
-    }
-    return resolvedCampaignPointerId !== lastStageId || campaignReplayActive;
-  }, [isCampaignAllCompleted, resolvedCampaignPointerId, campaignReplayActive]);
+  const isCampaignReplayInProgress =
+    isCampaignAllCompleted && Boolean(campaignProgress.replayInProgress);
 
   return {
     activeScreen,

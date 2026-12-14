@@ -46,7 +46,7 @@ export interface LevelsHubModalProps {
   readonly currentCampaignStageId: string | null;
   readonly onPlayCampaignStage: (stage: CampaignLevelEntry) => void;
 
-  // Мои уровни
+  // Моя библиотека
   readonly storedLevels: readonly StoredLevel[];
   readonly currentLevelId: string;
   readonly newGridSize: number;
@@ -77,9 +77,9 @@ export interface LevelsHubModalProps {
 
 /**
  * Единое модальное окно уровней Cablivery на общем каркасе `ModalShell`:
- * объединяет три переиспользуемых раздела («Кампания», «Мои уровни», «Уровни сообщества»)
- * с общим оверлеем предпросмотра для Кампании и Сообщества и возможностью точечного вызова
- * любого раздела через `visibleTabs`.
+ * объединяет три переиспользуемых раздела («Кампания», «Моя библиотека», «Уровни сообщества»)
+ * с фиксированной высотой окна без скачков при переключении вкладок, общим оверлеем предпросмотра
+ * для Кампании и Сообщества и возможностью точечного вызова любого раздела через `visibleTabs`.
  */
 export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
   visible,
@@ -117,7 +117,7 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
   onPlayCommunityLevel,
   onShareCommunityLevelLink,
 }) => {
-  const { language, shellTheme, t } = useAppPreferences();
+  const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(
     null,
@@ -203,7 +203,7 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
       const usedDims = getUsedLevelDimensions(stage.data);
       const isCompleted = completedCampaignIds.has(stage.id);
       const isCurrent = stage.id === currentCampaignStageId;
-      const stageTitle = language === 'ru' ? stage.titleRu : stage.titleEn;
+      const stageTitle = t.campaignModal.stageTitles[stage.id];
 
       return (
         <LevelPreviewOverlay
@@ -285,9 +285,9 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
       onBack={onBack}
       onClose={handleFullClose}
       onRequestClose={handleRequestClose}
-      keyboardAvoiding={resolvedTab === 'MY_LEVELS'}
+      keyboardAvoiding={effectiveTabs.includes('MY_LEVELS')}
+      fixedHeightFraction={0.86}
       maxHeightFraction={0.88}
-      minHeightFraction={resolvedTab === 'COMMUNITY' ? 0.62 : undefined}
       primaryCloseAction={{
         label: t.levelsHub.closeBtn,
         onPress: handleFullClose,

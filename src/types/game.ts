@@ -16,6 +16,22 @@ export type AppLanguage = 'ru' | 'en';
 /** Тема оформления внешней оболочки приложения (доска `IsoBoard` всегда остаётся светлой). */
 export type ThemeMode = 'light' | 'dark';
 
+/** Канонические идентификаторы этапов сюжетной кампании Cablivery (ключи словаря локализации). */
+export type CampaignStageId =
+  | 'campaign-01'
+  | 'campaign-02'
+  | 'campaign-03'
+  | 'campaign-04'
+  | 'campaign-05'
+  | 'campaign-06'
+  | 'campaign-07'
+  | 'campaign-08'
+  | 'campaign-09'
+  | 'campaign-10'
+  | 'campaign-11'
+  | 'campaign-12'
+  | 'campaign-13';
+
 /**
  * Четыре ортогональных направления на изометрической сетке.
  * Названия соответствуют экранным диагоналям, вдоль которых идут оси сетки:

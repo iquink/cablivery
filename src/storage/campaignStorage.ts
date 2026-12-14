@@ -7,6 +7,12 @@ export const CAMPAIGN_PROGRESS_STORAGE_KEY = '@cablivery_campaign_progress';
 export interface CampaignProgress {
   readonly completedLevelIds: readonly string[];
   readonly currentLevelId: string | null;
+  /**
+   * Флаг активного повторного прохождения после 100% завершения кампании («Пройти заново»):
+   * пока он `true`, стартовый экран показывает актуальный этап повторного прохождения
+   * (`01 → 02 → ... → 13`) и кнопку «Продолжить», пока финальный этап не будет пройден вновь.
+   */
+  readonly replayInProgress?: boolean;
 }
 
 let campaignQueue: Promise<unknown> = Promise.resolve();
@@ -44,12 +50,14 @@ async function readRawProgress(): Promise<CampaignProgress> {
       typeof obj.currentLevelId === 'string' && obj.currentLevelId.length > 0
         ? obj.currentLevelId
         : null;
+    const replayInProgress = obj.replayInProgress === true;
     return {
       completedLevelIds: completed,
       currentLevelId,
+      replayInProgress,
     };
   } catch {
-    return { completedLevelIds: [], currentLevelId: null };
+    return { completedLevelIds: [], currentLevelId: null, replayInProgress: false };
   }
 }
 
@@ -81,8 +89,29 @@ export async function saveCurrentCampaignLevel(
 }
 
 /**
+ * Запускает повторное прохождение кампании с первого этапа:
+ * сохраняет ранее пройденные `completedLevelIds`, переводит указатель `currentLevelId`
+ * на первый этап и включает `replayInProgress`, чтобы стартовый экран отслеживал текущий прогресс.
+ */
+export async function startCampaignReplay(
+  firstStageId: string,
+): Promise<CampaignProgress> {
+  return runCampaignSerialized(async () => {
+    const current = await readRawProgress();
+    const updated: CampaignProgress = {
+      ...current,
+      currentLevelId: firstStageId,
+      replayInProgress: true,
+    };
+    await writeRawProgress(updated);
+    return updated;
+  });
+}
+
+/**
  * Помечает этап кампании пройденным и переводит указатель `currentLevelId`
- * на следующий этап (если он существует).
+ * на следующий этап (если он существует). Прохождение финального этапа (`nextStageId === null`)
+ * завершает активное повторное прохождение (`replayInProgress: false`).
  */
 export async function markCampaignStageCompleted(
   completedId: string,
@@ -96,6 +125,8 @@ export async function markCampaignStageCompleted(
     const updated: CampaignProgress = {
       completedLevelIds: Array.from(completedSet),
       currentLevelId: nextStageId ?? completedId,
+      replayInProgress:
+        nextStageId === null ? false : Boolean(current.replayInProgress),
     };
     await writeRawProgress(updated);
     return updated;

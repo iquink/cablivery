@@ -22,7 +22,7 @@ export interface MiniLevelPreviewProps {
 }
 
 /**
- * Компактная изометрическая миниатюра уровня для карточек в модальном окне «Мои уровни».
+ * Компактная изометрическая миниатюра уровня для карточек в окне «Уровни» и «Моя библиотека».
  */
 export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
   level: rawLevel,

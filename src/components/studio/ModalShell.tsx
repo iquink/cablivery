@@ -37,6 +37,11 @@ export interface ModalFrameProps {
   readonly headerRightExtra?: React.ReactNode;
   readonly maxHeightFraction?: number;
   readonly minHeightFraction?: number;
+  /**
+   * Фиксированная высота карточки модалки как доля от доступной высоты экрана (`safe area`).
+   * Предотвращает скачки высоты при переключении вкладок с разным количеством карточек.
+   */
+  readonly fixedHeightFraction?: number;
   readonly scrollable?: boolean;
   readonly keyboardAvoiding?: boolean;
   readonly keyboardShouldPersistTaps?: 'always' | 'never' | 'handled';
@@ -82,6 +87,7 @@ export const ModalFrame: React.FC<ModalFrameProps> = ({
   headerRightExtra,
   maxHeightFraction = 0.88,
   minHeightFraction,
+  fixedHeightFraction,
   scrollable = false,
   keyboardAvoiding = false,
   keyboardShouldPersistTaps = 'handled',
@@ -96,6 +102,7 @@ export const ModalFrame: React.FC<ModalFrameProps> = ({
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
   const maxHeight = useModalSheetMaxHeight(maxHeightFraction);
   const minHeight = useModalSheetMaxHeight(minHeightFraction ?? 0);
+  const fixedHeight = useModalSheetMaxHeight(fixedHeightFraction ?? 0);
 
   const backdropAction = onBackdropPress ?? onClose;
   const canDismissBackdrop =
@@ -103,10 +110,12 @@ export const ModalFrame: React.FC<ModalFrameProps> = ({
   const hasBack = Boolean(onBack);
   const hasCloseBtn = showCloseButton && Boolean(onClose);
 
-  const sheetSizeStyle: ViewStyle = {
-    maxHeight,
-    ...(minHeightFraction ? { minHeight } : null),
-  };
+  const sheetSizeStyle: ViewStyle = fixedHeightFraction
+    ? { height: fixedHeight, maxHeight }
+    : {
+        maxHeight,
+        ...(minHeightFraction ? { minHeight } : null),
+      };
 
   const renderFooter = () => {
     if (footer !== undefined) {
@@ -211,7 +220,8 @@ export const ModalFrame: React.FC<ModalFrameProps> = ({
         <View
           style={[
             styles.bodyFlex,
-            Boolean(minHeightFraction) && styles.bodyFlexGrow,
+            Boolean(fixedHeightFraction || minHeightFraction) &&
+              styles.bodyFlexGrow,
             bodyContainerStyle,
           ]}
         >
@@ -226,7 +236,8 @@ export const ModalFrame: React.FC<ModalFrameProps> = ({
   return (
     <View style={asOverlay ? styles.overlayBackdrop : styles.modalBackdrop}>
       <Pressable
-        style={StyleSheet.absoluteFill}
+        accessible={false}
+        style={styles.backdropDismissLayer}
         onPress={canDismissBackdrop ? backdropAction : undefined}
       />
       {keyboardAvoiding ? (
@@ -311,11 +322,21 @@ function createStyles(shell: ShellTheme) {
       justifyContent: 'center',
       padding: 14,
     },
+    backdropDismissLayer: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      zIndex: 0,
+    },
     keyboardWrap: {
       width: '100%',
       justifyContent: 'center',
+      zIndex: 1,
     },
     dialogSheet: {
+      zIndex: 1,
       overflow: 'hidden',
       backgroundColor: shell.bg,
       borderWidth: 2.5,

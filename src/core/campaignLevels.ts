@@ -1,4 +1,5 @@
 import {
+  CampaignStageId,
   GridDirection,
   GridPos,
   LevelData,
@@ -8,11 +9,13 @@ import { areOrthogonalNeighbors, makeEdgeKey } from './grid';
 import { hasTile } from './rules';
 import { createStarterLevel } from './starterLevel';
 
+/**
+ * Описание этапа сюжетной кампании (чистые доменные данные уровня).
+ * Локализованные заголовки этапов хранятся централизованно в `src/i18n/translations.ts`.
+ */
 export interface CampaignLevelEntry {
-  readonly id: string;
+  readonly id: CampaignStageId;
   readonly order: number;
-  readonly titleRu: string;
-  readonly titleEn: string;
   readonly data: LevelData;
 }
 
@@ -193,8 +196,6 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-01',
     order: 1,
-    titleRu: '01 · Первый контур',
-    titleEn: '01 · First Circuit',
     data: buildLevelFromSpec({
       rows: [
         'S.  ',
@@ -206,8 +207,6 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-02',
     order: 2,
-    titleRu: '02 · Свой провод',
-    titleEn: '02 · Own Cable',
     data: buildLevelFromSpec({
       rows: [
         ' E  ',
@@ -220,8 +219,6 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-03',
     order: 3,
-    titleRu: '03 · Сброс катушки',
-    titleEn: '03 · Spool Drop',
     data: buildLevelFromSpec({
       rows: [
         ' S.',
@@ -233,8 +230,6 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-04',
     order: 4,
-    titleRu: '04 · Сигнальный контур',
-    titleEn: '04 · Signal Circuit',
     data: buildLevelFromSpec({
       rows: [
         ' .ob',
@@ -251,8 +246,6 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-05',
     order: 5,
-    titleRu: '05 · Деревянный ящик',
-    titleEn: '05 · Wooden Crate',
     data: buildLevelFromSpec({
       rows: [
         '..   ',
@@ -264,8 +257,6 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-06',
     order: 6,
-    titleRu: '06 · Нажимная плита',
-    titleEn: '06 · Pressure Plate',
     data: buildLevelFromSpec({
       rows: [
         ' aRE',
@@ -279,8 +270,6 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-07',
     order: 7,
-    titleRu: '07 · Туннельная пушка',
-    titleEn: '07 · Tunnel Gun',
     data: buildLevelFromSpec({
       rows: [
         'SG . ',
@@ -292,15 +281,11 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-08',
     order: 8,
-    titleRu: '08 · Туннельный пробой',
-    titleEn: '08 · Tunnel Breach',
     data: createStarterLevel(),
   },
   {
     id: 'campaign-09',
     order: 9,
-    titleRu: '09 · Муфта под полом',
-    titleEn: '09 · Subfloor Splice',
     data: buildLevelFromSpec({
       rows: [
         'E  .',
@@ -312,8 +297,6 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-10',
     order: 10,
-    titleRu: '10 · Патрульный баг',
-    titleEn: '10 · Patrol Bug',
     data: buildLevelFromSpec({
       rows: [
         'S...R',
@@ -326,8 +309,6 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-11',
     order: 11,
-    titleRu: '11 · Грузовой телепорт',
-    titleEn: '11 · Cargo Teleport',
     data: buildLevelFromSpec({
       rows: [
         '..G a',
@@ -341,8 +322,6 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-12',
     order: 12,
-    titleRu: '12 · Тихий обход',
-    titleEn: '12 · Silent Bypass',
     data: buildLevelFromSpec({
       rows: [
         'S...E',
@@ -355,8 +334,6 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
     id: 'campaign-13',
     order: 13,
-    titleRu: '13 · Точная смета',
-    titleEn: '13 · Strict Budget',
     data: buildLevelFromSpec({
       rows: [
         'SG.r.',

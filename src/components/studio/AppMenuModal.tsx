@@ -82,7 +82,7 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
         </View>
       </Pressable>
 
-      {/* 2. Уровни (единый хаб: Кампания / Мои уровни / Сообщество) */}
+      {/* 2. Уровни (единый хаб: Кампания / Моя библиотека / Сообщество) */}
       <Pressable
         onPress={onOpenLevelsHub}
         style={({ pressed }) => [styles.menuCard, pressed && styles.btnPressed]}

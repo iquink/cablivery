@@ -89,9 +89,10 @@ export const GameStudioScreen: React.FC = () => {
     (studio.gameState.status === 'DEFEAT' ||
       (isPlayVictory && victoryOutcomeVisible));
 
-  // Кнопка «Непроходимо» доступна только для оригинальной (несохранённой локально) карты сообщества
+  // Кнопка «Непроходимо» доступна строго для оригинальной (несохранённой локально) карты сообщества
   const showHeaderReportBroken =
     studio.mode === 'PLAY' &&
+    studio.levelSource === 'community' &&
     studio.isActiveCommunityLevel &&
     studio.isCommunityUnsaved &&
     studio.gameState.status !== 'VICTORY';
@@ -107,6 +108,8 @@ export const GameStudioScreen: React.FC = () => {
           completedCampaignIds={studio.completedCampaignIds}
           campaignCompletedCount={studio.campaignCompletedCount}
           isCampaignAllCompleted={studio.isCampaignAllCompleted}
+          currentCampaignStageId={studio.resolvedCampaignPointerId}
+          isCampaignReplayInProgress={studio.isCampaignReplayInProgress}
           onOpenAppMenu={studio.handleOpenAppMenu}
           onPlayCampaignStage={(stage) => {
             void studio.launchCampaignStage(stage);

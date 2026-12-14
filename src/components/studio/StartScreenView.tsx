@@ -29,8 +29,23 @@ const CTA_TO_CURRENT_GAP = 16;
 /** Запас за границами полотна, чтобы крайние узлы и пунктирные сегменты уходили за край экрана. */
 const OFFSCREEN_BLEED = 96;
 
-/** Детерминированные горизонтальные амплитуды зигзага (px относительно центральной оси). */
-const ZIGZAG_AMPLITUDES = [66, 62, 54, 68, 58, 64] as const;
+/**
+ * Охранная зона под плавающую кнопку меню `☰ CABLIVERY` в верхнем левом углу
+ * (`top: 10, left: 14`, ширина ~150px, высота ~40px + визуальный запас):
+ * верхние узлы и их подписи не заходят в эту область ни на одном этапе кампании.
+ */
+const MENU_CLEAR_RIGHT = 176;
+const MENU_CLEAR_BOTTOM = 66;
+
+/**
+ * Фиксированные в экранных координатах горизонтальные коэффициенты изгибов трассы
+ * (доли от `maxDx`), не зависящие от номера текущего этапа `currentIndex`:
+ * - верхняя ветвь (`rel < 0`) стабильно отведена вправо от левого верхнего угла (`☰ CABLIVERY`),
+ *   сохраняя геометрический зигзаг в правой половине экрана;
+ * - нижняя ветвь (`rel > 0`) уходит симметричной ломаной влево-вправо от центра.
+ */
+const UPPER_SCREEN_FACTORS = [0.92, 0.36, 0.96, 0.46, 0.92, 0.42] as const;
+const LOWER_SCREEN_FACTORS = [-0.94, 0.88, -0.84, 0.92, -0.88, 0.86] as const;
 
 type VisibleNodeKind = 'COMPLETED' | 'CURRENT' | 'UPCOMING';
 
@@ -67,30 +82,42 @@ function stripStageNumberPrefix(title: string): string {
 }
 
 /**
- * Вычисляет детерминированное горизонтальное смещение узла относительно центральной оси
- * с сохранением строгой S-симметрии по обе стороны от текущего этапа.
+ * Вычисляет фиксированное в экранных координатах горизонтальное смещение слота `rel`
+ * относительно центральной оси `cx`.
+ *
+ * Почему смещение зависит строго от экранного слота `rel`, а не от индекса этапа `currentIndex`:
+ * при прохождении этапов номера и карточки движутся вдоль неизменной трассы,
+ * форма и фаза изгибов на экране не переворачиваются, а верхняя ветвь всегда отведена вправо
+ * от кнопки меню `☰ CABLIVERY`.
  */
-function computeNodeOffsetX(
-  virtualIndex: number,
+function computeScreenRouteOffsetX(
   rel: number,
-  baseSign: number,
+  y: number,
+  cx: number,
+  canvasW: number,
   maxDx: number,
 ): number {
   if (rel === 0) return 0;
-  const ampIdx =
-    ((virtualIndex % ZIGZAG_AMPLITUDES.length) + ZIGZAG_AMPLITUDES.length) %
-    ZIGZAG_AMPLITUDES.length;
-  const mag = Math.min(maxDx, ZIGZAG_AMPLITUDES[ampIdx]);
-  const absRel = Math.abs(rel);
-  const sign =
-    rel < 0
-      ? absRel % 2 === 1
-        ? -baseSign
-        : baseSign
-      : absRel % 2 === 1
-        ? baseSign
-        : -baseSign;
-  return sign * mag;
+
+  let dx: number;
+  if (rel < 0) {
+    const stepIdx = (Math.abs(rel) - 1) % UPPER_SCREEN_FACTORS.length;
+    dx = UPPER_SCREEN_FACTORS[stepIdx] * maxDx;
+
+    // Для узлов, попадающих по высоте в верхнюю полосу рядом с кнопкой `☰ CABLIVERY`,
+    // дополнительно гарантируем свободный зазор слева даже на узких экранах.
+    if (y - SIDE_NODE_SIZE * 0.5 < MENU_CLEAR_BOTTOM) {
+      const minSafeX = MENU_CLEAR_RIGHT + SIDE_NODE_SIZE * 0.5;
+      const maxSafeX = Math.max(minSafeX, canvasW - SIDE_NODE_SIZE * 0.5 - 12);
+      const safeX = clamp(Math.max(cx + dx, minSafeX), minSafeX, maxSafeX);
+      dx = safeX - cx;
+    }
+  } else {
+    const stepIdx = (rel - 1) % LOWER_SCREEN_FACTORS.length;
+    dx = LOWER_SCREEN_FACTORS[stepIdx] * maxDx;
+  }
+
+  return dx;
 }
 
 /**
@@ -161,6 +188,8 @@ export interface StartScreenViewProps {
   readonly completedCampaignIds: ReadonlySet<string>;
   readonly campaignCompletedCount: number;
   readonly isCampaignAllCompleted: boolean;
+  readonly currentCampaignStageId: string | null;
+  readonly isCampaignReplayInProgress: boolean;
   readonly onOpenAppMenu: () => void;
   readonly onPlayCampaignStage: (stage: CampaignLevelEntry) => void;
   readonly onReplayCampaignFromStart: () => void;
@@ -180,12 +209,14 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
   completedCampaignIds,
   campaignCompletedCount,
   isCampaignAllCompleted,
+  currentCampaignStageId,
+  isCampaignReplayInProgress,
   onOpenAppMenu,
   onPlayCampaignStage,
   onReplayCampaignFromStart,
   onOpenCampaignStages,
 }) => {
-  const { language, shellTheme, t } = useAppPreferences();
+  const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
   const [canvasSize, setCanvasSize] = useState<{ w: number; h: number }>({
     w: 390,
@@ -203,9 +234,23 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
     }
   }, []);
 
-  // Определяем текущий узел: первый непройденный этап кампании либо последний при 100% прохождении
+  // Финальное состояние 100% прохождения действует только пока игрок не запустил «Пройти заново»:
+  // в этом режиме последний этап рисуется как пройденный узел, а над ним показывается «Пройти заново».
+  const showCompletedFinishState =
+    isCampaignAllCompleted && !isCampaignReplayInProgress;
+
+  // Определяем центральный узел: при активном «Пройти заново» следуем за `currentCampaignStageId`,
+  // при обычном прохождении — берём первый непройденный этап, при 100% завершении — финальный этап.
   const currentIndex = useMemo(() => {
     if (campaignStages.length === 0) return -1;
+    if (isCampaignReplayInProgress && currentCampaignStageId) {
+      const replayIdx = campaignStages.findIndex(
+        (stage) => stage.id === currentCampaignStageId,
+      );
+      if (replayIdx >= 0) {
+        return replayIdx;
+      }
+    }
     const firstUncompleted = campaignStages.findIndex(
       (stage) => !completedCampaignIds.has(stage.id),
     );
@@ -213,7 +258,12 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
       return firstUncompleted;
     }
     return campaignStages.length - 1;
-  }, [campaignStages, completedCampaignIds]);
+  }, [
+    campaignStages,
+    completedCampaignIds,
+    isCampaignReplayInProgress,
+    currentCampaignStageId,
+  ]);
 
   const currentStage =
     currentIndex >= 0 ? (campaignStages[currentIndex] ?? null) : null;
@@ -273,8 +323,6 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
     );
 
     const maxDx = Math.min(72, Math.max(40, w * 0.21));
-    // Горизонтально отзеркаленная полярность зигзага (строго по вертикали, без наклона всей схемы)
-    const baseSign = currentIndex % 2 === 0 ? -1 : 1;
 
     const nodes: PositionedRouteNode[] = [];
     for (let idx = windowStart; idx <= windowEnd; idx += 1) {
@@ -291,7 +339,7 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
         y = next1Y + (rel - 1) * stepY;
       }
 
-      const dx = computeNodeOffsetX(idx, rel, baseSign, maxDx);
+      const dx = computeScreenRouteOffsetX(rel, y, cx, w, maxDx);
       const opacity = computeNodeOpacity(rel, y, h, topFogH, bottomFogH);
       // Узлы, ушедшие в глубокий край/за экран, отключаются от тапов во избежание случайных нажатий
       const interactive =
@@ -311,9 +359,9 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
       });
     }
 
-    // Продлеваем кабельную трассу за верхний край экрана:
+    // Продлеваем кабельную трассу за верхний край экрана по той же фиксированной геометрии:
     // - если есть более ранние этапы или первый видимый узел ещё внутри экрана, ведём ломаную до y < -OFFSCREEN_BLEED;
-    // - при 0 пройденных этапах (нет узлов выше CTA) строим тонкую вводную линию сверху прямо в кнопку «СТАРТ».
+    // - при 0 пройденных этапах (нет узлов выше CTA) строим вводную пунктирную линию сверху прямо в кнопку «СТАРТ».
     const topRunoffs: EdgeRunoffSegment[] = [];
     const firstNode = nodes[0];
     if (firstNode) {
@@ -322,17 +370,20 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
         firstNode.rel === 0
           ? ctaTopY
           : firstNode.y - SIDE_NODE_SIZE * 0.5;
-      let virtualIdx = firstNode.index;
       let virtualRel = firstNode.rel;
       const isLeadInBeforeStart = firstNode.rel === 0;
       let safety = 0;
 
       while (curY > -OFFSCREEN_BLEED && safety < 6) {
-        virtualIdx -= 1;
         virtualRel -= 1;
-        const nextY =
-          virtualRel === -1 ? prev1Y : curY - stepY;
-        const nextDx = computeNodeOffsetX(virtualIdx, virtualRel, baseSign, maxDx);
+        const nextY = virtualRel === -1 ? prev1Y : curY - stepY;
+        const nextDx = computeScreenRouteOffsetX(
+          virtualRel,
+          nextY,
+          cx,
+          w,
+          maxDx,
+        );
         const nextX = cx + nextDx;
         // Крайние пунктирные сегменты идут полупрозрачно и плавно затухают к верхнему краю
         const isCompletedRunoff = !isLeadInBeforeStart && windowStart > 0;
@@ -368,15 +419,19 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
         (lastNode.rel === 0
           ? CURRENT_NODE_SIZE * 0.5
           : SIDE_NODE_SIZE * 0.5);
-      let virtualIdx = lastNode.index;
       let virtualRel = lastNode.rel;
       let safety = 0;
 
       while (curY < h + OFFSCREEN_BLEED && safety < 6) {
-        virtualIdx += 1;
         virtualRel += 1;
         const nextY = virtualRel === 1 ? next1Y : curY + stepY;
-        const nextDx = computeNodeOffsetX(virtualIdx, virtualRel, baseSign, maxDx);
+        const nextDx = computeScreenRouteOffsetX(
+          virtualRel,
+          nextY,
+          cx,
+          w,
+          maxDx,
+        );
         const nextX = cx + nextDx;
         const segOpacity = clamp(
           computeNodeOpacity(virtualRel, nextY, h, topFogH, bottomFogH) * 0.52,
@@ -410,14 +465,14 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
     };
   }, [canvasSize, campaignStages, completedCampaignIds, currentIndex]);
 
-  const ctaLabel = isCampaignAllCompleted
+  const ctaLabel = showCompletedFinishState
     ? t.startScreen.campaignReplayBtn
-    : campaignCompletedCount > 0
+    : campaignCompletedCount > 0 || isCampaignReplayInProgress
       ? t.startScreen.campaignContinueBtn
       : t.startScreen.campaignStartBtn;
 
   const handlePrimaryCtaPress = useCallback(() => {
-    if (isCampaignAllCompleted) {
+    if (showCompletedFinishState) {
       onReplayCampaignFromStart();
       return;
     }
@@ -427,7 +482,7 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
     }
     onOpenCampaignStages();
   }, [
-    isCampaignAllCompleted,
+    showCompletedFinishState,
     currentStage,
     onReplayCampaignFromStart,
     onPlayCampaignStage,
@@ -436,10 +491,8 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
 
   const getStageLabel = useCallback(
     (stage: CampaignLevelEntry) =>
-      stripStageNumberPrefix(
-        language === 'ru' ? stage.titleRu : stage.titleEn,
-      ),
-    [language],
+      stripStageNumberPrefix(t.campaignModal.stageTitles[stage.id]),
+    [t],
   );
 
   const completedLineColor = shellTheme.textPrimary;
@@ -646,14 +699,18 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
                 fill="url(#startLineFogBottom)"
               />
 
-              {/* Соединительный оранжевый штрих между главной кнопкой действия и центральным узлом */}
+              {/* Соединительный штрих между главной кнопкой действия и центральным узлом */}
               <G>
                 <Line
                   x1={routeLayout.cx}
                   y1={routeLayout.ctaBottomY}
                   x2={routeLayout.cx}
                   y2={routeLayout.cy - CURRENT_NODE_SIZE * 0.5}
-                  stroke={BOARD_COLORS.orangePortal}
+                  stroke={
+                    showCompletedFinishState
+                      ? completedLineColor
+                      : BOARD_COLORS.orangePortal
+                  }
                   strokeWidth={4}
                 />
                 <Rect
@@ -661,7 +718,11 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
                   y={routeLayout.ctaBottomY - 3.5}
                   width={7}
                   height={7}
-                  fill={BOARD_COLORS.orangePortal}
+                  fill={
+                    showCompletedFinishState
+                      ? completedLineColor
+                      : BOARD_COLORS.orangePortal
+                  }
                 />
               </G>
             </Svg>
@@ -696,15 +757,23 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
               const stageTitle = getStageLabel(node.stage);
 
               if (node.kind === 'CURRENT') {
+                const isFinalCompletedCenter = showCompletedFinishState;
                 return (
                   <React.Fragment key={node.stage.id}>
                     <Pressable
                       onPress={() => onPlayCampaignStage(node.stage)}
                       accessibilityRole="button"
-                      accessibilityLabel={t.startScreen.stageCurrentA11y(
-                        node.stage.order,
-                        stageTitle,
-                      )}
+                      accessibilityLabel={
+                        isFinalCompletedCenter
+                          ? t.startScreen.stageCompletedA11y(
+                              node.stage.order,
+                              stageTitle,
+                            )
+                          : t.startScreen.stageCurrentA11y(
+                              node.stage.order,
+                              stageTitle,
+                            )
+                      }
                       style={({ pressed }) => [
                         styles.currentNode,
                         {
@@ -714,9 +783,28 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
                         pressed && styles.btnPressed,
                       ]}
                     >
-                      <View style={styles.currentNodeInner}>
-                        <Text style={styles.currentNodeNumber}>{numText}</Text>
+                      <View
+                        style={[
+                          styles.currentNodeInner,
+                          isFinalCompletedCenter &&
+                            styles.currentNodeInnerCompleted,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.currentNodeNumber,
+                            isFinalCompletedCenter &&
+                              styles.currentNodeNumberCompleted,
+                          ]}
+                        >
+                          {numText}
+                        </Text>
                       </View>
+                      {isFinalCompletedCenter && (
+                        <View style={styles.completedCenterCheckBadge}>
+                          <Text style={styles.completedCenterCheckText}>✓</Text>
+                        </View>
+                      )}
                     </Pressable>
 
                     {/* Название текущего этапа строго под центральным узлом с полупрозрачной подложкой */}
@@ -742,14 +830,35 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
               }
 
               const isCompletedNode = node.kind === 'COMPLETED';
-              // Подпись выносится в более широкую сторону относительно зигзага, чтобы названия не обрезались
-              const labelOnRight = node.dx <= 0;
-              const labelLeft = labelOnRight
+              // Подпись выносится в более широкую сторону относительно зигзага, чтобы названия не обрезались.
+              // В верхнем левом углу под кнопкой `☰ CABLIVERY` подпись не пересекает кнопку меню.
+              const isNearTopMenu = node.y - 11 < MENU_CLEAR_BOTTOM;
+              let labelOnRight = node.dx <= 0;
+              let labelLeft = labelOnRight
                 ? node.x + SIDE_NODE_SIZE * 0.5 + 14
                 : 16;
-              const labelWidth = labelOnRight
+              let labelWidth = labelOnRight
                 ? Math.max(88, canvasSize.w - labelLeft - 16)
                 : Math.max(88, node.x - SIDE_NODE_SIZE * 0.5 - 14 - 16);
+              let showSideLabel = true;
+
+              if (isNearTopMenu && !labelOnRight) {
+                const clampedLeft = Math.max(16, MENU_CLEAR_RIGHT);
+                const leftRoom =
+                  node.x - SIDE_NODE_SIZE * 0.5 - 12 - clampedLeft;
+                const rightStart = node.x + SIDE_NODE_SIZE * 0.5 + 12;
+                const rightRoom = canvasSize.w - rightStart - 12;
+                if (leftRoom >= 64) {
+                  labelLeft = clampedLeft;
+                  labelWidth = leftRoom;
+                } else if (rightRoom >= 60) {
+                  labelOnRight = true;
+                  labelLeft = rightStart;
+                  labelWidth = rightRoom;
+                } else {
+                  showSideLabel = false;
+                }
+              }
 
               const handleNodePress = () => {
                 if (isCompletedNode || node.isCompleted) {
@@ -801,29 +910,31 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
                     </Text>
                   </Pressable>
 
-                  <View
-                    pointerEvents="none"
-                    style={[
-                      styles.sideLabelBox,
-                      {
-                        left: labelLeft,
-                        width: labelWidth,
-                        top: node.y - 11,
-                        opacity: node.opacity,
-                      },
-                    ]}
-                  >
-                    <Text
-                      numberOfLines={1}
+                  {showSideLabel && (
+                    <View
+                      pointerEvents="none"
                       style={[
-                        styles.sideLabelText,
-                        !isCompletedNode && styles.upcomingLabelText,
-                        { textAlign: labelOnRight ? 'left' : 'right' },
+                        styles.sideLabelBox,
+                        {
+                          left: labelLeft,
+                          width: labelWidth,
+                          top: node.y - 11,
+                          opacity: node.opacity,
+                        },
                       ]}
                     >
-                      {stageTitle}
-                    </Text>
-                  </View>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.sideLabelText,
+                          !isCompletedNode && styles.upcomingLabelText,
+                          { textAlign: labelOnRight ? 'left' : 'right' },
+                        ]}
+                      >
+                        {stageTitle}
+                      </Text>
+                    </View>
+                  )}
                 </React.Fragment>
               );
             })}
@@ -1015,10 +1126,34 @@ function createStyles(shell: ShellTheme) {
       alignItems: 'center',
       justifyContent: 'center',
     },
+    currentNodeInnerCompleted: {
+      backgroundColor: shell.accentFill,
+    },
     currentNodeNumber: {
       fontSize: 19,
       fontWeight: '900',
       letterSpacing: 1,
+      color: BOARD_COLORS.white,
+    },
+    currentNodeNumberCompleted: {
+      color: shell.accentText,
+    },
+    completedCenterCheckBadge: {
+      position: 'absolute',
+      top: -6,
+      right: -6,
+      width: 20,
+      height: 20,
+      backgroundColor: shell.successBadgeBg,
+      borderWidth: 2,
+      borderColor: shell.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    completedCenterCheckText: {
+      fontSize: 11,
+      fontWeight: '900',
+      lineHeight: 13,
       color: BOARD_COLORS.white,
     },
     currentLabelAnchor: {
