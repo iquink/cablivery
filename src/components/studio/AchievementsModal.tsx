@@ -87,17 +87,6 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
         onPress: onClose,
       }}
     >
-      <View style={styles.bannerCard}>
-        <View style={styles.soonBadge}>
-          <Text style={styles.soonBadgeText}>
-            {t.achievementsModal.soonBadge}
-          </Text>
-        </View>
-        <Text style={styles.soonDescription}>
-          {t.achievementsModal.soonDescription}
-        </Text>
-      </View>
-
       <Text style={styles.sectionHeading}>
         {t.achievementsModal.progressSectionTitle}
       </Text>
@@ -210,13 +199,6 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                   >
                     {clamped}/{target}
                   </Text>
-                  {ach.comingSoon && (
-                    <View style={styles.lockedTag}>
-                      <Text style={styles.lockedTagText}>
-                        {t.achievementsModal.lockedTag}
-                      </Text>
-                    </View>
-                  )}
                 </View>
               </View>
 
@@ -246,33 +228,6 @@ function createStyles(shell: ShellTheme) {
     bodyContent: {
       padding: 14,
       gap: 11,
-    },
-    bannerCard: {
-      padding: 12,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      borderLeftWidth: 6,
-      borderLeftColor: BOARD_COLORS.orangePortal,
-      backgroundColor: shell.surface,
-      gap: 7,
-    },
-    soonBadge: {
-      alignSelf: 'flex-start',
-      paddingHorizontal: 7,
-      paddingVertical: 3,
-      backgroundColor: BOARD_COLORS.orangePortal,
-    },
-    soonBadgeText: {
-      fontSize: 9.5,
-      fontWeight: '900',
-      color: BOARD_COLORS.white,
-      letterSpacing: 0.6,
-    },
-    soonDescription: {
-      fontSize: 11,
-      fontWeight: '600',
-      color: shell.textSecondary,
-      lineHeight: 16,
     },
     sectionHeading: {
       fontSize: 11,
@@ -390,19 +345,6 @@ function createStyles(shell: ShellTheme) {
     },
     achProgressFractionDone: {
       color: shell.successBadgeBg,
-    },
-    lockedTag: {
-      paddingHorizontal: 6,
-      paddingVertical: 3,
-      borderWidth: 1.4,
-      borderColor: shell.borderDisabled,
-      backgroundColor: shell.surfaceSubtle,
-    },
-    lockedTagText: {
-      fontSize: 9,
-      fontWeight: '900',
-      color: shell.textSecondary,
-      letterSpacing: 0.5,
     },
     progressBarTrack: {
       height: 5,

@@ -130,8 +130,6 @@ export interface Translations {
 
   readonly achievementsModal: {
     readonly title: string;
-    readonly soonBadge: string;
-    readonly soonDescription: string;
     readonly progressSectionTitle: string;
     readonly statCampaign: string;
     readonly statCommunity: string;
@@ -146,14 +144,11 @@ export interface Translations {
       monsters: number,
     ) => string;
     readonly upcomingSectionTitle: string;
-    readonly lockedTag: string;
     readonly items: readonly {
       readonly id: AchievementChallengeId;
       readonly title: string;
       readonly description: string;
       readonly target: number;
-      /** Показывает бейдж `СКОРО / COMING SOON` только для ещё не реализованных в логике испытаний. */
-      readonly comingSoon?: boolean;
     }[];
     readonly closeBtn: string;
   };
@@ -402,7 +397,7 @@ const RU_TRANSLATIONS: Translations = {
   tools: {
     TILE: {
       label: 'Плитка',
-      hint: 'ТАП: ПЛИТКА ПОЛА · 2 ПАЛЬЦА: ЗУМ И ПАНОРАМА',
+      hint: 'ТАП: ПЛИТКА ПОЛА · УДЕРЖАНИЕ И СДВИГ: ОБЗОР · 2 ПАЛЬЦА: ЗУМ',
     },
     EDGE: {
       label: 'Мостик',
@@ -480,7 +475,7 @@ const RU_TRANSLATIONS: Translations = {
     cableLimitReached:
       'ЛИМИТ БУХТЫ ИСЧЕРПАН — ПОЛОЖИТЕ КАТУШКУ ТАПОМ ИЛИ ОТМЕНИТЕ ХОД',
     defaultControls:
-      '1 ПАЛЕЦ: ХОД · ТАП: ПОЛОЖИТЬ ИЛИ ПОДОБРАТЬ КАТУШКУ · 2 ПАЛЬЦА: ЗУМ / ОБЗОР',
+      'СВАЙП: ХОД · ТАП: ПОЛОЖИТЬ ИЛИ ПОДОБРАТЬ КАТУШКУ · УДЕРЖАНИЕ: ОБЗОР · 2 ПАЛЬЦА: ЗУМ',
   },
 
   modalShell: {
@@ -543,9 +538,6 @@ const RU_TRANSLATIONS: Translations = {
 
   achievementsModal: {
     title: 'CABLIVERY · ДОСТИЖЕНИЯ',
-    soonBadge: 'СКОРО',
-    soonDescription:
-      'Система наград готовится к следующим обновлениям. Локальные счётчики ваших действий и прохождений уже фиксируются на устройстве:',
     progressSectionTitle: 'ОБЩИЙ ПРОГРЕСС',
     statCampaign: 'Пройдено этапов кампании',
     statCommunity: 'Пройдено карт комьюнити',
@@ -558,7 +550,6 @@ const RU_TRANSLATIONS: Translations = {
     statPortalTeleportsBreakdown: (crates, monsters) =>
       `Ящики: ${crates} · Баги: ${monsters}`,
     upcomingSectionTitle: 'ИСПЫТАНИЯ',
-    lockedTag: 'СКОРО',
     items: [
       {
         id: 'ach-first-line',
@@ -907,7 +898,7 @@ const EN_TRANSLATIONS: Translations = {
   tools: {
     TILE: {
       label: 'Tile',
-      hint: 'TAP: FLOOR TILE · 2 FINGERS: ZOOM & PAN',
+      hint: 'TAP: FLOOR TILE · HOLD & DRAG: PAN · 2 FINGERS: ZOOM',
     },
     EDGE: {
       label: 'Bridge',
@@ -984,7 +975,7 @@ const EN_TRANSLATIONS: Translations = {
     cableLimitReached:
       'CABLE LIMIT REACHED — TAP TO DROP SPOOL OR UNDO',
     defaultControls:
-      '1 FINGER: MOVE · TAP TO DROP OR PICK UP SPOOL · 2 FINGERS: ZOOM / PAN',
+      'SWIPE: MOVE · TAP TO DROP OR PICK UP SPOOL · HOLD & DRAG: PAN · 2 FINGERS: ZOOM',
   },
 
   modalShell: {
@@ -1045,9 +1036,6 @@ const EN_TRANSLATIONS: Translations = {
 
   achievementsModal: {
     title: 'CABLIVERY · ACHIEVEMENTS',
-    soonBadge: 'COMING SOON',
-    soonDescription:
-      'Unlockable badges will arrive in upcoming updates. Your gameplay counters and completions are already recorded locally on this device:',
     progressSectionTitle: 'OVERALL PROGRESS',
     statCampaign: 'Campaign stages completed',
     statCommunity: 'Community levels completed',
@@ -1060,7 +1048,6 @@ const EN_TRANSLATIONS: Translations = {
     statPortalTeleportsBreakdown: (crates, monsters) =>
       `Crates: ${crates} · Bugs: ${monsters}`,
     upcomingSectionTitle: 'CHALLENGES',
-    lockedTag: 'COMING SOON',
     items: [
       {
         id: 'ach-first-line',
