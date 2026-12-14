@@ -61,10 +61,11 @@ export interface StudioHeaderProps {
 
 /**
  * Верхняя шапка студии Cablivery:
- * - в режиме кампании оставляет только меню `☰ CABLIVERY` и кнопку этапов `ЭТАПЫ / STAGES`
- *   (без кнопок мастерской `PLAY`, `LEVELS`, `IMPORT`, `SHARE`);
- * - в редакторе/мастерской и комьюнити показывает переключатель режимов (`EDIT`/`SAVE` + `PLAY`),
- *   быстрые действия (`Уровни`, `Импорт`, `Экспорт`) и строку телеметрии.
+ * - в режиме кампании оставляет только меню `☰ CABLIVERY` и кнопку `ЭТАПЫ / STAGES`;
+ * - при игре в уровень из комьюнити оставляет только `☰ CABLIVERY`, «Сохранить» и «Уровни»
+ *   (без кнопок «Игра», «Импорт» и «Экспорт»);
+ * - в редакторе/локальной библиотеке показывает переключатель `EDIT / PLAY`, «Уровни», «Импорт», «Экспорт»
+ *   и строку телеметрии.
  */
 export const StudioHeader: React.FC<StudioHeaderProps> = ({
   mode,
@@ -117,38 +118,21 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             <Text style={styles.brandBadgeText}>CABLIVERY</Text>
           </Pressable>
 
-          {!isCampaignLevel && (
+          {!isCampaignLevel && !isCommunityUnsaved && (
             <View style={styles.modeSwitch}>
-              {isCommunityUnsaved ? (
-                <Pressable
-                  onPress={onSaveCommunityCopy}
-                  style={({ pressed }) => [
-                    styles.modeBtn,
-                    pressed && styles.btnPressed,
-                  ]}
-                >
-                  <Text style={styles.modeBtnText}>
-                    {t.header.saveCommunityShort}
-                  </Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  onPress={() => onSwitchMode('EDIT')}
+              <Pressable
+                onPress={() => onSwitchMode('EDIT')}
+                style={[styles.modeBtn, mode === 'EDIT' && styles.modeBtnActive]}
+              >
+                <Text
                   style={[
-                    styles.modeBtn,
-                    mode === 'EDIT' && styles.modeBtnActive,
+                    styles.modeBtnText,
+                    mode === 'EDIT' && styles.modeBtnTextActive,
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.modeBtnText,
-                      mode === 'EDIT' && styles.modeBtnTextActive,
-                    ]}
-                  >
-                    {t.header.modeEdit}
-                  </Text>
-                </Pressable>
-              )}
+                  {t.header.modeEdit}
+                </Text>
+              </Pressable>
 
               <Pressable
                 onPress={() => onSwitchMode('PLAY')}
@@ -180,6 +164,32 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               <Text style={styles.headerBtnText}>
                 {t.header.campaignStagesShort}
               </Text>
+            </Pressable>
+          </View>
+        ) : isCommunityUnsaved ? (
+          <View style={styles.topActions}>
+            <Pressable
+              onPress={onSaveCommunityCopy}
+              style={({ pressed }) => [
+                styles.headerBtn,
+                styles.headerBtnAccent,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <Text style={styles.headerBtnAccentText}>
+                {t.header.saveCommunityShort}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={onOpenLevelsModal}
+              style={({ pressed }) => [
+                styles.headerBtn,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <FolderListIcon color={shellTheme.textPrimary} size={13} />
+              <Text style={styles.headerBtnText}>{t.header.levels}</Text>
             </Pressable>
           </View>
         ) : (

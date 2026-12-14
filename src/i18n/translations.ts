@@ -315,8 +315,9 @@ export interface Translations {
 
   readonly levelSettingsModal: {
     readonly title: string;
-    readonly gridWidthLabel: (cols: number) => string;
-    readonly gridHeightLabel: (rows: number) => string;
+    readonly gridWidthLabel: string;
+    readonly gridHeightLabel: string;
+    readonly allowCropOccupiedLabel: string;
     readonly exitChannelLabel: string;
     readonly exitChannelHint: string;
     readonly channelNone: string;
@@ -394,7 +395,7 @@ const RU_TRANSLATIONS: Translations = {
     autosaved: 'АВТОСОХР.',
     undoWithCount: (count) => `↶ ОТМЕНА (${count})`,
     levelParamsBtn: 'ПАРАМ.',
-    saveCommunityShort: 'СОХР.',
+    saveCommunityShort: 'Сохранить',
     campaignStagesShort: 'ЭТАПЫ',
   },
 
@@ -798,13 +799,19 @@ const RU_TRANSLATIONS: Translations = {
 
   levelSettingsModal: {
     title: 'CABLIVERY · ПАРАМЕТРЫ УРОВНЯ',
-    gridWidthLabel: (cols) => `ШИРИНА СЕТКИ: ${cols}`,
-    gridHeightLabel: (rows) => `ВЫСОТА СЕТКИ: ${rows}`,
-    exitChannelLabel: 'ПРИВЯЗКА СЕРВЕРА ВЫХОДА К КАНАЛУ:',
+    gridWidthLabel: 'ШИРИНА СЕТКИ',
+    gridHeightLabel: 'ВЫСОТА СЕТКИ',
+    allowCropOccupiedLabel: 'Разрешить обрезку занятых клеток',
+    exitChannelLabel: 'ПРИВЯЗКА ВЫХОДА К КНОПКЕ:',
     exitChannelHint:
-      'Если выбран канал, сервер выхода откроется только при активном канале кнопки',
-    channelNone: 'НЕТ',
-    channelItem: (ch) => `КАНАЛ ${ch}`,
+      'Если выбрана кнопка, сервер выхода откроется только при её нажатии',
+    channelNone: 'Нет (без привязки)',
+    channelItem: (ch) =>
+      ch === 'A'
+        ? 'Жёлтая кнопка A'
+        : ch === 'B'
+          ? 'Синяя кнопка B'
+          : 'Фиолетовая кнопка C',
     hardcoreLabel: 'РЕЖИМ СМЕТЫ',
     hardcoreHint: 'Ограничивает доступный метраж кабельной бухты в игре',
     toggleOff: 'ВЫКЛ',
@@ -893,7 +900,7 @@ const EN_TRANSLATIONS: Translations = {
     autosaved: 'AUTOSAVED',
     undoWithCount: (count) => `↶ UNDO (${count})`,
     levelParamsBtn: 'SETUP',
-    saveCommunityShort: 'SAVE',
+    saveCommunityShort: 'Save',
     campaignStagesShort: 'STAGES',
   },
 
@@ -1294,13 +1301,19 @@ const EN_TRANSLATIONS: Translations = {
 
   levelSettingsModal: {
     title: 'CABLIVERY · LEVEL SETTINGS',
-    gridWidthLabel: (cols) => `GRID WIDTH: ${cols}`,
-    gridHeightLabel: (rows) => `GRID HEIGHT: ${rows}`,
-    exitChannelLabel: 'EXIT SERVER CHANNEL:',
+    gridWidthLabel: 'GRID WIDTH',
+    gridHeightLabel: 'GRID HEIGHT',
+    allowCropOccupiedLabel: 'Allow cropping occupied cells',
+    exitChannelLabel: 'BIND EXIT TO BUTTON:',
     exitChannelHint:
-      'When selected, the exit server unlocks only while that button channel is active',
-    channelNone: 'NONE',
-    channelItem: (ch) => `CHANNEL ${ch}`,
+      'When selected, the exit server unlocks only while that button is pressed',
+    channelNone: 'None (unbound)',
+    channelItem: (ch) =>
+      ch === 'A'
+        ? 'Yellow Button A'
+        : ch === 'B'
+          ? 'Blue Button B'
+          : 'Purple Button C',
     hardcoreLabel: 'HARDCORE BUDGET',
     hardcoreHint: 'Strictly limits available cable spool length in play',
     toggleOff: 'OFF',
