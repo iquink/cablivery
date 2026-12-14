@@ -1186,6 +1186,153 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     );
   }
 
+  // 20) Пошаговый ресайз с центрированием (6 -> 7 -> 8 -> 9 -> 10 -> 9 -> 8 -> 7 -> 6) и allowCrop
+  {
+    const base6 = createBlankLevel(6, 6);
+    const build4x4Tiles: GridPos[] = [];
+    for (let y = 1; y <= 4; y += 1) {
+      for (let x = 1; x <= 4; x += 1) {
+        build4x4Tiles.push({ x, y });
+      }
+    }
+    let cur: LevelData = {
+      ...base6,
+      tiles: build4x4Tiles,
+      edges: [
+        makeEdgeKey({ x: 1, y: 1 }, { x: 2, y: 1 }),
+        makeEdgeKey({ x: 4, y: 3 }, { x: 4, y: 4 }),
+      ],
+      barriers: [
+        { key: makeEdgeKey({ x: 1, y: 1 }, { x: 2, y: 1 }), channel: 'B' },
+      ],
+      playerStart: { x: 1, y: 1 },
+      exitPos: { x: 4, y: 4 },
+    };
+
+    const getMargins = (lvl: LevelData) => {
+      const b = computeUsedLevelBounds(lvl);
+      if (!b) return null;
+      return {
+        left: b.minX,
+        right: lvl.width - 1 - b.maxX,
+        top: b.minY,
+        bottom: lvl.height - 1 - b.maxY,
+        cols: b.cols,
+        rows: b.rows,
+      };
+    };
+
+    let expandOk = true;
+    for (const nextSize of [7, 8, 9, 10]) {
+      cur = resizeLevelGridSafe(cur, nextSize, nextSize, { allowCrop: false });
+      const m = getMargins(cur);
+      if (
+        !m ||
+        cur.width !== nextSize ||
+        cur.height !== nextSize ||
+        m.cols !== 4 ||
+        m.rows !== 4 ||
+        Math.abs(m.left - m.right) > 1 ||
+        Math.abs(m.top - m.bottom) > 1
+      ) {
+        expandOk = false;
+      }
+      if ((nextSize === 8 || nextSize === 10) && m) {
+        if (m.left !== m.right || m.top !== m.bottom) {
+          expandOk = false;
+        }
+      }
+    }
+
+    let shrinkSafeOk = true;
+    for (const nextSize of [9, 8, 7, 6]) {
+      cur = resizeLevelGridSafe(cur, nextSize, nextSize, { allowCrop: false });
+      const m = getMargins(cur);
+      if (
+        !m ||
+        cur.width !== nextSize ||
+        cur.height !== nextSize ||
+        m.cols !== 4 ||
+        m.rows !== 4 ||
+        m.left < 1 ||
+        m.right < 1 ||
+        m.top < 1 ||
+        m.bottom < 1 ||
+        Math.abs(m.left - m.right) > 1 ||
+        Math.abs(m.top - m.bottom) > 1
+      ) {
+        shrinkSafeOk = false;
+      }
+    }
+
+    // Попытка сжать ниже безопасного минимума (6 -> 5 -> 4) при allowCrop: false должна остановиться на 6×6
+    const blockedAt5 = resizeLevelGridSafe(cur, 5, 5, { allowCrop: false });
+    const blockedAt4 = resizeLevelGridSafe(cur, 4, 4, { allowCrop: false });
+    const blockedMargins = getMargins(blockedAt4);
+    const stopOk =
+      blockedAt5.width === 6 &&
+      blockedAt5.height === 6 &&
+      blockedAt4.width === 6 &&
+      blockedAt4.height === 6 &&
+      blockedMargins !== null &&
+      blockedMargins.left === 1 &&
+      blockedMargins.right === 1 &&
+      blockedMargins.top === 1 &&
+      blockedMargins.bottom === 1;
+
+    // При allowCrop: true допускается обрезка вплоть до 4×4 с пересчётом координат и барьеров
+    const cropped5 = resizeLevelGridSafe(cur, 5, 5, { allowCrop: true });
+    const cropped4 = resizeLevelGridSafe(cropped5, 4, 4, { allowCrop: true });
+    const cropped4Margins = getMargins(cropped4);
+    const cropOk =
+      cropped5.width === 5 &&
+      cropped5.height === 5 &&
+      cropped4.width === 4 &&
+      cropped4.height === 4 &&
+      cropped4.tiles.length === 16 &&
+      cropped4Margins !== null &&
+      cropped4Margins.left === 0 &&
+      cropped4Margins.right === 0 &&
+      cropped4Margins.top === 0 &&
+      cropped4Margins.bottom === 0 &&
+      samePos(cropped4.playerStart, { x: 0, y: 0 }) &&
+      samePos(cropped4.exitPos, { x: 3, y: 3 }) &&
+      cropped4.barriers.length === 1 &&
+      cropped4.barriers[0].key === makeEdgeKey({ x: 0, y: 0 }, { x: 1, y: 0 });
+
+    // Проверка фактического отсечения при allowCrop: true для постройки 5×5 -> 4×4
+    const wide5Tiles: GridPos[] = [];
+    for (let y = 1; y <= 5; y += 1) {
+      for (let x = 1; x <= 5; x += 1) {
+        wide5Tiles.push({ x, y });
+      }
+    }
+    const wide7: LevelData = {
+      ...createBlankLevel(7, 7),
+      tiles: wide5Tiles,
+      playerStart: { x: 1, y: 1 },
+      exitPos: { x: 4, y: 4 },
+    };
+    const cutTo4 = resizeLevelGridSafe(wide7, 4, 4, { allowCrop: true });
+    const cutTo4Bounds = computeUsedLevelBounds(cutTo4);
+    const hardCropOk =
+      cutTo4.width === 4 &&
+      cutTo4.height === 4 &&
+      cutTo4.tiles.length === 16 &&
+      cutTo4Bounds !== null &&
+      cutTo4Bounds.minX === 0 &&
+      cutTo4Bounds.maxX === 3 &&
+      cutTo4Bounds.minY === 0 &&
+      cutTo4Bounds.maxY === 3 &&
+      samePos(cutTo4.playerStart, { x: 0, y: 0 }) &&
+      samePos(cutTo4.exitPos, { x: 3, y: 3 });
+
+    check(
+      expandOk && shrinkSafeOk && stopOk && cropOk && hardCropOk,
+      'пошаговый ресайз 6→7→8→9→10→9→8→7→6: центрирование (|Δ|≤1, равенство на 8 и 10), буфер ≥1 на всех краях и allowCrop OK',
+    );
+  }
+
   return okAll;
 }
 

@@ -343,11 +343,23 @@ function clampGridInt(val: number, min: number, max: number): number {
 }
 
 /**
+ * Единая формула целевого отступа слева/сверху для центрирования занятой области `usedSpan`
+ * внутри сетки размера `targetSize`:
+ * - на каждом чётном суммарном запасе (`targetSize - usedSpan`) отступы с обеих сторон равны;
+ * - при пошаговом расширении на `+1` лишняя клетка чередуется между нижним и верхним краем
+ *   (`Math.abs(leading - trailing) <= 1`), не давая постройке сползать в угол.
+ */
+function computeCenteredLeadingOffset(
+  targetSize: number,
+  usedSpan: number,
+): number {
+  return Math.max(0, Math.floor((targetSize - usedSpan) / 2));
+}
+
+/**
  * Вычисляет минимально допустимые ширину (`minCols`) и высоту (`minRows`) сетки
- * без обрезки занятых элементов и с запасом `expansionMargin` (+1 клетка) со стороны
- * нижнего правого (`maxX`) и нижнего левого (`maxY`) краёв изометрического ромба.
- * Если со стороны верхних краёв (`x = 0` / `y = 0`) уже есть свободная полоса (`minX > 0` / `minY > 0`),
- * сохраняет по `expansionMargin` и там, ограничивая итог в `[MIN_GRID_SIZE .. min(MAX_GRID_SIZE, currentSize)]`.
+ * с буфером `expansionMargin` (+1 клетка со всех сторон ромба: `used + margin * 2`),
+ * ограничивая результат снизу `MIN_GRID_SIZE`, а сверху текущими размерами сетки и `MAX_GRID_SIZE`.
  */
 export function computeSafeMinGridBounds(
   level: LevelData,
@@ -371,17 +383,15 @@ export function computeSafeMinGridBounds(
     MIN_GRID_SIZE,
     MAX_GRID_SIZE,
   );
-  const leadingMarginX = bounds.minX > 0 ? margin : 0;
-  const leadingMarginY = bounds.minY > 0 ? margin : 0;
 
   return {
     minCols: clampGridInt(
-      bounds.cols + leadingMarginX + margin,
+      bounds.cols + margin * 2,
       MIN_GRID_SIZE,
       maxAllowedCols,
     ),
     minRows: clampGridInt(
-      bounds.rows + leadingMarginY + margin,
+      bounds.rows + margin * 2,
       MIN_GRID_SIZE,
       maxAllowedRows,
     ),
@@ -398,16 +408,16 @@ function computeNormalizedAxis(
     minGridSize,
     Math.min(MAX_GRID_SIZE, clampedUsed + margin * 2),
   );
-  const totalFree = Math.max(0, desiredSize - clampedUsed);
-  // Распределяем доступный запас поровну на верхний (`x = 0` / `y = 0`) и нижний края ромба
-  const leadingOffset = Math.floor(totalFree * 0.5);
-  return { size: desiredSize, leadingOffset };
+  return {
+    size: desiredSize,
+    leadingOffset: computeCenteredLeadingOffset(desiredSize, clampedUsed),
+  };
 }
 
 /**
  * Единая функция нормализации и обрезки уровня с буферным запасом `expansionMargin` (+1 клетка по умолчанию):
- * отсекает лишние пустые поля, оставляя вокруг занятой области свободный ряд для экспансии
- * в пределах `[minGridSize .. MAX_GRID_SIZE]` и синхронно пересчитывая координаты всех элементов
+ * отсекает лишние пустые поля, центрирует занятую область внутри `[minGridSize .. MAX_GRID_SIZE]`
+ * по формуле `Math.floor((size - used) / 2)` и синхронно пересчитывает координаты всех элементов
  * (плитки, мостики/барьеры, старт, выход, пушка, ящики, стены, баги, репитеры, стойки, кнопки).
  *
  * Идемпотентна: повторный вызов на уже нормализованном уровне сохраняет размеры и координаты.
@@ -446,11 +456,14 @@ export function normalizeLevelWithExpansionMargin(
 }
 
 /**
- * Безопасно изменяет размеры сетки редактора с поддержкой защиты занятых клеток и запаса `+1`:
- * - при `allowCrop === false` (по умолчанию) ограничивает сжатие по `computeSafeMinGridBounds`
- *   и сдвигает содержимое в лишние верхние/левые колонки, сохраняя буфер `+1` у нижних краёв ромба;
- * - при `allowCrop === true` допускает сжатие вплоть до `MIN_GRID_SIZE`, сначала забирая пустые
- *   верхние/левые поля, а если обрезка удалила краевые плитки — подтягивает остаток к `(0, 0)`.
+ * Единый механизм изменения размеров сетки (расширение и обрезка) с пошаговым центрированием:
+ * - при `allowCrop === false` (по умолчанию) ограничивает `nextCols`/`nextRows` снизу через
+ *   `computeSafeMinGridBounds` (сохраняя буфер `+1` клетку по всем 4 сторонам ромба);
+ * - при любом изменении размеров центрирует занятую область в новой сетке через
+ *   `targetLeft = Math.floor((targetCols - usedWidth) / 2)` и `targetTop = Math.floor((targetRows - usedHeight) / 2)`,
+ *   поэтому пошаговое расширение (`+1`) чередует стороны, а каждые `+2` возвращает строгую симметрию;
+ * - при `allowCrop === true` допускает сжатие вплоть до `MIN_GRID_SIZE`, отсекает элементы вне новых границ
+ *   и заново центрирует оставшуюся постройку внутри `targetCols × targetRows`.
  */
 export function resizeLevelGridSafe(
   level: LevelData,
@@ -477,57 +490,49 @@ export function resizeLevelGridSafe(
     Math.min(MAX_GRID_SIZE, Math.floor(nextRows)),
   );
 
-  const bounds = computeUsedLevelBounds(level);
-  let prepared = level;
-  if (bounds) {
-    const trailingMargin = allowCrop ? 0 : margin;
-    const keepLeadingX = !allowCrop && bounds.minX > 0 ? margin : 0;
-    const keepLeadingY = !allowCrop && bounds.minY > 0 ? margin : 0;
-
-    const maxAllowedX = targetCols - 1 - trailingMargin;
-    const maxAllowedY = targetRows - 1 - trailingMargin;
-
-    const shiftX =
-      bounds.maxX > maxAllowedX
-        ? -Math.min(
-            Math.max(0, bounds.minX - keepLeadingX),
-            bounds.maxX - maxAllowedX,
-          )
-        : 0;
-    const shiftY =
-      bounds.maxY > maxAllowedY
-        ? -Math.min(
-            Math.max(0, bounds.minY - keepLeadingY),
-            bounds.maxY - maxAllowedY,
-          )
-        : 0;
-
-    if (shiftX !== 0 || shiftY !== 0) {
-      prepared = shiftLevelCoordinates(level, shiftX, shiftY);
-    }
-  }
-
-  let updated = resizeLevelGrid(prepared, targetCols, targetRows);
-
-  if (allowCrop && updated.tiles.length < prepared.tiles.length) {
-    const remBounds = computeUsedLevelBounds(updated);
-    if (remBounds && (remBounds.minX > 0 || remBounds.minY > 0)) {
-      updated = shiftLevelCoordinates(
-        updated,
-        -remBounds.minX,
-        -remBounds.minY,
-        updated.width,
-        updated.height,
-      );
-    }
-  }
-
-  if (
-    updated.width === level.width &&
-    updated.height === level.height &&
-    prepared === level
-  ) {
+  if (targetCols === level.width && targetRows === level.height) {
     return level;
+  }
+
+  const bounds = computeUsedLevelBounds(level);
+  if (!bounds) {
+    return resizeLevelGrid(level, targetCols, targetRows);
+  }
+
+  const targetLeft = computeCenteredLeadingOffset(targetCols, bounds.cols);
+  const targetTop = computeCenteredLeadingOffset(targetRows, bounds.rows);
+  const dx = targetLeft - bounds.minX;
+  const dy = targetTop - bounds.minY;
+
+  const shifted =
+    dx !== 0 || dy !== 0 ? shiftLevelCoordinates(level, dx, dy) : level;
+  let updated = resizeLevelGrid(shifted, targetCols, targetRows);
+
+  // Если принудительная обрезка отсекла краевые элементы и уменьшила габариты оставшейся постройки,
+  // выравниваем остаток по центру новой сетки по той же формуле `targetLeft / targetTop`.
+  if (allowCrop) {
+    const remBounds = computeUsedLevelBounds(updated);
+    if (remBounds) {
+      const remTargetLeft = computeCenteredLeadingOffset(
+        updated.width,
+        remBounds.cols,
+      );
+      const remTargetTop = computeCenteredLeadingOffset(
+        updated.height,
+        remBounds.rows,
+      );
+      const remDx = remTargetLeft - remBounds.minX;
+      const remDy = remTargetTop - remBounds.minY;
+      if (remDx !== 0 || remDy !== 0) {
+        updated = shiftLevelCoordinates(
+          updated,
+          remDx,
+          remDy,
+          updated.width,
+          updated.height,
+        );
+      }
+    }
   }
 
   return updated;
