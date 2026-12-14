@@ -272,12 +272,14 @@ export type CommunityErrorCode =
   | 'LEVEL_NOT_FOUND'
   | 'INVALID_TITLE'
   | 'INVALID_LEVEL'
+  | 'CORRUPTED_LEVEL'
   | 'ALREADY_VOTED'
   | 'SERVER_ERROR';
 
 /**
  * Десериализованная карточка уровня из таблицы `public.community_levels`,
- * обогащённая проверенным `LevelData`, рейтингом `score` и порядковым номером `levelNumber` из БД.
+ * обогащённая проверенным `LevelData`, счётчиками лайков и уникальных прохождений,
+ * рейтингом `score` (`likesCount + completionsCount`) и порядковым номером `levelNumber` из БД.
  */
 export interface CommunityLevel {
   readonly id: string;
@@ -285,11 +287,14 @@ export interface CommunityLevel {
   /** Порядковый номер карты из колонки `level_number` в БД (`#1`, `#2`, ...). */
   readonly levelNumber: number | null;
   readonly levelCode: string;
-  readonly levelData: LevelData;
+  /** Проверенная геометрия уровня; `null`, если запись в БД повреждена или не прошла валидацию. */
+  readonly levelData: LevelData | null;
+  /** `true`, если `level_code` и структура уровня прошли безопасную валидацию (`2..20`, координаты, старт/выход). */
+  readonly isValid: boolean;
   readonly gridCols: number;
   readonly gridRows: number;
   readonly likesCount: number;
-  readonly brokenReportsCount: number;
+  readonly completionsCount: number;
   readonly score: number;
   readonly createdAt: string;
 }

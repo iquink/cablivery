@@ -11,7 +11,10 @@ import {
 import { ShellTheme } from '../../theme/swissTheme';
 import { CampaignLevelEntry, getUsedLevelDimensions } from '../../core';
 import { useAppPreferences } from '../../i18n';
-import { formatCommunityLevelLabel } from '../../services/communityService';
+import {
+  formatCommunityLevelLabel,
+  validateCloudLevelForOpen,
+} from '../../services/communityService';
 import { CampaignLevelsSection } from './CampaignLevelsSection';
 import {
   CommunityLevelsSection,
@@ -19,7 +22,7 @@ import {
 } from './CommunityLevelsSection';
 import { LevelPreviewOverlay } from './LevelPreviewOverlay';
 import { ModalShell } from './ModalShell';
-import { MyLevelsSection } from './MyLevelsSection';
+import { MyLevelsSection, formatStoredLevelDate } from './MyLevelsSection';
 
 const ALL_HUB_TABS: readonly LevelsHubTab[] = [
   'CAMPAIGN',
@@ -29,6 +32,7 @@ const ALL_HUB_TABS: readonly LevelsHubTab[] = [
 
 type PreviewTarget =
   | { readonly kind: 'CAMPAIGN'; readonly stage: CampaignLevelEntry }
+  | { readonly kind: 'MY_LEVEL'; readonly levelId: string }
   | { readonly kind: 'COMMUNITY'; readonly level: CommunityLevel };
 
 export interface LevelsHubModalProps {
@@ -62,13 +66,11 @@ export interface LevelsHubModalProps {
   // Уровни сообщества
   readonly communityLevels: readonly CommunityLevel[];
   readonly communitySortMode: CommunitySortMode;
-  readonly hideProblematic: boolean;
   readonly isCommunityLoading: boolean;
   readonly communityErrorCode: CommunityErrorCode | null;
   readonly completedCommunityIds: ReadonlySet<string>;
   readonly likedCommunityIds: ReadonlySet<string>;
   readonly onChangeCommunitySortMode: (mode: CommunitySortMode) => void;
-  readonly onToggleHideProblematic: () => void;
   readonly onRefreshCommunity: () => void;
   readonly onOpenPublishCurrent: () => void;
   readonly onPlayCommunityLevel: (item: CommunityLevel) => void;
@@ -78,8 +80,9 @@ export interface LevelsHubModalProps {
 /**
  * Единое модальное окно уровней Cablivery на общем каркасе `ModalShell`:
  * объединяет три переиспользуемых раздела («Кампания», «Моя библиотека», «Уровни сообщества»)
- * с фиксированной высотой окна без скачков при переключении вкладок, общим оверлеем предпросмотра
- * для Кампании и Сообщества и возможностью точечного вызова любого раздела через `visibleTabs`.
+ * с фиксированной высотой окна без скачков при переключении вкладок, единым оверлеем предпросмотра
+ * для всех трёх разделов (включая действия «Моей библиотеки») и возможностью точечного вызова
+ * любого раздела через `visibleTabs`.
  */
 export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
   visible,
@@ -105,13 +108,11 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
   onDeleteStoredLevel,
   communityLevels,
   communitySortMode,
-  hideProblematic,
   isCommunityLoading,
   communityErrorCode,
   completedCommunityIds,
   likedCommunityIds,
   onChangeCommunitySortMode,
-  onToggleHideProblematic,
   onRefreshCommunity,
   onOpenPublishCurrent,
   onPlayCommunityLevel,
@@ -207,6 +208,7 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
 
       return (
         <LevelPreviewOverlay
+          previewKey={`campaign:${stage.id}`}
           level={stage.data}
           levelTitle={stageTitle}
           metaText={t.campaignModal.stageMeta(
@@ -234,25 +236,110 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
       );
     }
 
+    if (previewTarget.kind === 'MY_LEVEL') {
+      const storedItem = storedLevels.find(
+        (lvl) => lvl.id === previewTarget.levelId,
+      );
+      if (!storedItem) {
+        return null;
+      }
+      const isCurrent = storedItem.id === currentLevelId;
+      const usedDims = getUsedLevelDimensions(storedItem.data);
+
+      return (
+        <LevelPreviewOverlay
+          previewKey={`library:${storedItem.id}`}
+          level={storedItem.data}
+          levelTitle={storedItem.title}
+          metaText={t.levelsModal.cardMeta({
+            width: usedDims.cols,
+            height: usedDims.rows,
+            tilesCount: storedItem.data.tiles.length,
+            repeatersCount: storedItem.data.repeaters.length,
+            maxCable:
+              storedItem.data.hardcoreMode && storedItem.data.maxCableLength
+                ? storedItem.data.maxCableLength
+                : null,
+            formattedDate: formatStoredLevelDate(storedItem.updatedAt),
+          })}
+          badge={
+            isCurrent
+              ? { label: t.levelsModal.currentBadge, variant: 'current' }
+              : null
+          }
+          onBack={() => setPreviewTarget(null)}
+          onClose={handleFullClose}
+          onPlay={() => {
+            setPreviewTarget(null);
+            onSelectStoredLevel(storedItem, 'PLAY');
+          }}
+          libraryActions={{
+            onEdit: () => {
+              setPreviewTarget(null);
+              onSelectStoredLevel(storedItem, 'EDIT');
+            },
+            onSharePublish: () => {
+              setPreviewTarget(null);
+              onPublishStoredLevel(storedItem);
+            },
+            onRename: (newTitle) => {
+              onRenameStoredLevel(storedItem, newTitle);
+            },
+            onDuplicate: () => {
+              onDuplicateStoredLevel(storedItem.id);
+              setPreviewTarget(null);
+            },
+            onDelete: () => {
+              setPreviewTarget(null);
+              onDeleteStoredLevel(storedItem.id);
+            },
+          }}
+        />
+      );
+    }
+
     const activeCommunity =
       communityLevels.find((lvl) => lvl.id === previewTarget.level.id) ??
       previewTarget.level;
     const isCompleted = completedCommunityIds.has(activeCommunity.id);
     const isLiked = likedCommunityIds.has(activeCommunity.id);
+    const displayLabel = formatCommunityLevelLabel(activeCommunity);
+
+    // Повторная безопасная валидация перед рендером превью и запуском облачной карты
+    const safeValidation = validateCloudLevelForOpen(activeCommunity);
+    if (!safeValidation.ok) {
+      return (
+        <LevelPreviewOverlay
+          previewKey={`community-bad:${activeCommunity.id}`}
+          level={null}
+          levelTitle={displayLabel}
+          metaText={t.communityModal.corruptedCardMeta}
+          badge={{
+            label: t.communityModal.corruptedBadge,
+            variant: 'error',
+          }}
+          corruptedErrorText={t.levelPreviewModal.corruptedDescription}
+          onBack={() => setPreviewTarget(null)}
+          onClose={handleFullClose}
+        />
+      );
+    }
+
+    const safeData = safeValidation.data;
 
     return (
       <LevelPreviewOverlay
-        level={activeCommunity.levelData}
-        levelTitle={formatCommunityLevelLabel(activeCommunity)}
+        previewKey={`community:${activeCommunity.id}`}
+        level={safeData}
+        levelTitle={displayLabel}
         metaText={t.communityModal.cardMeta({
-          width: activeCommunity.gridCols,
-          height: activeCommunity.gridRows,
-          tilesCount: activeCommunity.levelData.tiles.length,
-          repeatersCount: activeCommunity.levelData.repeaters.length,
+          width: safeData.width,
+          height: safeData.height,
+          tilesCount: safeData.tiles.length,
+          repeatersCount: safeData.repeaters.length,
           maxCable:
-            activeCommunity.levelData.hardcoreMode &&
-            activeCommunity.levelData.maxCableLength
-              ? activeCommunity.levelData.maxCableLength
+            safeData.hardcoreMode && safeData.maxCableLength
+              ? safeData.maxCableLength
               : null,
           formattedDate: formatCommunityDate(activeCommunity.createdAt),
         })}
@@ -264,13 +351,18 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
         communityStats={{
           likesCount: activeCommunity.likesCount,
           isLiked,
-          brokenReportsCount: activeCommunity.brokenReportsCount,
+          completionsCount: activeCommunity.completionsCount,
+          isCompleted,
         }}
         onBack={() => setPreviewTarget(null)}
         onClose={handleFullClose}
         onPlay={() => {
           setPreviewTarget(null);
-          onPlayCommunityLevel(activeCommunity);
+          onPlayCommunityLevel({
+            ...activeCommunity,
+            levelData: safeData,
+            isValid: true,
+          });
         }}
         onShareLink={() => onShareCommunityLevelLink(activeCommunity)}
       />
@@ -285,7 +377,6 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
       onBack={onBack}
       onClose={handleFullClose}
       onRequestClose={handleRequestClose}
-      keyboardAvoiding={effectiveTabs.includes('MY_LEVELS')}
       fixedHeightFraction={0.86}
       maxHeightFraction={0.88}
       primaryCloseAction={{
@@ -335,18 +426,15 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
 
       {resolvedTab === 'MY_LEVELS' && (
         <MyLevelsSection
-          isActive={visible && resolvedTab === 'MY_LEVELS'}
           levels={storedLevels}
           currentLevelId={currentLevelId}
           newGridSize={newGridSize}
           onSelectNewGridSize={onSelectNewGridSize}
           onCreateNewLevel={onCreateNewLevel}
           onCreateStarterDemo={onCreateStarterDemo}
-          onSelectLevel={onSelectStoredLevel}
-          onPublishLevel={onPublishStoredLevel}
-          onRenameLevel={onRenameStoredLevel}
-          onDuplicateLevel={onDuplicateStoredLevel}
-          onDeleteLevel={onDeleteStoredLevel}
+          onSelectPreview={(item) =>
+            setPreviewTarget({ kind: 'MY_LEVEL', levelId: item.id })
+          }
         />
       )}
 
@@ -354,13 +442,11 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
         <CommunityLevelsSection
           levels={communityLevels}
           sortMode={communitySortMode}
-          hideProblematic={hideProblematic}
           isLoading={isCommunityLoading}
           errorCode={communityErrorCode}
           completedIds={completedCommunityIds}
           likedIds={likedCommunityIds}
           onChangeSortMode={onChangeCommunitySortMode}
-          onToggleHideProblematic={onToggleHideProblematic}
           onRefresh={onRefreshCommunity}
           onOpenPublishCurrent={onOpenPublishCurrent}
           onSelectPreview={(level) =>

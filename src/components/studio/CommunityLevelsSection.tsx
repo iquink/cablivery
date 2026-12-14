@@ -16,9 +16,9 @@ import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
 import { usePagination } from '../../hooks/usePagination';
 import { formatCommunityLevelLabel } from '../../services/communityService';
-import { MiniLevelPreview } from '../preview/MiniLevelPreview';
+import { LevelListCard } from './LevelListCard';
 import { PaginationBar } from './PaginationBar';
-import { BrokenFlagIcon, HeartIcon } from './StudioIcons';
+import { CompletionsIcon, HeartIcon } from './StudioIcons';
 
 /** Сколько карт сообщества показывается на одной странице каталога. */
 const COMMUNITY_PAGE_SIZE = 8;
@@ -34,34 +34,29 @@ export function formatCommunityDate(iso: string): string {
 export interface CommunityLevelsSectionProps {
   readonly levels: readonly CommunityLevel[];
   readonly sortMode: CommunitySortMode;
-  readonly hideProblematic: boolean;
   readonly isLoading: boolean;
   readonly errorCode: CommunityErrorCode | null;
   readonly completedIds: ReadonlySet<string>;
   readonly likedIds: ReadonlySet<string>;
   readonly onChangeSortMode: (mode: CommunitySortMode) => void;
-  readonly onToggleHideProblematic: () => void;
   readonly onRefresh: () => void;
   readonly onOpenPublishCurrent: () => void;
   readonly onSelectPreview: (item: CommunityLevel) => void;
 }
 
 /**
- * Переиспользуемый раздел «Уровни сообщества»:
- * фильтры «Новые / Топ / Избранное» (по `likedLevelIds`), скрытие проблемных карт,
- * отображение порядкового номера (`#1`, `#2`, ...) вместо пользовательского текста
- * и чистые карточки без лишних кнопок «Обзор»/«Играть» (тап открывает предпросмотр).
+ * Переиспользуемый раздел «Уровни сообщества» на базе единой `LevelListCard`:
+ * режимы «Новые / Топ / Избранное», счётчики лайков и уникальных прохождений,
+ * локальная отметка «Пройдено» и безопасное отображение повреждённых облачных записей.
  */
 export const CommunityLevelsSection: React.FC<CommunityLevelsSectionProps> = ({
   levels,
   sortMode,
-  hideProblematic,
   isLoading,
   errorCode,
   completedIds,
   likedIds,
   onChangeSortMode,
-  onToggleHideProblematic,
   onRefresh,
   onOpenPublishCurrent,
   onSelectPreview,
@@ -71,7 +66,7 @@ export const CommunityLevelsSection: React.FC<CommunityLevelsSectionProps> = ({
   const { page, totalPages, pageItems, listRef, goToPage } = usePagination(
     levels,
     COMMUNITY_PAGE_SIZE,
-    `${sortMode}:${hideProblematic ? 1 : 0}`,
+    sortMode,
   );
 
   const isFavoritesTab = sortMode === 'FAVORITES';
@@ -137,51 +132,29 @@ export const CommunityLevelsSection: React.FC<CommunityLevelsSectionProps> = ({
 
         <View style={styles.toolbarActionsRow}>
           <Pressable
-            onPress={onToggleHideProblematic}
-            style={[
-              styles.filterToggleRow,
-              hideProblematic && styles.filterToggleRowActive,
+            onPress={onRefresh}
+            disabled={isLoading}
+            accessibilityRole="button"
+            accessibilityLabel={t.communityModal.refreshA11y}
+            style={({ pressed }) => [
+              styles.refreshIconBtn,
+              pressed && styles.btnPressed,
             ]}
           >
-            <View
-              style={[
-                styles.checkboxBox,
-                hideProblematic && styles.checkboxBoxChecked,
-              ]}
-            >
-              {hideProblematic && <Text style={styles.checkboxMark}>✓</Text>}
-            </View>
-            <Text style={styles.filterToggleText}>
-              {t.communityModal.hideProblematicFilter}
-            </Text>
+            <Text style={styles.refreshIconText}>↻</Text>
           </Pressable>
 
-          <View style={styles.toolbarRightBtns}>
-            <Pressable
-              onPress={onRefresh}
-              disabled={isLoading}
-              accessibilityRole="button"
-              accessibilityLabel={t.communityModal.refreshA11y}
-              style={({ pressed }) => [
-                styles.refreshIconBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.refreshIconText}>↻</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={onOpenPublishCurrent}
-              style={({ pressed }) => [
-                styles.publishQuickBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.publishQuickBtnText}>
-                {t.communityModal.publishCurrentBtn}
-              </Text>
-            </Pressable>
-          </View>
+          <Pressable
+            onPress={onOpenPublishCurrent}
+            style={({ pressed }) => [
+              styles.publishQuickBtn,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <Text style={styles.publishQuickBtnText}>
+              {t.communityModal.publishCurrentBtn}
+            </Text>
+          </Pressable>
         </View>
       </View>
 
@@ -236,48 +209,46 @@ export const CommunityLevelsSection: React.FC<CommunityLevelsSectionProps> = ({
             const isCompleted = completedIds.has(item.id);
             const isLiked = likedIds.has(item.id);
             const displayLabel = formatCommunityLevelLabel(item);
+            const isCorrupted = !item.isValid || !item.levelData;
 
             return (
-              <Pressable
-                onPress={() => onSelectPreview(item)}
-                style={({ pressed }) => [
-                  styles.levelCard,
-                  isCompleted && styles.levelCardCompleted,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <View style={styles.cardTopRow}>
-                  <MiniLevelPreview level={item.levelData} size={54} />
-
-                  <View style={styles.cardInfoCol}>
-                    <View style={styles.titleAndBadgeRow}>
-                      <Text numberOfLines={1} style={styles.cardTitleText}>
-                        {displayLabel}
-                      </Text>
-                      {isCompleted && (
-                        <View style={styles.completedBadge}>
-                          <Text style={styles.completedBadgeText}>
-                            {t.communityModal.completedBadge}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-
-                    <Text style={styles.cardMetaText}>
-                      {t.communityModal.cardMeta({
+              <LevelListCard
+                level={isCorrupted ? null : item.levelData}
+                title={displayLabel}
+                metaText={
+                  isCorrupted
+                    ? t.communityModal.corruptedCardMeta
+                    : t.communityModal.cardMeta({
                         width: item.gridCols,
                         height: item.gridRows,
-                        tilesCount: item.levelData.tiles.length,
-                        repeatersCount: item.levelData.repeaters.length,
+                        tilesCount: item.levelData!.tiles.length,
+                        repeatersCount: item.levelData!.repeaters.length,
                         maxCable:
-                          item.levelData.hardcoreMode &&
-                          item.levelData.maxCableLength
-                            ? item.levelData.maxCableLength
+                          item.levelData!.hardcoreMode &&
+                          item.levelData!.maxCableLength
+                            ? item.levelData!.maxCableLength
                             : null,
                         formattedDate: formatCommunityDate(item.createdAt),
-                      })}
-                    </Text>
-
+                      })
+                }
+                accentVariant={
+                  isCorrupted ? 'error' : isCompleted ? 'completed' : null
+                }
+                badge={
+                  isCorrupted
+                    ? {
+                        label: t.communityModal.corruptedBadge,
+                        variant: 'error',
+                      }
+                    : isCompleted
+                      ? {
+                          label: t.communityModal.completedBadge,
+                          variant: 'completed',
+                        }
+                      : null
+                }
+                statsSlot={
+                  isCorrupted ? null : (
                     <View style={styles.statsRow}>
                       <View style={styles.statItem}>
                         <HeartIcon
@@ -291,7 +262,7 @@ export const CommunityLevelsSection: React.FC<CommunityLevelsSectionProps> = ({
                         />
                         <Text
                           style={[
-                            styles.likesStatText,
+                            styles.statText,
                             isLiked && styles.likesStatTextActive,
                           ]}
                         >
@@ -299,23 +270,32 @@ export const CommunityLevelsSection: React.FC<CommunityLevelsSectionProps> = ({
                         </Text>
                       </View>
 
-                      {item.brokenReportsCount > 0 && (
-                        <View style={styles.statItem}>
-                          <BrokenFlagIcon
-                            color={shellTheme.dangerText}
-                            size={12}
-                          />
-                          <Text style={styles.brokenIndicatorText}>
-                            {t.communityModal.brokenBadge(
-                              item.brokenReportsCount,
-                            )}
-                          </Text>
-                        </View>
-                      )}
+                      <View style={styles.statItem}>
+                        <CompletionsIcon
+                          filled={isCompleted}
+                          color={
+                            isCompleted
+                              ? shellTheme.successText
+                              : shellTheme.textSecondary
+                          }
+                          size={12}
+                        />
+                        <Text
+                          style={[
+                            styles.statText,
+                            isCompleted && styles.completionsStatTextActive,
+                          ]}
+                        >
+                          {t.communityModal.completionsStat(
+                            item.completionsCount,
+                          )}
+                        </Text>
+                      </View>
                     </View>
-                  </View>
-                </View>
-              </Pressable>
+                  )
+                }
+                onPress={() => onSelectPreview(item)}
+              />
             );
           }}
         />
@@ -378,13 +358,7 @@ function createStyles(shell: ShellTheme) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      flexWrap: 'wrap',
       gap: 8,
-    },
-    toolbarRightBtns: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
     },
     refreshIconBtn: {
       width: 28,
@@ -402,7 +376,7 @@ function createStyles(shell: ShellTheme) {
     },
     publishQuickBtn: {
       paddingVertical: 6,
-      paddingHorizontal: 9,
+      paddingHorizontal: 10,
       borderWidth: 1.8,
       borderColor: BOARD_COLORS.orangePortal,
       backgroundColor: BOARD_COLORS.orangePortal,
@@ -412,44 +386,6 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '900',
       color: BOARD_COLORS.white,
       letterSpacing: 0.5,
-    },
-    filterToggleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 7,
-      paddingVertical: 5,
-      paddingHorizontal: 8,
-      borderWidth: 1.5,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-    },
-    filterToggleRowActive: {
-      borderColor: shell.orangeAccent,
-    },
-    checkboxBox: {
-      width: 15,
-      height: 15,
-      borderWidth: 1.6,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.inputBg,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    checkboxBoxChecked: {
-      backgroundColor: shell.accentFill,
-      borderColor: shell.accentFill,
-    },
-    checkboxMark: {
-      fontSize: 10,
-      fontWeight: '900',
-      color: shell.accentText,
-      lineHeight: 12,
-    },
-    filterToggleText: {
-      fontSize: 10,
-      fontWeight: '800',
-      color: shell.textPrimary,
-      letterSpacing: 0.4,
     },
     errorBanner: {
       marginHorizontal: 12,
@@ -511,54 +447,6 @@ function createStyles(shell: ShellTheme) {
       padding: 12,
       gap: 10,
     },
-    levelCard: {
-      backgroundColor: shell.surface,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      padding: 10,
-    },
-    levelCardCompleted: {
-      borderLeftWidth: 6,
-      borderLeftColor: shell.successBadgeBg,
-    },
-    cardTopRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-    },
-    cardInfoCol: {
-      flex: 1,
-      gap: 3,
-    },
-    titleAndBadgeRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexWrap: 'wrap',
-      gap: 6,
-    },
-    cardTitleText: {
-      flexShrink: 1,
-      fontSize: 14,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.3,
-    },
-    completedBadge: {
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      backgroundColor: shell.successBadgeBg,
-    },
-    completedBadgeText: {
-      fontSize: 9,
-      fontWeight: '900',
-      color: BOARD_COLORS.white,
-      letterSpacing: 0.5,
-    },
-    cardMetaText: {
-      fontSize: 11,
-      fontWeight: '600',
-      color: shell.textSecondary,
-    },
     statsRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -571,7 +459,7 @@ function createStyles(shell: ShellTheme) {
       alignItems: 'center',
       gap: 4,
     },
-    likesStatText: {
+    statText: {
       fontSize: 10,
       fontWeight: '800',
       color: shell.textSecondary,
@@ -580,11 +468,8 @@ function createStyles(shell: ShellTheme) {
     likesStatTextActive: {
       color: shell.orangeAccent,
     },
-    brokenIndicatorText: {
-      fontSize: 10,
-      fontWeight: '800',
-      color: shell.dangerText,
-      letterSpacing: 0.3,
+    completionsStatTextActive: {
+      color: shell.successText,
     },
   });
 }

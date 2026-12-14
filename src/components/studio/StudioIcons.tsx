@@ -580,10 +580,38 @@ export const HeartIcon: React.FC<{
   </Svg>
 );
 
-export const BrokenFlagIcon: React.FC<{
+/** Геометрическая иконка галочки в квадрате в стиле Swiss для счётчика уникальных прохождений. */
+export const CompletionsIcon: React.FC<{
+  readonly color?: string;
+  readonly filled?: boolean;
+  readonly size?: number;
+}> = ({ color = BOARD_COLORS.ink, filled = false, size = 13 }) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Rect
+      x={2}
+      y={2}
+      width={12}
+      height={12}
+      fill={filled ? color : 'none'}
+      stroke={color}
+      strokeWidth={1.6}
+    />
+    <Path
+      d="M4.8 8.3 L7.1 10.6 L11.4 5.6"
+      fill="none"
+      stroke={filled ? BOARD_COLORS.white : color}
+      strokeWidth={1.8}
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    />
+  </Svg>
+);
+
+/** Иконка предупреждения в стиле Swiss для повреждённых или недоступных облачных карт. */
+export const AlertTriangleIcon: React.FC<{
   readonly color?: string;
   readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 13 }) => (
+}> = ({ color = BOARD_COLORS.ink, size = 14 }) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Polygon
       points="8,2 14.5,13.5 1.5,13.5"

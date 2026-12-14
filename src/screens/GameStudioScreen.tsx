@@ -7,11 +7,11 @@ import { IsoBoard } from '../components/board/IsoBoard';
 import { AchievementsModal } from '../components/studio/AchievementsModal';
 import { AppMenuModal } from '../components/studio/AppMenuModal';
 import { AppSettingsModal } from '../components/studio/AppSettingsModal';
-import { ConfirmBrokenModal } from '../components/studio/ConfirmBrokenModal';
 import { DeepLinkLoadingModal } from '../components/studio/DeepLinkLoadingModal';
 import { EditPalette } from '../components/studio/EditPalette';
 import { ImportLevelModal } from '../components/studio/ImportLevelModal';
 import { LegalDocumentModal } from '../components/studio/LegalDocumentModal';
+import { LevelRenderErrorBoundary } from '../components/studio/LevelRenderErrorBoundary';
 import { LevelSettingsModal } from '../components/studio/LevelSettingsModal';
 import { LevelsHubModal } from '../components/studio/LevelsHubModal';
 import { OutcomeCard, PlayDeck } from '../components/studio/PlayDeck';
@@ -30,7 +30,7 @@ const VICTORY_OUTCOME_DELAY_MS = 950;
  * а после перехода в сессию/редактор открывает меню и все модальные окна поверх текущего контекста.
  */
 export const GameStudioScreen: React.FC = () => {
-  const { shellTheme } = useAppPreferences();
+  const { shellTheme, t } = useAppPreferences();
   const studio = useGameStudio();
   const boardData =
     studio.mode === 'PLAY' ? studio.gameState : studio.editorLevel;
@@ -89,14 +89,6 @@ export const GameStudioScreen: React.FC = () => {
     (studio.gameState.status === 'DEFEAT' ||
       (isPlayVictory && victoryOutcomeVisible));
 
-  // Кнопка «Непроходимо» доступна строго для оригинальной (несохранённой локально) карты сообщества
-  const showHeaderReportBroken =
-    studio.mode === 'PLAY' &&
-    studio.levelSource === 'community' &&
-    studio.isActiveCommunityLevel &&
-    studio.isCommunityUnsaved &&
-    studio.gameState.status !== 'VICTORY';
-
   return (
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: shellTheme.bg }]}
@@ -134,8 +126,6 @@ export const GameStudioScreen: React.FC = () => {
             isCampaignLevel={studio.isCampaignLevel}
             isCommunityLevel={studio.isActiveCommunityLevel}
             isCommunityUnsaved={studio.isCommunityUnsaved}
-            showReportBrokenBtn={showHeaderReportBroken}
-            isBrokenReported={studio.isActiveCommunityBrokenReported}
             onOpenAppMenu={studio.handleOpenAppMenu}
             onSwitchMode={studio.handleSwitchMode}
             onOpenCampaignStages={studio.handleOpenCampaignModal}
@@ -149,101 +139,113 @@ export const GameStudioScreen: React.FC = () => {
             }}
             onUndo={studio.handleUndo}
             onRestart={studio.handleRestart}
-            onRequestReportBroken={studio.handleRequestReportBroken}
             onOpenSettingsModal={studio.handleOpenSettingsModal}
           />
 
           <View style={styles.boardWrapper}>
-            <IsoBoard
-              mode={studio.mode}
-              levelKey={`${studio.currentLevelId}:${studio.manualResizeSeq}`}
-              exitSpawnKey={`${studio.currentLevelId}:${studio.playRoundSeq}`}
-              editOriginShift={studio.editOriginShift}
-              width={boardData.width}
-              height={boardData.height}
-              tiles={boardData.tiles}
-              edges={boardData.edges}
-              barriers={boardData.barriers}
-              spoolStands={boardData.spoolStands}
-              pressurePlates={boardData.pressurePlates}
-              playerStart={boardData.playerStart}
-              playerPos={
-                studio.mode === 'PLAY'
-                  ? studio.gameState.playerPos
-                  : studio.editorLevel.playerStart
-              }
-              exitPos={boardData.exitPos}
-              exitChannel={boardData.exitChannel}
-              crates={boardData.crates}
-              walls={boardData.walls}
-              monsters={boardData.monsters}
-              repeaters={
-                studio.mode === 'PLAY'
-                  ? studio.gameState.repeaters
-                  : studio.editorRepeaterNodes
-              }
-              portals={
-                studio.mode === 'PLAY'
-                  ? studio.gameState.portals
-                  : { orange: null, blue: null }
-              }
-              hasPortalGun={
-                studio.mode === 'PLAY' ? studio.gameState.hasPortalGun : false
-              }
-              portalGunPos={
-                studio.mode === 'PLAY'
-                  ? studio.gameState.portalGunPos
-                  : studio.editorLevel.portalGunPos
-              }
-              hasSpool={
-                studio.mode === 'PLAY' ? studio.gameState.hasSpool : true
-              }
-              spoolPos={
-                studio.mode === 'PLAY' ? studio.gameState.spoolPos : null
-              }
-              cablePath={
-                studio.mode === 'PLAY' ? studio.gameState.cablePath : []
-              }
-              cableJacks={
-                studio.mode === 'PLAY' ? studio.gameState.cableJacks : []
-              }
-              isVictory={isPlayVictory}
-              victoryStandPos={victoryStandPos}
-              selectedPortalColor={
-                studio.mode === 'PLAY' ? studio.selectedPortalColor : null
-              }
-              validPortalTargets={studio.validPortalTargets}
-              activeEditorTool={studio.activeEditorTool}
-              onSwipeDirection={studio.handleSwipeDirection}
-              onTapCell={studio.handleTapCell}
-              onTapOutsideCell={studio.handleTapOutsideCellInPlay}
-              onLongPressCell={studio.handleLongPressCell}
-              onToggleEdge={studio.handleToggleEdge}
-            />
+            <LevelRenderErrorBoundary
+              resetKey={`${studio.currentLevelId}:${studio.playRoundSeq}:${studio.mode}`}
+              shellTheme={shellTheme}
+              title={t.levelErrorBoundary.title}
+              description={t.levelErrorBoundary.description}
+              primaryActionLabel={t.levelErrorBoundary.backToCatalogBtn}
+              onPrimaryAction={() => {
+                if (studio.isActiveCommunityLevel) {
+                  studio.handleOpenCommunityModal();
+                } else {
+                  void studio.handleOpenLevelsModal();
+                }
+              }}
+              secondaryActionLabel={t.levelErrorBoundary.openMenuBtn}
+              onSecondaryAction={studio.handleOpenAppMenu}
+            >
+              <IsoBoard
+                mode={studio.mode}
+                levelKey={`${studio.currentLevelId}:${studio.manualResizeSeq}`}
+                exitSpawnKey={`${studio.currentLevelId}:${studio.playRoundSeq}`}
+                editOriginShift={studio.editOriginShift}
+                width={boardData.width}
+                height={boardData.height}
+                tiles={boardData.tiles}
+                edges={boardData.edges}
+                barriers={boardData.barriers}
+                spoolStands={boardData.spoolStands}
+                pressurePlates={boardData.pressurePlates}
+                playerStart={boardData.playerStart}
+                playerPos={
+                  studio.mode === 'PLAY'
+                    ? studio.gameState.playerPos
+                    : studio.editorLevel.playerStart
+                }
+                exitPos={boardData.exitPos}
+                exitChannel={boardData.exitChannel}
+                crates={boardData.crates}
+                walls={boardData.walls}
+                monsters={boardData.monsters}
+                repeaters={
+                  studio.mode === 'PLAY'
+                    ? studio.gameState.repeaters
+                    : studio.editorRepeaterNodes
+                }
+                portals={
+                  studio.mode === 'PLAY'
+                    ? studio.gameState.portals
+                    : { orange: null, blue: null }
+                }
+                hasPortalGun={
+                  studio.mode === 'PLAY' ? studio.gameState.hasPortalGun : false
+                }
+                portalGunPos={
+                  studio.mode === 'PLAY'
+                    ? studio.gameState.portalGunPos
+                    : studio.editorLevel.portalGunPos
+                }
+                hasSpool={
+                  studio.mode === 'PLAY' ? studio.gameState.hasSpool : true
+                }
+                spoolPos={
+                  studio.mode === 'PLAY' ? studio.gameState.spoolPos : null
+                }
+                cablePath={
+                  studio.mode === 'PLAY' ? studio.gameState.cablePath : []
+                }
+                cableJacks={
+                  studio.mode === 'PLAY' ? studio.gameState.cableJacks : []
+                }
+                isVictory={isPlayVictory}
+                victoryStandPos={victoryStandPos}
+                selectedPortalColor={
+                  studio.mode === 'PLAY' ? studio.selectedPortalColor : null
+                }
+                validPortalTargets={studio.validPortalTargets}
+                activeEditorTool={studio.activeEditorTool}
+                onSwipeDirection={studio.handleSwipeDirection}
+                onTapCell={studio.handleTapCell}
+                onTapOutsideCell={studio.handleTapOutsideCellInPlay}
+                onLongPressCell={studio.handleLongPressCell}
+                onToggleEdge={studio.handleToggleEdge}
+              />
+            </LevelRenderErrorBoundary>
 
             {showOutcomeCard && (
-                <OutcomeCard
-                  gameState={studio.gameState}
-                  isCampaignLevel={studio.isCampaignLevel}
-                  hasNextCampaignStage={studio.hasNextCampaignStage}
-                  isCommunityLevel={studio.isActiveCommunityLevel}
-                  isCommunityUnsaved={studio.isCommunityUnsaved}
-                  communityLikesCount={studio.activeCommunityLikesCount}
-                  isCommunityLiked={studio.isActiveCommunityLiked}
-                  isCommunityBrokenReported={
-                    studio.isActiveCommunityBrokenReported
-                  }
-                  isVotingCommunity={studio.isVotingCommunity}
-                  onUndo={studio.handleUndo}
-                  onRestart={studio.handleRestart}
-                  onNextCampaignStage={studio.handleNextCampaignStage}
-                  onOpenCampaignStages={studio.handleOpenCampaignModal}
-                  onEdit={() => studio.handleSwitchMode('EDIT')}
-                  onSaveCommunityCopy={studio.handleSaveCommunityCopy}
-                  onLikeCommunityLevel={studio.handleLikeActiveCommunityLevel}
-                  onRequestReportBroken={studio.handleRequestReportBroken}
-                />
-              )}
+              <OutcomeCard
+                gameState={studio.gameState}
+                isCampaignLevel={studio.isCampaignLevel}
+                hasNextCampaignStage={studio.hasNextCampaignStage}
+                isCommunityLevel={studio.isActiveCommunityLevel}
+                isCommunityUnsaved={studio.isCommunityUnsaved}
+                communityLikesCount={studio.activeCommunityLikesCount}
+                isCommunityLiked={studio.isActiveCommunityLiked}
+                isVotingCommunity={studio.isVotingCommunity}
+                onUndo={studio.handleUndo}
+                onRestart={studio.handleRestart}
+                onNextCampaignStage={studio.handleNextCampaignStage}
+                onOpenCampaignStages={studio.handleOpenCampaignModal}
+                onEdit={() => studio.handleSwitchMode('EDIT')}
+                onSaveCommunityCopy={studio.handleSaveCommunityCopy}
+                onLikeCommunityLevel={studio.handleLikeActiveCommunityLevel}
+              />
+            )}
           </View>
 
           {studio.mode === 'PLAY' ? (
@@ -306,13 +308,11 @@ export const GameStudioScreen: React.FC = () => {
         onDeleteStoredLevel={studio.handleDeleteStoredLevel}
         communityLevels={studio.displayedCommunityLevels}
         communitySortMode={studio.communitySortMode}
-        hideProblematic={studio.hideProblematicLevels}
         isCommunityLoading={studio.isCommunityLoading}
         communityErrorCode={studio.communityErrorCode}
         completedCommunityIds={studio.completedCommunityIds}
         likedCommunityIds={studio.likedCommunityIds}
         onChangeCommunitySortMode={studio.handleChangeCommunitySortMode}
-        onToggleHideProblematic={studio.handleToggleHideProblematic}
         onRefreshCommunity={() => {
           void studio.loadCommunityCatalog();
         }}
@@ -367,15 +367,6 @@ export const GameStudioScreen: React.FC = () => {
         errorCode={studio.deepLinkErrorCode}
         onRetry={studio.handleRetryDeepLink}
         onClose={studio.handleCloseDeepLinkModal}
-      />
-
-      <ConfirmBrokenModal
-        visible={studio.confirmBrokenModalOpen}
-        levelTitle={studio.currentTitle}
-        isSubmitting={studio.isReportingBroken}
-        errorCode={studio.confirmBrokenErrorCode}
-        onCancel={() => studio.setConfirmBrokenModalOpen(false)}
-        onConfirm={studio.handleConfirmReportBroken}
       />
 
       <ShareLevelModal

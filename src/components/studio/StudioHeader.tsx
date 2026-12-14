@@ -9,7 +9,6 @@ import {
 import { CHANNEL_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
 import {
-  BrokenFlagIcon,
   FolderListIcon,
   GearIcon,
   MenuBurgerIcon,
@@ -48,8 +47,6 @@ export interface StudioHeaderProps {
   readonly isCampaignLevel: boolean;
   readonly isCommunityLevel: boolean;
   readonly isCommunityUnsaved: boolean;
-  readonly showReportBrokenBtn: boolean;
-  readonly isBrokenReported: boolean;
   readonly onOpenAppMenu: () => void;
   readonly onSwitchMode: (mode: StudioMode) => void;
   readonly onOpenCampaignStages: () => void;
@@ -59,7 +56,6 @@ export interface StudioHeaderProps {
   readonly onShareLevel: () => void;
   readonly onUndo: () => void;
   readonly onRestart: () => void;
-  readonly onRequestReportBroken: () => void;
   readonly onOpenSettingsModal: () => void;
 }
 
@@ -85,8 +81,6 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   isCampaignLevel,
   isCommunityLevel,
   isCommunityUnsaved,
-  showReportBrokenBtn,
-  isBrokenReported,
   onOpenAppMenu,
   onSwitchMode,
   onOpenCampaignStages,
@@ -96,7 +90,6 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onShareLevel,
   onUndo,
   onRestart,
-  onRequestReportBroken,
   onOpenSettingsModal,
 }) => {
   const { shellTheme, t } = useAppPreferences();
@@ -333,35 +326,6 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             >
               <Text style={styles.smallActionText}>↻</Text>
             </Pressable>
-
-            {showReportBrokenBtn && (
-              <Pressable
-                disabled={isBrokenReported}
-                onPress={onRequestReportBroken}
-                style={({ pressed }) => [
-                  styles.reportBrokenBtn,
-                  isBrokenReported && styles.smallActionBtnDisabled,
-                  pressed && !isBrokenReported && styles.btnPressed,
-                ]}
-              >
-                <BrokenFlagIcon
-                  color={
-                    isBrokenReported
-                      ? shellTheme.textDisabled
-                      : shellTheme.dangerText
-                  }
-                  size={11}
-                />
-                <Text
-                  style={[
-                    styles.reportBrokenText,
-                    isBrokenReported && styles.smallActionTextDisabled,
-                  ]}
-                >
-                  {t.header.reportBrokenShort(isBrokenReported)}
-                </Text>
-              </Pressable>
-            )}
           </View>
         ) : (
           <View style={styles.editSubActions}>
@@ -579,22 +543,6 @@ function createStyles(shell: ShellTheme) {
     },
     smallActionTextDisabled: {
       color: shell.textDisabled,
-    },
-    reportBrokenBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingVertical: 5,
-      paddingHorizontal: 7,
-      borderWidth: 1.5,
-      borderColor: shell.dangerText,
-      backgroundColor: shell.dangerSurface,
-    },
-    reportBrokenText: {
-      fontSize: 9.5,
-      fontWeight: '900',
-      color: shell.dangerText,
-      letterSpacing: 0.3,
     },
     toastAnchor: {
       height: 0,

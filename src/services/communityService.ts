@@ -5,9 +5,16 @@ import {
   LevelData,
 } from '../types/game';
 import {
+  MAX_GRID_SIZE,
+  createGameStateFromLevel,
   cropLevelToUsedBounds,
+  decodeBase64ToUtf8,
   decodeLevel,
   encodeLevel,
+  hasTile,
+  isInBounds,
+  parseEdgeKey,
+  samePos,
   validateLevelForPlay,
 } from '../core';
 import {
@@ -21,6 +28,12 @@ export const COMMUNITY_LEVELS_TABLE = 'community_levels';
 
 /** Префикс внутренних deep-link ссылок на уровни комьюнити. */
 export const COMMUNITY_DEEP_LINK_PREFIX = 'cablivery://community/';
+
+/** Допустимые границы сетки облачной карты (`2..20`) при валидации записей из БД. */
+export const CLOUD_LEVEL_MIN_GRID = 2;
+export const CLOUD_LEVEL_MAX_GRID = MAX_GRID_SIZE;
+/** Защита от чрезмерно длинных/битых строк `level_code`, способных повесить декодер. */
+const MAX_CLOUD_LEVEL_CODE_LENGTH = 32_768;
 
 /** Формирует внутреннюю ссылку вида `cablivery://community/<id>` для системного меню Share. */
 export function buildCommunityLevelDeepLink(levelId: string): string {
@@ -50,21 +63,12 @@ export function parseCommunityLevelDeepLink(
   }
 }
 
-/** Список актуальных колонок `public.community_levels` (без удалённой колонки `title`). */
+/** Список актуальных колонок `public.community_levels`. */
 const COMMUNITY_SELECT_COLUMNS =
-  'id, level_number, level_code, grid_cols, grid_rows, likes_count, broken_reports_count, created_at';
+  'id, level_number, level_code, grid_cols, grid_rows, likes_count, completions_count, created_at';
 
-/**
- * Порог жалоб «непроходимо», начиная с которого фильтр «Скрыть проблемные» отсеивает карту.
- * Прежний порог 5 был недостижим для малого каталога: карты с реальными жалобами оставались
- * в выдаче, и переключатель выглядел неработающим.
- */
-export const PROBLEMATIC_REPORTS_THRESHOLD = 1;
-
-/** Ключи `AsyncStorage` для локального учёта голосов и пройденных карт комьюнити на устройстве. */
+/** Ключи `AsyncStorage` для локального учёта лайков и пройденных карт комьюнити на устройстве. */
 export const LIKED_LEVELS_STORAGE_KEY = '@cablivery_liked_levels';
-export const REPORTED_BROKEN_LEVELS_STORAGE_KEY =
-  '@cablivery_reported_broken_levels';
 export const COMPLETED_LEVELS_STORAGE_KEY = '@cablivery_completed_levels';
 
 interface CommunityLevelRow {
@@ -74,39 +78,23 @@ interface CommunityLevelRow {
   readonly grid_cols: number;
   readonly grid_rows: number;
   readonly likes_count: number;
-  readonly broken_reports_count: number;
+  readonly completions_count?: number | string | null;
   readonly created_at: string;
 }
 
 export interface CommunityVoteState {
   readonly likedLevelIds: ReadonlySet<string>;
-  readonly reportedBrokenLevelIds: ReadonlySet<string>;
   readonly completedLevelIds: ReadonlySet<string>;
 }
 
 /**
- * Формула рейтинга карты для вкладки «Топ» (дизлайков нет, каждая жалоба о непроходимости
- * штрафует рейтинг с весом 4, чтобы сломанные уровни опускались вниз выдачи).
+ * Рейтинг карты для вкладки «Топ»: сумма лайков и уникальных прохождений (`likesCount + completionsCount`).
  */
 export function computeCommunityScore(
   likesCount: number,
-  brokenReportsCount: number,
+  completionsCount: number,
 ): number {
-  return likesCount - brokenReportsCount * 4;
-}
-
-/**
- * Определяет, считается ли уровень «проблемным» для пользовательского фильтра:
- * есть хотя бы `PROBLEMATIC_REPORTS_THRESHOLD` пометок «непроходимо», и жалоб больше, чем лайков.
- */
-export function isProblematicCommunityLevel(
-  likesCount: number,
-  brokenReportsCount: number,
-): boolean {
-  return (
-    brokenReportsCount >= PROBLEMATIC_REPORTS_THRESHOLD &&
-    likesCount < brokenReportsCount
-  );
+  return likesCount + completionsCount;
 }
 
 function parseTimestamp(iso: string): number {
@@ -123,6 +111,45 @@ function parseLevelNumber(raw: unknown): number | null {
     return null;
   }
   return Math.floor(parsed);
+}
+
+function parseNonNegativeInt(raw: unknown): number {
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return 0;
+  }
+  return Math.floor(parsed);
+}
+
+function isValidGridDim(val: unknown): val is number {
+  return (
+    typeof val === 'number' &&
+    Number.isInteger(val) &&
+    val >= CLOUD_LEVEL_MIN_GRID &&
+    val <= CLOUD_LEVEL_MAX_GRID
+  );
+}
+
+function isIntTupleInBounds(
+  tuple: unknown,
+  width: number,
+  height: number,
+): boolean {
+  if (!Array.isArray(tuple) || tuple.length < 2) {
+    return false;
+  }
+  const x = tuple[0];
+  const y = tuple[1];
+  return (
+    typeof x === 'number' &&
+    typeof y === 'number' &&
+    Number.isInteger(x) &&
+    Number.isInteger(y) &&
+    x >= 0 &&
+    x < width &&
+    y >= 0 &&
+    y < height
+  );
 }
 
 /**
@@ -147,36 +174,160 @@ export function formatCommunityLevelLabel(
 }
 
 /**
- * Чистая детерминированная фильтрация и сортировка загруженных карт комьюнити.
- * Вынесена на клиентскую сторону поверх выборки PostgREST, так как выражение
- * `likes_count - broken_reports_count * 4`, фильтр «Избранное» по локальным `likedLevelIds`
- * и сравнение двух колонок `likes_count < broken_reports_count` не поддерживаются стандартными
- * query-параметрами `.order()` / `.lt()` без вычисляемых колонок в БД.
+ * Безопасная строгая валидация облачного `level_code` и структуры уровня в `try / catch`.
+ *
+ * Почему недостаточно одного `decodeLevel`:
+ * `sanitizeLevelData` внутри `decodeLevel` мягко зажимает размеры и отбрасывает битые объекты,
+ * чтобы не ломать ручной ввод. Для облачной БД требуется строгий контроль:
+ * - размеры сетки в диапазоне `2..20` (как в payload `w/h`, так и после обрезки);
+ * - целочисленные координаты в пределах поля для всех плиток, старта, выхода и сущностей;
+ * - наличие обязательных элементов (`playerStart`, `exitPos` на плитках, не совпадают);
+ * - контрольный запуск `createGameStateFromLevel` без исключений.
+ */
+export function validateCloudLevelCode(
+  levelCode: unknown,
+  rowGridCols?: unknown,
+  rowGridRows?: unknown,
+): { readonly ok: true; readonly data: LevelData } | { readonly ok: false } {
+  try {
+    if (
+      typeof levelCode !== 'string' ||
+      levelCode.trim().length === 0 ||
+      levelCode.length > MAX_CLOUD_LEVEL_CODE_LENGTH
+    ) {
+      return { ok: false };
+    }
+
+    // Если в строке БД переданы `grid_cols`/`grid_rows`, сразу проверяем диапазон `2..20`
+    if (rowGridCols !== undefined && rowGridCols !== null) {
+      const cols = Number(rowGridCols);
+      if (!isValidGridDim(cols)) {
+        return { ok: false };
+      }
+    }
+    if (rowGridRows !== undefined && rowGridRows !== null) {
+      const rows = Number(rowGridRows);
+      if (!isValidGridDim(rows)) {
+        return { ok: false };
+      }
+    }
+
+    // Проверяем сырой JSON до мягкого санитайзера, чтобы отловить подменённые размеры и координаты
+    const trimmed = levelCode.trim();
+    const prefixMatch = trimmed.match(/^CABLIVERY:([A-Za-z0-9+/=_-]+)$/);
+    if (!prefixMatch || !prefixMatch[1]) {
+      return { ok: false };
+    }
+
+    const jsonStr = decodeBase64ToUtf8(prefixMatch[1]);
+    const parsed: unknown = JSON.parse(jsonStr);
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false };
+    }
+    const obj = parsed as Record<string, unknown>;
+    if (obj.v !== 1 || !isValidGridDim(obj.w) || !isValidGridDim(obj.h)) {
+      return { ok: false };
+    }
+    const rawW = obj.w;
+    const rawH = obj.h;
+
+    if (!Array.isArray(obj.t) || obj.t.length < 2 || obj.t.length > rawW * rawH) {
+      return { ok: false };
+    }
+    for (const tileTuple of obj.t) {
+      if (!isIntTupleInBounds(tileTuple, rawW, rawH)) {
+        return { ok: false };
+      }
+    }
+    if (
+      !isIntTupleInBounds(obj.p, rawW, rawH) ||
+      !isIntTupleInBounds(obj.x, rawW, rawH)
+    ) {
+      return { ok: false };
+    }
+
+    const decoded = decodeLevel(trimmed);
+    const playCheck = validateLevelForPlay(decoded.data);
+    if (!playCheck.valid) {
+      return { ok: false };
+    }
+
+    const cropped = cropLevelToUsedBounds(decoded.data);
+    if (!isValidGridDim(cropped.width) || !isValidGridDim(cropped.height)) {
+      return { ok: false };
+    }
+    if (
+      !cropped.playerStart ||
+      !cropped.exitPos ||
+      !isInBounds(cropped.playerStart, cropped.width, cropped.height) ||
+      !isInBounds(cropped.exitPos, cropped.width, cropped.height) ||
+      !hasTile(cropped.tiles, cropped.playerStart) ||
+      !hasTile(cropped.tiles, cropped.exitPos) ||
+      samePos(cropped.playerStart, cropped.exitPos)
+    ) {
+      return { ok: false };
+    }
+
+    for (const tile of cropped.tiles) {
+      if (
+        !Number.isInteger(tile.x) ||
+        !Number.isInteger(tile.y) ||
+        !isInBounds(tile, cropped.width, cropped.height)
+      ) {
+        return { ok: false };
+      }
+    }
+    for (const edgeKey of cropped.edges) {
+      const pair = parseEdgeKey(edgeKey);
+      if (
+        !pair ||
+        !isInBounds(pair[0], cropped.width, cropped.height) ||
+        !isInBounds(pair[1], cropped.width, cropped.height)
+      ) {
+        return { ok: false };
+      }
+    }
+
+    // Контрольная инициализация игрового состояния: ловит любые структурные аномалии до рендера
+    const testState = createGameStateFromLevel(cropped);
+    if (!testState || testState.tiles.length < 2) {
+      return { ok: false };
+    }
+
+    return { ok: true, data: cropped };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * Повторно проверяет облачную запись перед открытием предпросмотра или запуском раунда `PLAY`.
+ */
+export function validateCloudLevelForOpen(
+  item: Pick<CommunityLevel, 'isValid' | 'levelCode' | 'gridCols' | 'gridRows'>,
+): { readonly ok: true; readonly data: LevelData } | { readonly ok: false } {
+  if (!item.isValid) {
+    return { ok: false };
+  }
+  return validateCloudLevelCode(item.levelCode, item.gridCols, item.gridRows);
+}
+
+/**
+ * Чистая детерминированная фильтрация и сортировка загруженных карт комьюнити:
+ * - `NEW`: по дате добавления (`created_at desc`, при равенстве — `level_number desc`);
+ * - `TOP`: по сумме лайков и уникальных прохождений (`likesCount + completionsCount` desc,
+ *   при равенстве — `created_at desc`);
+ * - `FAVORITES`: только лайкнутые на текущем устройстве (`likedLevelIds`), по дате добавления.
  */
 export function sortAndFilterCommunityLevels(
   levels: readonly CommunityLevel[],
   sortMode: CommunitySortMode,
-  hideProblematic: boolean,
-  locallyReportedIds?: ReadonlySet<string>,
   likedLevelIds?: ReadonlySet<string>,
 ): CommunityLevel[] {
-  let filtered =
+  const filtered =
     sortMode === 'FAVORITES'
       ? levels.filter((item) => likedLevelIds?.has(item.id) ?? false)
       : [...levels];
-
-  // Карту, которую пользователь сам пометил «непроходимо», скрываем сразу: серверный счётчик
-  // обновится только при следующей загрузке каталога, а владелец жалобы уже вынес вердикт.
-  if (hideProblematic) {
-    filtered = filtered.filter(
-      (item) =>
-        !locallyReportedIds?.has(item.id) &&
-        !isProblematicCommunityLevel(
-          item.likesCount,
-          item.brokenReportsCount,
-        ),
-    );
-  }
 
   filtered.sort((a, b) => {
     if (sortMode === 'TOP' && b.score !== a.score) {
@@ -193,59 +344,68 @@ export function sortAndFilterCommunityLevels(
 function mapRowToCommunityLevel(row: CommunityLevelRow): CommunityLevel | null {
   if (
     !row ||
-    (typeof row.id !== 'string' && typeof row.id !== 'number') ||
-    typeof row.level_code !== 'string'
+    (typeof row.id !== 'string' && typeof row.id !== 'number')
   ) {
     return null;
   }
 
-  try {
-    const decoded = decodeLevel(row.level_code);
-    const check = validateLevelForPlay(decoded.data);
-    if (!check.valid) {
-      return null;
-    }
+  const levelNumber = parseLevelNumber(row.level_number);
+  const likesCount = parseNonNegativeInt(row.likes_count);
+  const completionsCount = parseNonNegativeInt(row.completions_count);
+  const createdAt =
+    typeof row.created_at === 'string' && row.created_at
+      ? row.created_at
+      : new Date(0).toISOString();
+  const rawCode = typeof row.level_code === 'string' ? row.level_code : '';
 
-    const croppedData = cropLevelToUsedBounds(decoded.data);
-    const levelNumber = parseLevelNumber(row.level_number);
-    const likesCount = Math.max(0, Math.floor(Number(row.likes_count) || 0));
-    const brokenReportsCount = Math.max(
-      0,
-      Math.floor(Number(row.broken_reports_count) || 0),
-    );
-    const gridCols = croppedData.width;
-    const gridRows = croppedData.height;
+  const validation = validateCloudLevelCode(
+    rawCode,
+    row.grid_cols,
+    row.grid_rows,
+  );
 
+  if (validation.ok) {
     return {
       id: String(row.id),
       rpcId: row.id,
       levelNumber,
-      levelCode: row.level_code,
-      levelData: croppedData,
-      gridCols,
-      gridRows,
+      levelCode: rawCode,
+      levelData: validation.data,
+      isValid: true,
+      gridCols: validation.data.width,
+      gridRows: validation.data.height,
       likesCount,
-      brokenReportsCount,
-      score: computeCommunityScore(likesCount, brokenReportsCount),
-      createdAt:
-        typeof row.created_at === 'string' && row.created_at
-          ? row.created_at
-          : new Date(0).toISOString(),
+      completionsCount,
+      score: computeCommunityScore(likesCount, completionsCount),
+      createdAt,
     };
-  } catch {
-    return null;
   }
+
+  // Повреждённую запись не роняем — помечаем `isValid: false`, чтобы в списке/превью
+  // заблокировать запуск и показать понятную ошибку с безопасным выходом.
+  return {
+    id: String(row.id),
+    rpcId: row.id,
+    levelNumber,
+    levelCode: rawCode,
+    levelData: null,
+    isValid: false,
+    gridCols: parseNonNegativeInt(row.grid_cols),
+    gridRows: parseNonNegativeInt(row.grid_rows),
+    likesCount,
+    completionsCount,
+    score: computeCommunityScore(likesCount, completionsCount),
+    createdAt,
+  };
 }
 
 /** Загружает каталог уровней из `public.community_levels` с порядковыми номерами `level_number` из БД. */
 export async function fetchCommunityLevels(options?: {
   readonly sortMode?: CommunitySortMode;
-  readonly hideProblematic?: boolean;
   readonly limit?: number;
   readonly includeIds?: readonly string[];
 }): Promise<CommunityLevel[]> {
   const sortMode = options?.sortMode ?? 'NEW';
-  const hideProblematic = options?.hideProblematic ?? false;
   const limit = options?.limit ?? 120;
 
   try {
@@ -257,10 +417,14 @@ export async function fetchCommunityLevels(options?: {
     if (sortMode === 'TOP') {
       query = query
         .order('likes_count', { ascending: false })
-        .order('level_number', { ascending: false })
+        .order('completions_count', { ascending: false })
+        .order('created_at', { ascending: false })
         .limit(Math.max(limit, 200));
     } else {
-      query = query.order('level_number', { ascending: false }).limit(limit);
+      query = query
+        .order('created_at', { ascending: false })
+        .order('level_number', { ascending: false })
+        .limit(limit);
     }
 
     const { data, error } = await query;
@@ -297,7 +461,6 @@ export async function fetchCommunityLevels(options?: {
     return sortAndFilterCommunityLevels(
       Array.from(mappedById.values()),
       sortMode,
-      hideProblematic,
     );
   } catch (err) {
     throw classifySupabaseError(err);
@@ -306,6 +469,8 @@ export async function fetchCommunityLevels(options?: {
 
 /**
  * Загружает одну карту комьюнити по её первичному ключу `<id>` (для открытия по deep-link `cablivery://community/<id>`).
+ * Если запись не проходит строгую валидацию (`2..20`, координаты, обязательные элементы),
+ * выбрасывает `CommunityServiceError('CORRUPTED_LEVEL')` без падения приложения.
  */
 export async function fetchCommunityLevelById(
   levelId: string,
@@ -344,10 +509,10 @@ export async function fetchCommunityLevelById(
     }
 
     const mapped = mapRowToCommunityLevel(data as CommunityLevelRow);
-    if (!mapped) {
+    if (!mapped || !mapped.isValid || !mapped.levelData) {
       throw new CommunityServiceError(
-        'INVALID_LEVEL',
-        'Код уровня комьюнити повреждён',
+        'CORRUPTED_LEVEL',
+        'Код уровня комьюнити повреждён или содержит некорректную геометрию',
       );
     }
 
@@ -364,8 +529,8 @@ export interface PublishCommunityLevelInput {
 
 /**
  * Проверяет целостность и проходимость базовых точек уровня через `decodeLevel` + `validateLevelForPlay`,
- * обрезает внешние пустые поля, вычисляет `grid_cols` / `grid_rows` и публикует запись
- * в `public.community_levels` (порядковый номер `level_number` присваивается базой данных).
+ * обрезает внешние пустые поля, проверяет габариты `2..20` и публикует запись в `public.community_levels`
+ * с нулевыми счётчиками `likes_count: 0`, `completions_count: 0` (порядковый номер `level_number` задаёт БД).
  */
 export async function publishCommunityLevel(
   input: PublishCommunityLevelInput,
@@ -404,8 +569,20 @@ export async function publishCommunityLevel(
   // чтобы `grid_cols` / `grid_rows` и `level_code` в БД не содержали пользовательских строк.
   const croppedData = cropLevelToUsedBounds(decodedData);
   const canonicalCode = encodeLevel(croppedData);
-  const gridCols = croppedData.width;
-  const gridRows = croppedData.height;
+  const strictCheck = validateCloudLevelCode(
+    canonicalCode,
+    croppedData.width,
+    croppedData.height,
+  );
+  if (!strictCheck.ok) {
+    throw new CommunityServiceError(
+      'INVALID_LEVEL',
+      'Размер поля должен быть в пределах 2×2..20×20 с корректными стартом и выходом',
+    );
+  }
+
+  const gridCols = strictCheck.data.width;
+  const gridRows = strictCheck.data.height;
 
   try {
     const client = getSupabaseClient();
@@ -416,7 +593,7 @@ export async function publishCommunityLevel(
         grid_cols: gridCols,
         grid_rows: gridRows,
         likes_count: 0,
-        broken_reports_count: 0,
+        completions_count: 0,
       })
       .select(COMMUNITY_SELECT_COLUMNS)
       .single();
@@ -428,7 +605,7 @@ export async function publishCommunityLevel(
     const mapped = data
       ? mapRowToCommunityLevel(data as CommunityLevelRow)
       : null;
-    if (mapped) {
+    if (mapped && mapped.isValid) {
       return mapped;
     }
 
@@ -438,11 +615,12 @@ export async function publishCommunityLevel(
       rpcId: fallbackId,
       levelNumber: null,
       levelCode: canonicalCode,
-      levelData: croppedData,
+      levelData: strictCheck.data,
+      isValid: true,
       gridCols,
       gridRows,
       likesCount: 0,
-      brokenReportsCount: 0,
+      completionsCount: 0,
       score: 0,
       createdAt: new Date().toISOString(),
     };
@@ -452,12 +630,12 @@ export async function publishCommunityLevel(
 }
 
 // ============================================================================
-// Локальный учёт голосов в AsyncStorage с защитой от гонок и повторных кликов
+// Локальный учёт лайков и уникальных прохождений в AsyncStorage (защита от гонок)
 // ============================================================================
 
 let voteStorageQueue: Promise<unknown> = Promise.resolve();
 const inFlightLikeIds = new Set<string>();
-const inFlightBrokenIds = new Set<string>();
+const inFlightCompletionIds = new Set<string>();
 
 function runVoteSerialized<T>(op: () => Promise<T>): Promise<T> {
   const next = voteStorageQueue.then(op, op);
@@ -499,22 +677,56 @@ async function addIdToStoredSet(
   });
 }
 
-/** Читает из `AsyncStorage` множества лайкнутых, помеченных непроходимыми и пройденных карт комьюнити. */
+/** Читает из `AsyncStorage` множества лайкнутых и пройденных карт комьюнити. */
 export async function getCommunityVoteState(): Promise<CommunityVoteState> {
-  const [likedLevelIds, reportedBrokenLevelIds, completedLevelIds] =
-    await Promise.all([
-      readIdSet(LIKED_LEVELS_STORAGE_KEY),
-      readIdSet(REPORTED_BROKEN_LEVELS_STORAGE_KEY),
-      readIdSet(COMPLETED_LEVELS_STORAGE_KEY),
-    ]);
-  return { likedLevelIds, reportedBrokenLevelIds, completedLevelIds };
+  const [likedLevelIds, completedLevelIds] = await Promise.all([
+    readIdSet(LIKED_LEVELS_STORAGE_KEY),
+    readIdSet(COMPLETED_LEVELS_STORAGE_KEY),
+  ]);
+  return { likedLevelIds, completedLevelIds };
 }
 
-/** Сохраняет идентификатор пройденного уровня комьюнити в `completedLevelIds` (`AsyncStorage`). */
-export async function markCommunityLevelCompleted(
-  levelId: string,
-): Promise<ReadonlySet<string>> {
-  return addIdToStoredSet(COMPLETED_LEVELS_STORAGE_KEY, String(levelId));
+/**
+ * Фиксирует первую победу (`VICTORY`) на уровне комьюнити на текущем устройстве:
+ * записывает `id` в локальный список `completedLevelIds` и один раз вызывает
+ * `supabase.rpc('increment_level_completion', { p_level_id })`.
+ * При повторной победе на том же устройстве счётчик в БД не накручивается.
+ */
+export async function completeCommunityLevel(
+  target: Pick<CommunityLevel, 'id' | 'rpcId'>,
+): Promise<{
+  readonly alreadyCompleted: boolean;
+  readonly remoteIncremented: boolean;
+}> {
+  const normId = String(target.id);
+  if (inFlightCompletionIds.has(normId)) {
+    return { alreadyCompleted: true, remoteIncremented: false };
+  }
+
+  const existingCompleted = await readIdSet(COMPLETED_LEVELS_STORAGE_KEY);
+  if (existingCompleted.has(normId)) {
+    return { alreadyCompleted: true, remoteIncremented: false };
+  }
+
+  inFlightCompletionIds.add(normId);
+  try {
+    await addIdToStoredSet(COMPLETED_LEVELS_STORAGE_KEY, normId);
+    let remoteIncremented = false;
+    try {
+      const client = getSupabaseClient();
+      const { error } = await client.rpc('increment_level_completion', {
+        p_level_id: target.rpcId,
+      });
+      if (!error) {
+        remoteIncremented = true;
+      }
+    } catch {
+      // Отсутствие сети не мешает сохранить локальную отметку «Пройдено» на устройстве
+    }
+    return { alreadyCompleted: false, remoteIncremented };
+  } finally {
+    inFlightCompletionIds.delete(normId);
+  }
 }
 
 /**
@@ -550,41 +762,5 @@ export async function likeCommunityLevel(
     throw classifySupabaseError(err);
   } finally {
     inFlightLikeIds.delete(normId);
-  }
-}
-
-/**
- * Отправляет жалобу «Непроходимо» через RPC `report_level_broken({ p_level_id })`,
- * блокируя параллельные и повторные отправки с одного устройства через память и `AsyncStorage`.
- */
-export async function reportCommunityLevelBroken(
-  target: Pick<CommunityLevel, 'id' | 'rpcId'>,
-): Promise<{ readonly alreadyReported: boolean }> {
-  const normId = String(target.id);
-  if (inFlightBrokenIds.has(normId)) {
-    return { alreadyReported: true };
-  }
-
-  const existingReports = await readIdSet(REPORTED_BROKEN_LEVELS_STORAGE_KEY);
-  if (existingReports.has(normId)) {
-    return { alreadyReported: true };
-  }
-
-  inFlightBrokenIds.add(normId);
-  try {
-    const client = getSupabaseClient();
-    const { error } = await client.rpc('report_level_broken', {
-      p_level_id: target.rpcId,
-    });
-    if (error) {
-      throw classifySupabaseError(error);
-    }
-
-    await addIdToStoredSet(REPORTED_BROKEN_LEVELS_STORAGE_KEY, normId);
-    return { alreadyReported: false };
-  } catch (err) {
-    throw classifySupabaseError(err);
-  } finally {
-    inFlightBrokenIds.delete(normId);
   }
 }

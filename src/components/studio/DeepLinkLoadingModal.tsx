@@ -32,7 +32,11 @@ export const DeepLinkLoadingModal: React.FC<DeepLinkLoadingModalProps> = ({
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
-  const canRetry = !isLoading && Boolean(errorCode) && errorCode !== 'LEVEL_NOT_FOUND';
+  const canRetry =
+    !isLoading &&
+    Boolean(errorCode) &&
+    errorCode !== 'LEVEL_NOT_FOUND' &&
+    errorCode !== 'CORRUPTED_LEVEL';
 
   return (
     <ModalShell

@@ -51,7 +51,6 @@ export interface Translations {
     readonly levelParamsBtn: string;
     readonly saveCommunityShort: string;
     readonly campaignStagesShort: string;
-    readonly reportBrokenShort: (reported: boolean) => string;
   };
 
   readonly tools: Readonly<Record<EditorTool, ToolTranslation>>;
@@ -69,7 +68,6 @@ export interface Translations {
     readonly editBtn: string;
     readonly saveBtn: string;
     readonly likeBtn: (count: number, liked: boolean) => string;
-    readonly reportBrokenBtn: (reported: boolean) => string;
     readonly orangePortalTitle: string;
     readonly bluePortalTitle: string;
     readonly portalSelectedStatus: string;
@@ -179,7 +177,22 @@ export interface Translations {
   readonly levelPreviewModal: {
     readonly title: string;
     readonly playBtn: string;
+    readonly editBtn: string;
+    readonly sharePublishBtn: string;
+    readonly renameBtn: string;
+    readonly duplicateBtn: string;
+    readonly deleteBtn: string;
     readonly shareLinkBtn: string;
+    readonly corruptedTitle: string;
+    readonly corruptedDescription: string;
+    readonly backToListBtn: string;
+  };
+
+  readonly levelErrorBoundary: {
+    readonly title: string;
+    readonly description: string;
+    readonly backToCatalogBtn: string;
+    readonly openMenuBtn: string;
   };
 
   readonly deepLinkModal: {
@@ -253,7 +266,6 @@ export interface Translations {
     readonly sortNew: string;
     readonly sortTop: string;
     readonly sortFavorites: string;
-    readonly hideProblematicFilter: string;
     readonly publishCurrentBtn: string;
     readonly refreshA11y: string;
     readonly loadingText: string;
@@ -271,19 +283,11 @@ export interface Translations {
       readonly formattedDate: string;
     }) => string;
     readonly completedBadge: string;
+    readonly corruptedBadge: string;
+    readonly corruptedCardMeta: string;
     readonly likesStat: (count: number) => string;
-    readonly brokenBadge: (count: number) => string;
+    readonly completionsStat: (count: number) => string;
     readonly savedLocalTitle: (label: string) => string;
-  };
-
-  readonly confirmBrokenModal: {
-    readonly title: string;
-    readonly question: (levelTitle: string) => string;
-    readonly hint: string;
-    readonly cancelBtn: string;
-    readonly confirmBtn: string;
-    readonly submittingBtn: string;
-    readonly retryBtn: string;
   };
 
   readonly shareModal: {
@@ -348,7 +352,6 @@ export interface Translations {
     readonly communityErrors: Readonly<Record<CommunityErrorCode, string>>;
     readonly communityCopySaved: (title: string) => string;
     readonly autosavedToLibrary: string;
-    readonly thankYouForReport: string;
   };
 }
 
@@ -393,8 +396,6 @@ const RU_TRANSLATIONS: Translations = {
     levelParamsBtn: 'ПАРАМ.',
     saveCommunityShort: 'СОХР.',
     campaignStagesShort: 'ЭТАПЫ',
-    reportBrokenShort: (reported) =>
-      reported ? 'НЕПРОХ. ✓' : 'НЕПРОХОДИМО',
   },
 
   tools: {
@@ -459,8 +460,6 @@ const RU_TRANSLATIONS: Translations = {
     saveBtn: 'СОХРАНИТЬ',
     likeBtn: (count, liked) =>
       liked ? `ЛАЙК (${count}) ✓` : `ЛАЙК (${count})`,
-    reportBrokenBtn: (reported) =>
-      reported ? 'НЕПРОХОДИМО ✓' : 'НЕПРОХОДИМО',
     orangePortalTitle: 'ОРАНЖЕВЫЙ ПОРТАЛ',
     bluePortalTitle: 'СИНИЙ ПОРТАЛ',
     portalSelectedStatus: '● ВЫБРАН ДЛЯ ВЫСТРЕЛА',
@@ -614,7 +613,7 @@ const RU_TRANSLATIONS: Translations = {
       },
       {
         heading: '3. КАТАЛОГ КОМЬЮНИТИ И АНОНИМНЫЕ СЧЁТЧИКИ',
-        body: 'При просмотре каталога комьюнити, открытии карты по ссылке или публикации собственного уровня передаются и считываются только название карты, код структуры уровня CABLIVERY:..., размеры сетки, время публикации и обезличенные счётчики лайков и пометок о непроходимости без привязки к личности игрока.',
+        body: 'При просмотре каталога комьюнити, открытии карты по ссылке или публикации собственного уровня передаются и считываются только код структуры уровня CABLIVERY:..., размеры сетки, порядковый номер, время публикации и обезличенные счётчики лайков и прохождений без привязки к личности игрока.',
       },
       {
         heading: '4. ОБНОВЛЕНИЯ И КОНТАКТЫ РАЗРАБОТЧИКА',
@@ -636,7 +635,7 @@ const RU_TRANSLATIONS: Translations = {
       },
       {
         heading: '4. МОДЕРАЦИЯ И УДАЛЕНИЕ ЗАПИСЕЙ',
-        body: 'Администрация каталога вправе понижать в выдаче, скрывать фильтрами или удалять опубликованные записи уровней без предварительного уведомления при нарушении правил именования, техническом повреждении данных или накоплении подтверждённых отметок о непроходимости.',
+        body: 'Администрация каталога вправе скрывать или удалять опубликованные записи уровней без предварительного уведомления при нарушении правил сервиса или техническом повреждении данных уровня.',
       },
     ],
     closeBtn: 'ПОНЯТНО',
@@ -645,7 +644,24 @@ const RU_TRANSLATIONS: Translations = {
   levelPreviewModal: {
     title: 'CABLIVERY · ПРЕДПРОСМОТР',
     playBtn: 'ИГРАТЬ',
+    editBtn: 'РЕДАКТИРОВАТЬ',
+    sharePublishBtn: 'ЭКСПОРТ / ПУБЛ.',
+    renameBtn: 'ИМЯ',
+    duplicateBtn: 'КОПИЯ',
+    deleteBtn: 'УДАЛИТЬ',
     shareLinkBtn: 'ПОДЕЛИТЬСЯ ССЫЛКОЙ',
+    corruptedTitle: 'НЕКОРРЕКТНЫЙ УРОВЕНЬ',
+    corruptedDescription:
+      'Данные этого облачного уровня повреждены или не проходят проверку сетки (2×2..20×20). Запуск и предпросмотр заблокированы.',
+    backToListBtn: '← ВЕРНУТЬСЯ В СПИСОК',
+  },
+
+  levelErrorBoundary: {
+    title: 'СБОЙ ОТРИСОВКИ КАРТЫ',
+    description:
+      'Не удалось безопасно отобразить этот уровень. Вы можете вернуться в каталог уровней или открыть меню.',
+    backToCatalogBtn: 'В КАТАЛОГ',
+    openMenuBtn: 'МЕНЮ',
   },
 
   deepLinkModal: {
@@ -725,14 +741,13 @@ const RU_TRANSLATIONS: Translations = {
     sortNew: 'НОВЫЕ',
     sortTop: 'ТОП',
     sortFavorites: 'ИЗБРАННОЕ',
-    hideProblematicFilter: 'СКРЫТЬ ПРОБЛЕМНЫЕ',
     publishCurrentBtn: '+ ОПУБЛИКОВАТЬ',
     refreshA11y: 'Обновить список уровней сообщества',
     loadingText: 'ЗАГРУЗКА УРОВНЕЙ СООБЩЕСТВА...',
     retryBtn: '↻ ПОВТОРИТЬ',
     emptyListTitle: 'УРОВНЕЙ ПОКА НЕТ',
     emptyListSubtitle:
-      'Опубликуйте первый уровень в каталог или отключите фильтр проблемных карт',
+      'Опубликуйте первый уровень в каталог из своей библиотеки',
     emptyFavoritesTitle: 'НЕТ ИЗБРАННЫХ УРОВНЕЙ',
     emptyFavoritesSubtitle:
       'Поставьте лайк понравившемуся уровню сообщества после прохождения — он появится в этом разделе',
@@ -749,20 +764,11 @@ const RU_TRANSLATIONS: Translations = {
       (maxCable !== null ? ` · ≤${maxCable}м` : '') +
       ` · ${formattedDate}`,
     completedBadge: '✓ ПРОЙДЕНО',
+    corruptedBadge: 'ОШИБКА ДАННЫХ',
+    corruptedCardMeta: 'Уровень повреждён и не может быть запущен',
     likesStat: (count) => `ЛАЙКИ: ${count}`,
-    brokenBadge: (count) => `ЖАЛОБЫ: ${count}`,
+    completionsStat: (count) => `ПРОШЛИ: ${count}`,
     savedLocalTitle: (label) => `Уровень ${label}`,
-  },
-
-  confirmBrokenModal: {
-    title: 'CABLIVERY · НЕПРОХОДИМЫЙ УРОВЕНЬ',
-    question: (levelTitle) =>
-      `Вы действительно хотите пометить уровень «${levelTitle}» как непроходимый?`,
-    hint: 'Отметка поможет опустить некорректную карту в рейтинге комьюнити.',
-    cancelBtn: 'ОТМЕНА',
-    confirmBtn: 'ПОДТВЕРДИТЬ',
-    submittingBtn: 'ОТПРАВКА...',
-    retryBtn: '↻ ПОВТОРИТЬ',
   },
 
   shareModal: {
@@ -851,14 +857,15 @@ const RU_TRANSLATIONS: Translations = {
         'Уровень по этой ссылке не найден или был удалён из каталога комьюнити.',
       INVALID_TITLE: 'Введите название уровня (от 1 до 80 символов).',
       INVALID_LEVEL:
-        'Уровень должен содержать плитку пола, старт монтажника и сервер выхода.',
+        'Уровень должен содержать плитку пола (2×2..20×20), старт монтажника и сервер выхода.',
+      CORRUPTED_LEVEL:
+        'Этот облачный уровень повреждён или содержит некорректную структуру и не может быть открыт.',
       ALREADY_VOTED: 'Голос с этого устройства уже учтён.',
       SERVER_ERROR:
         'Не удалось выполнить запрос к серверу комьюнити. Попробуйте повторить.',
     },
     communityCopySaved: (title) => `Сохранено в «Мою библиотеку»: ${title}`,
     autosavedToLibrary: 'Изменения сохранены в библиотеку',
-    thankYouForReport: 'Отметка «Непроходимо» отправлена',
   },
 };
 
@@ -888,7 +895,6 @@ const EN_TRANSLATIONS: Translations = {
     levelParamsBtn: 'SETUP',
     saveCommunityShort: 'SAVE',
     campaignStagesShort: 'STAGES',
-    reportBrokenShort: (reported) => (reported ? 'REPORTED ✓' : 'UNBEATABLE'),
   },
 
   tools: {
@@ -952,7 +958,6 @@ const EN_TRANSLATIONS: Translations = {
     editBtn: 'EDIT',
     saveBtn: 'SAVE',
     likeBtn: (count, liked) => (liked ? `LIKED (${count})` : `LIKE (${count})`),
-    reportBrokenBtn: (reported) => (reported ? 'REPORTED ✓' : 'UNBEATABLE'),
     orangePortalTitle: 'ORANGE PORTAL',
     bluePortalTitle: 'BLUE PORTAL',
     portalSelectedStatus: '● SELECTED TO FIRE',
@@ -1104,7 +1109,7 @@ const EN_TRANSLATIONS: Translations = {
       },
       {
         heading: '3. COMMUNITY CATALOG & ANONYMOUS COUNTERS',
-        body: 'When browsing the Community catalog, opening a shared level link, or publishing a map, only the level title, puzzle geometry code CABLIVERY:..., grid dimensions, creation timestamp, and anonymous like or unbeatable report counters are transmitted and read without personal identity data.',
+        body: 'When browsing the Community catalog, opening a shared level link, or publishing a map, only the puzzle geometry code CABLIVERY:..., grid dimensions, catalog number, creation timestamp, and anonymous like and completion counters are transmitted and read without personal identity data.',
       },
       {
         heading: '4. UPDATES & DEVELOPER CONTACT',
@@ -1126,7 +1131,7 @@ const EN_TRANSLATIONS: Translations = {
       },
       {
         heading: '4. CATALOG MODERATION & REMOVAL',
-        body: 'We may demote in rankings, filter out, or remove published level entries from the Community catalog without prior notice in cases of naming rule violations, corrupted payloads, or repeated unbeatable reports.',
+        body: 'We may hide or remove published level entries from the Community catalog without prior notice in cases of policy violations or corrupted level payloads.',
       },
     ],
     closeBtn: 'CLOSE',
@@ -1135,7 +1140,24 @@ const EN_TRANSLATIONS: Translations = {
   levelPreviewModal: {
     title: 'CABLIVERY · LEVEL PREVIEW',
     playBtn: 'PLAY',
+    editBtn: 'EDIT',
+    sharePublishBtn: 'SHARE / PUBLISH',
+    renameBtn: 'RENAME',
+    duplicateBtn: 'CLONE',
+    deleteBtn: 'DELETE',
     shareLinkBtn: 'SHARE LINK',
+    corruptedTitle: 'INVALID CLOUD LEVEL',
+    corruptedDescription:
+      'This cloud level is corrupted or fails board validation (2×2..20×20). Preview and playback are blocked.',
+    backToListBtn: '← BACK TO LIST',
+  },
+
+  levelErrorBoundary: {
+    title: 'MAP RENDER ERROR',
+    description:
+      'This level could not be rendered safely. You can return to the levels catalog or open the menu.',
+    backToCatalogBtn: 'BACK TO CATALOG',
+    openMenuBtn: 'MENU',
   },
 
   deepLinkModal: {
@@ -1215,14 +1237,13 @@ const EN_TRANSLATIONS: Translations = {
     sortNew: 'NEW',
     sortTop: 'TOP',
     sortFavorites: 'FAVORITES',
-    hideProblematicFilter: 'HIDE BROKEN',
     publishCurrentBtn: '+ PUBLISH',
     refreshA11y: 'Refresh community levels',
     loadingText: 'LOADING COMMUNITY LEVELS...',
     retryBtn: '↻ RETRY',
     emptyListTitle: 'NO COMMUNITY LEVELS YET',
     emptyListSubtitle:
-      'Publish the first level to the catalog or disable the broken levels filter',
+      'Publish the first level to the catalog from your library',
     emptyFavoritesTitle: 'NO FAVORITE LEVELS YET',
     emptyFavoritesSubtitle:
       'Like a community level after completing it and it will appear here',
@@ -1239,20 +1260,11 @@ const EN_TRANSLATIONS: Translations = {
       (maxCable !== null ? ` · ≤${maxCable}m` : '') +
       ` · ${formattedDate}`,
     completedBadge: '✓ COMPLETED',
+    corruptedBadge: 'CORRUPTED',
+    corruptedCardMeta: 'Level data is corrupted and cannot be played',
     likesStat: (count) => `LIKES: ${count}`,
-    brokenBadge: (count) => `BROKEN: ${count}`,
+    completionsStat: (count) => `CLEARS: ${count}`,
     savedLocalTitle: (label) => `Level ${label}`,
-  },
-
-  confirmBrokenModal: {
-    title: 'CABLIVERY · REPORT UNBEATABLE',
-    question: (levelTitle) =>
-      `Are you sure you want to mark "${levelTitle}" as unbeatable?`,
-    hint: 'Reports help lower broken maps in community rankings.',
-    cancelBtn: 'CANCEL',
-    confirmBtn: 'REPORT',
-    submittingBtn: 'SENDING...',
-    retryBtn: '↻ RETRY',
   },
 
   shareModal: {
@@ -1341,14 +1353,15 @@ const EN_TRANSLATIONS: Translations = {
         'The linked community level could not be found or was removed.',
       INVALID_TITLE: 'Enter a level title (1 to 80 characters).',
       INVALID_LEVEL:
-        'Level must contain floor tiles, a cable installer start, and an exit server.',
+        'Level must have a valid grid (2×2..20×20), floor tiles, a cable installer start, and an exit server.',
+      CORRUPTED_LEVEL:
+        'This cloud level is corrupted or has invalid structure and cannot be opened.',
       ALREADY_VOTED: 'Vote from this device has already been recorded.',
       SERVER_ERROR:
         'Community server request failed. Please try again.',
     },
     communityCopySaved: (title) => `Saved to My Library: ${title}`,
     autosavedToLibrary: 'Changes saved to library',
-    thankYouForReport: 'Unbeatable level report submitted',
   },
 };
 

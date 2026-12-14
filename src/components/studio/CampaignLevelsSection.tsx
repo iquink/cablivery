@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { ShellTheme } from '../../theme/swissTheme';
 import { CampaignLevelEntry, getUsedLevelDimensions } from '../../core';
 import { useAppPreferences } from '../../i18n';
 import { usePagination } from '../../hooks/usePagination';
-import { MiniLevelPreview } from '../preview/MiniLevelPreview';
+import { LevelListCard } from './LevelListCard';
 import { PaginationBar } from './PaginationBar';
 
 /** Сколько этапов кампании показывается на одной странице. */
@@ -19,9 +19,8 @@ export interface CampaignLevelsSectionProps {
 }
 
 /**
- * Переиспользуемый раздел списка этапов сюжетной кампании:
- * карточки без лишних кнопок «Играть» — тап по карточке открывает предпросмотр уровня,
- * откуда уже запускается игра.
+ * Переиспользуемый раздел списка этапов сюжетной кампании на базе единой `LevelListCard`:
+ * тап по карточке открывает предпросмотр уровня, откуда уже запускается игра.
  */
 export const CampaignLevelsSection: React.FC<CampaignLevelsSectionProps> = ({
   isActive,
@@ -70,50 +69,29 @@ export const CampaignLevelsSection: React.FC<CampaignLevelsSectionProps> = ({
           const stageTitle = t.campaignModal.stageTitles[item.id];
 
           return (
-            <Pressable
+            <LevelListCard
+              level={item.data}
+              title={stageTitle}
+              metaText={t.campaignModal.stageMeta(
+                usedDims.cols,
+                usedDims.rows,
+                item.data.tiles.length,
+                item.data.hardcoreMode && item.data.maxCableLength
+                  ? item.data.maxCableLength
+                  : null,
+              )}
+              accentVariant={
+                isCompleted ? 'completed' : isCurrent ? 'current' : null
+              }
+              badge={
+                isCompleted
+                  ? { label: t.campaignModal.completedBadge, variant: 'completed' }
+                  : isCurrent
+                    ? { label: t.campaignModal.currentBadge, variant: 'current' }
+                    : null
+              }
               onPress={() => onSelectPreview(item)}
-              style={({ pressed }) => [
-                styles.stageCard,
-                isCompleted && styles.stageCardCompleted,
-                isCurrent && !isCompleted && styles.stageCardCurrent,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <MiniLevelPreview level={item.data} size={54} />
-
-              <View style={styles.stageInfoCol}>
-                <View style={styles.titleRow}>
-                  <Text numberOfLines={1} style={styles.stageTitleText}>
-                    {stageTitle}
-                  </Text>
-                  {isCompleted && (
-                    <View style={styles.completedBadge}>
-                      <Text style={styles.completedBadgeText}>
-                        {t.campaignModal.completedBadge}
-                      </Text>
-                    </View>
-                  )}
-                  {isCurrent && !isCompleted && (
-                    <View style={styles.currentBadge}>
-                      <Text style={styles.currentBadgeText}>
-                        {t.campaignModal.currentBadge}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                <Text style={styles.stageMetaText}>
-                  {t.campaignModal.stageMeta(
-                    usedDims.cols,
-                    usedDims.rows,
-                    item.data.tiles.length,
-                    item.data.hardcoreMode && item.data.maxCableLength
-                      ? item.data.maxCableLength
-                      : null,
-                  )}
-                </Text>
-              </View>
-            </Pressable>
+            />
           );
         }}
       />
@@ -132,9 +110,6 @@ function createStyles(shell: ShellTheme) {
     container: {
       flex: 1,
       minHeight: 0,
-    },
-    btnPressed: {
-      opacity: 0.74,
     },
     list: {
       flex: 1,
@@ -165,66 +140,6 @@ function createStyles(shell: ShellTheme) {
       color: shell.textSecondary,
       textAlign: 'center',
       lineHeight: 17,
-    },
-    stageCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      padding: 10,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-    },
-    stageCardCompleted: {
-      borderLeftWidth: 6,
-      borderLeftColor: shell.successBadgeBg,
-    },
-    stageCardCurrent: {
-      borderLeftWidth: 6,
-      borderLeftColor: BOARD_COLORS.orangePortal,
-    },
-    stageInfoCol: {
-      flex: 1,
-      gap: 4,
-    },
-    titleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexWrap: 'wrap',
-      gap: 6,
-    },
-    stageTitleText: {
-      flexShrink: 1,
-      fontSize: 14,
-      fontWeight: '800',
-      color: shell.textPrimary,
-    },
-    completedBadge: {
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      backgroundColor: shell.successBadgeBg,
-    },
-    completedBadgeText: {
-      fontSize: 9,
-      fontWeight: '900',
-      color: BOARD_COLORS.white,
-      letterSpacing: 0.5,
-    },
-    currentBadge: {
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      backgroundColor: BOARD_COLORS.orangePortal,
-    },
-    currentBadgeText: {
-      fontSize: 9,
-      fontWeight: '900',
-      color: BOARD_COLORS.white,
-      letterSpacing: 0.5,
-    },
-    stageMetaText: {
-      fontSize: 11,
-      fontWeight: '600',
-      color: shell.textSecondary,
     },
   });
 }

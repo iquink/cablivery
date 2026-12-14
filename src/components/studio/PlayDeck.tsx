@@ -4,7 +4,7 @@ import Svg, { Ellipse } from 'react-native-svg';
 import { GameState, PortalColor } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
-import { BrokenFlagIcon, HeartIcon } from './StudioIcons';
+import { HeartIcon } from './StudioIcons';
 
 export interface OutcomeCardProps {
   readonly gameState: GameState;
@@ -14,7 +14,6 @@ export interface OutcomeCardProps {
   readonly isCommunityUnsaved: boolean;
   readonly communityLikesCount: number;
   readonly isCommunityLiked: boolean;
-  readonly isCommunityBrokenReported: boolean;
   readonly isVotingCommunity: boolean;
   readonly onUndo: () => void;
   readonly onRestart: () => void;
@@ -23,13 +22,12 @@ export interface OutcomeCardProps {
   readonly onEdit: () => void;
   readonly onSaveCommunityCopy: () => void;
   readonly onLikeCommunityLevel: () => void;
-  readonly onRequestReportBroken: () => void;
 }
 
 /**
  * Карточка завершения раунда (`VICTORY` / `DEFEAT`) поверх нижней кромки изометрической сцены.
  * На уровне из комьюнити в окне победы отображает кнопку «Лайк» (со счётчиком и защитой от повтора)
- * и кнопку «Сохранить» вместо `Edit` до сохранения копии в локальную библиотеку (без кнопки «Непроходимо»).
+ * и кнопку «Сохранить» вместо `Edit` до сохранения копии в локальную библиотеку.
  */
 export const OutcomeCard: React.FC<OutcomeCardProps> = ({
   gameState,
@@ -39,7 +37,6 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
   isCommunityUnsaved,
   communityLikesCount,
   isCommunityLiked,
-  isCommunityBrokenReported,
   isVotingCommunity,
   onUndo,
   onRestart,
@@ -48,7 +45,6 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
   onEdit,
   onSaveCommunityCopy,
   onLikeCommunityLevel,
-  onRequestReportBroken,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
@@ -169,37 +165,6 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
             {t.playDeck.restartBtn}
           </Text>
         </Pressable>
-
-        {!isVictory && isCommunityLevel && isCommunityUnsaved && (
-          <Pressable
-            disabled={isCommunityBrokenReported || isVotingCommunity}
-            onPress={onRequestReportBroken}
-            style={({ pressed }) => [
-              styles.outcomeBtn,
-              styles.outcomeReportBtn,
-              isCommunityBrokenReported && styles.outcomeReportBtnDisabled,
-              pressed && !isCommunityBrokenReported && styles.btnPressed,
-            ]}
-          >
-            <BrokenFlagIcon
-              color={
-                isCommunityBrokenReported
-                  ? shellTheme.textDisabled
-                  : shellTheme.dangerText
-              }
-              size={12}
-            />
-            <Text
-              style={[
-                styles.outcomeReportBtnText,
-                isCommunityBrokenReported &&
-                  styles.outcomeReportBtnTextDisabled,
-              ]}
-            >
-              {t.playDeck.reportBrokenBtn(isCommunityBrokenReported)}
-            </Text>
-          </Pressable>
-        )}
 
         {isCampaignLevel ? (
           <Pressable
@@ -567,23 +532,6 @@ function createStyles(shell: ShellTheme) {
     outcomeLikeBtnTextActive: {
       color: shell.orangeAccent,
       fontWeight: '900',
-    },
-    outcomeReportBtn: {
-      borderColor: shell.dangerText,
-      backgroundColor: shell.dangerSurface,
-    },
-    outcomeReportBtnDisabled: {
-      borderColor: shell.borderDisabled,
-      backgroundColor: shell.surfaceDisabled,
-    },
-    outcomeReportBtnText: {
-      fontSize: 11,
-      fontWeight: '800',
-      color: shell.dangerText,
-      letterSpacing: 0.4,
-    },
-    outcomeReportBtnTextDisabled: {
-      color: shell.textDisabled,
     },
     bottomPlayDeck: {
       paddingHorizontal: 14,

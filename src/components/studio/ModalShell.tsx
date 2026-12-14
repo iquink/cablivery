@@ -277,6 +277,8 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     }
   };
 
+  const hasOverlay = Boolean(overlay);
+
   return (
     <Modal
       visible={visible}
@@ -285,7 +287,18 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       onRequestClose={handleSystemBack}
     >
       <View style={staticStyles.root}>
-        <ModalFrame {...frameProps} />
+        {/*
+          Когда поверх открыт дочерний оверлей (например, превью уровня поверх списка уровней),
+          скрываем базовое окно через `display: 'none'`:
+          - полностью исключается визуальное наложение двух модалок и двойное затемнение фона;
+          - список остаётся смонтированным, поэтому при возврате «← Назад» сохраняются активная
+            вкладка, текущая страница пагинации и позиция скролла.
+        */}
+        <View
+          style={hasOverlay ? staticStyles.hiddenBaseLayer : staticStyles.root}
+        >
+          <ModalFrame {...frameProps} />
+        </View>
         {overlay}
       </View>
     </Modal>
@@ -295,6 +308,9 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 const staticStyles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  hiddenBaseLayer: {
+    display: 'none',
   },
 });
 
