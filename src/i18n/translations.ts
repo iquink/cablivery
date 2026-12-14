@@ -397,7 +397,7 @@ const RU_TRANSLATIONS: Translations = {
   tools: {
     TILE: {
       label: 'Плитка',
-      hint: 'ТАП: ПЛИТКА ПОЛА · УДЕРЖАНИЕ И СДВИГ: ОБЗОР · 2 ПАЛЬЦА: ЗУМ',
+      hint: 'ТАП: ПЛИТКА ПОЛА · 2 ПАЛЬЦА: ЗУМ И ПАНОРАМА',
     },
     EDGE: {
       label: 'Мостик',
@@ -475,7 +475,7 @@ const RU_TRANSLATIONS: Translations = {
     cableLimitReached:
       'ЛИМИТ БУХТЫ ИСЧЕРПАН — ПОЛОЖИТЕ КАТУШКУ ТАПОМ ИЛИ ОТМЕНИТЕ ХОД',
     defaultControls:
-      'СВАЙП: ХОД · ТАП: ПОЛОЖИТЬ ИЛИ ПОДОБРАТЬ КАТУШКУ · УДЕРЖАНИЕ: ОБЗОР · 2 ПАЛЬЦА: ЗУМ',
+      'СВАЙП: ХОД · ТАП: ПОЛОЖИТЬ ИЛИ ПОДОБРАТЬ КАТУШКУ · 2 ПАЛЬЦА: ЗУМ / ОБЗОР',
   },
 
   modalShell: {
@@ -898,7 +898,7 @@ const EN_TRANSLATIONS: Translations = {
   tools: {
     TILE: {
       label: 'Tile',
-      hint: 'TAP: FLOOR TILE · HOLD & DRAG: PAN · 2 FINGERS: ZOOM',
+      hint: 'TAP: FLOOR TILE · 2 FINGERS: ZOOM & PAN',
     },
     EDGE: {
       label: 'Bridge',
@@ -975,7 +975,7 @@ const EN_TRANSLATIONS: Translations = {
     cableLimitReached:
       'CABLE LIMIT REACHED — TAP TO DROP SPOOL OR UNDO',
     defaultControls:
-      'SWIPE: MOVE · TAP TO DROP OR PICK UP SPOOL · HOLD & DRAG: PAN · 2 FINGERS: ZOOM',
+      'SWIPE: MOVE · TAP TO DROP OR PICK UP SPOOL · 2 FINGERS: ZOOM / PAN',
   },
 
   modalShell: {

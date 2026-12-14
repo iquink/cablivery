@@ -27,14 +27,14 @@ import {
 } from './isoMath';
 import { AdjacentTilePair } from './sceneGraph';
 
-/** Выдержка удержания 1 пальца до активации панорамирования камеры (мс). */
-const HOLD_PAN_ACTIVATION_MS = 200;
-/** Дополнительная выдержка без сдвига в EDIT до удаления объекта (итого ~420 мс). */
-const EDIT_LONG_PRESS_EXTRA_MS = 220;
-/** Порог смещения (px), отличающий начало перетаскивания камеры от статичного удержания в EDIT. */
-const HOLD_PAN_DRAG_SLOP_PX = 8;
-/** Защитное окно после зума или перетаскивания камеры (мс), блокирующее ложный тап/свайп при отпускании пальца. */
-const CAMERA_GESTURE_COOLDOWN_MS = 180;
+/** Максимальное смещение (px), при котором касание считается тапом или статичным долгим тапом. */
+const TAP_MAX_DISTANCE_PX = 10;
+/** Минимальная длина свайпа-шага в PLAY (px). */
+const SWIPE_MIN_DISTANCE_PX = 20;
+/** Выдержка статичного долгого тапа в EDIT (например, удаление монстра) без сдвига пальца. */
+const EDIT_LONG_PRESS_DURATION_MS = 420;
+/** Защитное окно (мс) после 2-пальцевого жеста, блокирующее ложный тап/свайп при неодновременном снятии пальцев. */
+const MULTI_TOUCH_COOLDOWN_MS = 180;
 
 export interface UseIsoCameraParams {
   readonly mode: StudioMode;
@@ -78,13 +78,18 @@ export interface UseIsoCameraResult {
  * 2. Умное автоследование в `PLAY`:
  *    если вся диорама целиком помещается во вьюпорт (`fitsEntirely === true`), камера стоит неподвижно по центру;
  *    если карта шире или выше экрана — камера плавно ведёт игрока с зажимом (`clamp`) по краям диорамы.
- * 3. Разведение жестов и защита от ложных касаний (`lastCameraGestureTsRef`):
- *    - масштабирование: щипок двумя пальцами (`Pinch`);
- *    - панорамирование камеры: удержание 1 пальца (`HOLD_PAN_ACTIVATION_MS`) и перетаскивание (`holdDragPan`);
- *    - ход в `PLAY`: быстрый свайп 1 пальцем (`oneFingerSwipe`), конкурирующий с `holdDragPan` через `Gesture.Race`;
- *    - тап (`tap`) и удаление объекта долгим нажатием в `EDIT` (статичное удержание без сдвига).
- *    После завершения зума или панорамирования действует окно блокировки (`CAMERA_GESTURE_COOLDOWN_MS`),
- *    чтобы отпускание пальца никогда не вызывало случайный ход или тап.
+ * 3. Строгое разделение жестов 1 и 2 пальцев без инерции в `PLAY` и `EDIT`:
+ *    - 2 пальца (камера): совместные `Pinch` (масштабирование с удержанием мировой точки под фокальным
+ *      центром между пальцами и одновременным доведением) и `twoFingerPan` (параллельный сдвиг двумя пальцами).
+ *      Пока активен `Pinch`, он ведёт и масштаб, и смещение без двойного сдвига; при отпускании движение
+ *      останавливается мгновенно без инерции.
+ *    - 1 палец (действия):
+ *      - в `PLAY`: любой свайп `>= 20 px` гарантированно делает шаг игрока (`MOVE`), тап (`<= 10 px`)
+ *        сбрасывает/подбирает катушку или стреляет порталом;
+ *      - в `EDIT`: тап применяет инструмент, статичное удержание `420 мс` (`<= 10 px`) удаляет объект
+ *        (при заметном сдвиге `LongPress` автоматически отменяется).
+ *    - Защитное окно `lastMultiTouchTsRef` (`180 мс`) и проверка `numberOfPointers` исключают случайный
+ *      ход или тап при неодновременном отпускании двух пальцев, не замедляя серию быстрых свайпов.
  */
 export function useIsoCamera({
   mode,
@@ -263,28 +268,22 @@ export function useIsoCamera({
 
   const animFrameRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef<number>(1);
-  const panStartCamRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const panStartTranslationRef = useRef<{ x: number; y: number }>({
+  const pinchAnchorWorldRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const isPinchActiveRef = useRef<boolean>(false);
+  const isTwoFingerPanActiveRef = useRef<boolean>(false);
+  const reanchorTwoFingerPanRef = useRef<boolean>(false);
+  const twoFingerPanStartCamRef = useRef<{ x: number; y: number }>({
     x: 0,
     y: 0,
   });
-  const isMultiTouchingRef = useRef<boolean>(false);
-  const isHoldPanningRef = useRef<boolean>(false);
-  const holdPanMovedRef = useRef<boolean>(false);
-  const editLongPressFiredRef = useRef<boolean>(false);
-  const editLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
-  const lastCameraGestureTsRef = useRef<number>(0);
+  const twoFingerPanStartTranslationRef = useRef<{ x: number; y: number }>({
+    x: 0,
+    y: 0,
+  });
+  const oneFingerAbortedByMultiTouchRef = useRef<boolean>(false);
+  const lastMultiTouchTsRef = useRef<number>(0);
   const prevModeRef = useRef<StudioMode>(mode);
   const prevEditFitKeyRef = useRef<string | null>(null);
-
-  const clearEditLongPressTimer = useCallback(() => {
-    if (editLongPressTimerRef.current !== null) {
-      clearTimeout(editLongPressTimerRef.current);
-      editLongPressTimerRef.current = null;
-    }
-  }, []);
 
   const cancelCameraAnimation = useCallback(() => {
     if (animFrameRef.current !== null) {
@@ -331,13 +330,7 @@ export function useIsoCamera({
     [cancelCameraAnimation],
   );
 
-  useEffect(
-    () => () => {
-      cancelCameraAnimation();
-      clearEditLongPressTimer();
-    },
-    [cancelCameraAnimation, clearEditLongPressTimer],
-  );
+  useEffect(() => () => cancelCameraAnimation(), [cancelCameraAnimation]);
 
   const playerX = playerPos?.x ?? null;
   const playerY = playerPos?.y ?? null;
@@ -619,7 +612,7 @@ export function useIsoCamera({
   const handleSwipe = useCallback(
     (tx: number, ty: number) => {
       if (mode !== 'PLAY' || !onSwipeDirection) return;
-      if (Math.hypot(tx, ty) < 20) return;
+      if (Math.hypot(tx, ty) < SWIPE_MIN_DISTANCE_PX) return;
       if (Math.abs(tx) < 4 || Math.abs(ty) < 4) return;
 
       // Квадрант диагонального свайпа однозначно определяет ось изометрической сетки
@@ -638,19 +631,57 @@ export function useIsoCamera({
     [mode, onSwipeDirection],
   );
 
+  const applyCameraPosition = useCallback(
+    (rawX: number, rawY: number, curZ: number) => {
+      if (mode === 'PLAY') {
+        const { w, h, dioramaBounds: bounds } = viewportRef.current;
+        const clamped = clampCameraForPlay(rawX, rawY, curZ, bounds, w, h);
+        const nextCam = { x: clamped.x, y: clamped.y };
+        camWorldRef.current = nextCam;
+        setCamWorld(nextCam);
+      } else {
+        const nextCam = { x: rawX, y: rawY };
+        camWorldRef.current = nextCam;
+        setCamWorld(nextCam);
+      }
+    },
+    [mode, clampCameraForPlay],
+  );
+
   const composedGesture = useMemo(() => {
+    // 1. Масштабирование двумя пальцами с удержанием мировой точки под фокальным центром (zoom + доведение)
     const pinch = Gesture.Pinch()
       .runOnJS(true)
-      .onStart(() => {
+      .onBegin((e) => {
+        if (e.numberOfPointers >= 2) {
+          oneFingerAbortedByMultiTouchRef.current = true;
+          lastMultiTouchTsRef.current = Date.now();
+        }
+      })
+      .onStart((e) => {
         cancelCameraAnimation();
-        clearEditLongPressTimer();
-        isMultiTouchingRef.current = true;
-        isHoldPanningRef.current = false;
-        lastCameraGestureTsRef.current = Date.now();
-        pinchStartZoomRef.current = zoomRef.current;
+        oneFingerAbortedByMultiTouchRef.current = true;
+        isPinchActiveRef.current = true;
+        lastMultiTouchTsRef.current = Date.now();
+
+        const startZ = zoomRef.current;
+        pinchStartZoomRef.current = startZ;
+        const { w, h } = viewportRef.current;
+        const fx = Number.isFinite(e.focalX) ? e.focalX : w * 0.5;
+        const fy = Number.isFinite(e.focalY) ? e.focalY : h * 0.5;
+
+        // Фиксируем мировую точку под центром между двумя пальцами, чтобы она не «уплывала» при зуме и сдвиге
+        pinchAnchorWorldRef.current = {
+          x: camWorldRef.current.x + (fx - w * 0.5) / startZ,
+          y: camWorldRef.current.y + (fy - h * 0.5) / startZ,
+        };
       })
       .onUpdate((e) => {
-        lastCameraGestureTsRef.current = Date.now();
+        if (!isPinchActiveRef.current) {
+          return;
+        }
+        lastMultiTouchTsRef.current = Date.now();
+        const { w, h } = viewportRef.current;
         const nextZ = clamp(
           pinchStartZoomRef.current * e.scale,
           MIN_ZOOM,
@@ -659,153 +690,112 @@ export function useIsoCamera({
         zoomRef.current = nextZ;
         setZoom(nextZ);
 
-        if (mode === 'PLAY') {
-          const { w, h, dioramaBounds: bounds } = viewportRef.current;
-          const clamped = clampCameraForPlay(
-            camWorldRef.current.x,
-            camWorldRef.current.y,
-            nextZ,
-            bounds,
-            w,
-            h,
-          );
-          const nextCam = { x: clamped.x, y: clamped.y };
-          camWorldRef.current = nextCam;
-          setCamWorld(nextCam);
-        }
+        const fx = Number.isFinite(e.focalX) ? e.focalX : w * 0.5;
+        const fy = Number.isFinite(e.focalY) ? e.focalY : h * 0.5;
+        const anchor = pinchAnchorWorldRef.current;
+        const rawX = anchor.x - (fx - w * 0.5) / nextZ;
+        const rawY = anchor.y - (fy - h * 0.5) / nextZ;
+        applyCameraPosition(rawX, rawY, nextZ);
       })
       .onEnd(() => {
-        isMultiTouchingRef.current = false;
-        lastCameraGestureTsRef.current = Date.now();
+        if (isPinchActiveRef.current) {
+          isPinchActiveRef.current = false;
+          lastMultiTouchTsRef.current = Date.now();
+          if (isTwoFingerPanActiveRef.current) {
+            reanchorTwoFingerPanRef.current = true;
+          }
+        }
       })
       .onFinalize(() => {
-        if (isMultiTouchingRef.current) {
-          isMultiTouchingRef.current = false;
-          lastCameraGestureTsRef.current = Date.now();
+        if (isPinchActiveRef.current) {
+          isPinchActiveRef.current = false;
+          lastMultiTouchTsRef.current = Date.now();
+          if (isTwoFingerPanActiveRef.current) {
+            reanchorTwoFingerPanRef.current = true;
+          }
         }
       });
 
-    // Панорамирование камеры: удержание 1 пальца (HOLD_PAN_ACTIVATION_MS) и перетаскивание.
-    // Быстрый свайп смещает палец до истечения таймера и отклоняет этот жест, не мешая ходу игрока.
-    const holdDragPan = Gesture.Pan()
+    // 2. Параллельное ведение двумя пальцами (работает сразу, даже если расстояние между пальцами не меняется)
+    const twoFingerPan = Gesture.Pan()
       .runOnJS(true)
-      .minPointers(1)
-      .maxPointers(1)
-      .activateAfterLongPress(HOLD_PAN_ACTIVATION_MS)
-      .onStart((e) => {
-        if (isMultiTouchingRef.current) {
-          return;
+      .minPointers(2)
+      .maxPointers(2)
+      .averageTouches(true)
+      .minDistance(4)
+      .onBegin((e) => {
+        if (e.numberOfPointers >= 2) {
+          oneFingerAbortedByMultiTouchRef.current = true;
+          lastMultiTouchTsRef.current = Date.now();
         }
+      })
+      .onStart((e) => {
         cancelCameraAnimation();
-        clearEditLongPressTimer();
-        isHoldPanningRef.current = true;
-        holdPanMovedRef.current = false;
-        editLongPressFiredRef.current = false;
-        lastCameraGestureTsRef.current = Date.now();
-        panStartCamRef.current = { ...camWorldRef.current };
-        panStartTranslationRef.current = {
+        oneFingerAbortedByMultiTouchRef.current = true;
+        isTwoFingerPanActiveRef.current = true;
+        reanchorTwoFingerPanRef.current = false;
+        lastMultiTouchTsRef.current = Date.now();
+        twoFingerPanStartCamRef.current = { ...camWorldRef.current };
+        twoFingerPanStartTranslationRef.current = {
           x: e.translationX,
           y: e.translationY,
         };
-
-        // В EDIT статичное удержание без сдвига по-прежнему удаляет объект (например, монстра),
-        // а начало перетаскивания отменяет таймер удаления и переводит жест в панораму камеры.
-        if (mode === 'EDIT') {
-          const startX = e.x;
-          const startY = e.y;
-          editLongPressTimerRef.current = setTimeout(() => {
-            editLongPressTimerRef.current = null;
-            if (
-              !isHoldPanningRef.current ||
-              holdPanMovedRef.current ||
-              isMultiTouchingRef.current
-            ) {
-              return;
-            }
-            editLongPressFiredRef.current = true;
-            lastCameraGestureTsRef.current = Date.now();
-            handleLongPressPoint(startX, startY);
-          }, EDIT_LONG_PRESS_EXTRA_MS);
-        }
       })
       .onUpdate((e) => {
-        if (
-          !isHoldPanningRef.current ||
-          isMultiTouchingRef.current ||
-          editLongPressFiredRef.current
-        ) {
+        if (!isTwoFingerPanActiveRef.current) {
           return;
         }
-        lastCameraGestureTsRef.current = Date.now();
-        let deltaTx = e.translationX - panStartTranslationRef.current.x;
-        let deltaTy = e.translationY - panStartTranslationRef.current.y;
-
-        if (!holdPanMovedRef.current) {
-          if (Math.hypot(deltaTx, deltaTy) <= HOLD_PAN_DRAG_SLOP_PX) {
-            // В EDIT гасим микродрожание пальца до явного сдвига, чтобы не сбивать долгое нажатие
-            if (mode === 'EDIT') {
-              return;
-            }
-          } else {
-            holdPanMovedRef.current = true;
-            clearEditLongPressTimer();
-            if (mode === 'EDIT') {
-              panStartCamRef.current = { ...camWorldRef.current };
-              panStartTranslationRef.current = {
-                x: e.translationX,
-                y: e.translationY,
-              };
-              deltaTx = 0;
-              deltaTy = 0;
-            }
-          }
+        lastMultiTouchTsRef.current = Date.now();
+        // Пока активен Pinch, именно он ведёт камеру по фокальной точке без двойного смещения
+        if (isPinchActiveRef.current) {
+          reanchorTwoFingerPanRef.current = true;
+          return;
+        }
+        if (reanchorTwoFingerPanRef.current) {
+          reanchorTwoFingerPanRef.current = false;
+          twoFingerPanStartCamRef.current = { ...camWorldRef.current };
+          twoFingerPanStartTranslationRef.current = {
+            x: e.translationX,
+            y: e.translationY,
+          };
+          return;
         }
 
         const curZ = zoomRef.current;
-        const rawX = panStartCamRef.current.x - deltaTx / curZ;
-        const rawY = panStartCamRef.current.y - deltaTy / curZ;
-
-        if (mode === 'PLAY') {
-          const { w, h, dioramaBounds: bounds } = viewportRef.current;
-          const clamped = clampCameraForPlay(rawX, rawY, curZ, bounds, w, h);
-          const nextCam = { x: clamped.x, y: clamped.y };
-          camWorldRef.current = nextCam;
-          setCamWorld(nextCam);
-        } else {
-          const nextCam = { x: rawX, y: rawY };
-          camWorldRef.current = nextCam;
-          setCamWorld(nextCam);
-        }
+        const deltaTx =
+          e.translationX - twoFingerPanStartTranslationRef.current.x;
+        const deltaTy =
+          e.translationY - twoFingerPanStartTranslationRef.current.y;
+        const rawX = twoFingerPanStartCamRef.current.x - deltaTx / curZ;
+        const rawY = twoFingerPanStartCamRef.current.y - deltaTy / curZ;
+        applyCameraPosition(rawX, rawY, curZ);
       })
       .onEnd(() => {
-        clearEditLongPressTimer();
-        if (isHoldPanningRef.current) {
-          isHoldPanningRef.current = false;
-          lastCameraGestureTsRef.current = Date.now();
+        if (isTwoFingerPanActiveRef.current) {
+          isTwoFingerPanActiveRef.current = false;
+          reanchorTwoFingerPanRef.current = false;
+          lastMultiTouchTsRef.current = Date.now();
         }
-        holdPanMovedRef.current = false;
-        editLongPressFiredRef.current = false;
       })
       .onFinalize(() => {
-        clearEditLongPressTimer();
-        if (isHoldPanningRef.current) {
-          isHoldPanningRef.current = false;
-          lastCameraGestureTsRef.current = Date.now();
+        if (isTwoFingerPanActiveRef.current) {
+          isTwoFingerPanActiveRef.current = false;
+          reanchorTwoFingerPanRef.current = false;
+          lastMultiTouchTsRef.current = Date.now();
         }
-        holdPanMovedRef.current = false;
-        editLongPressFiredRef.current = false;
       });
 
+    // 3. Тап одним пальцем (в PLAY — катушка / выстрел порталом; в EDIT — инструменты редактора)
     const tap = Gesture.Tap()
       .runOnJS(true)
-      .maxDistance(8)
+      .maxDistance(TAP_MAX_DISTANCE_PX)
       .onEnd((e, success) => {
         if (
           !success ||
-          isMultiTouchingRef.current ||
-          isHoldPanningRef.current ||
-          Date.now() - lastCameraGestureTsRef.current <
-            CAMERA_GESTURE_COOLDOWN_MS
+          e.numberOfPointers > 1 ||
+          isPinchActiveRef.current ||
+          isTwoFingerPanActiveRef.current ||
+          Date.now() - lastMultiTouchTsRef.current < MULTI_TOUCH_COOLDOWN_MS
         ) {
           return;
         }
@@ -813,38 +803,91 @@ export function useIsoCamera({
       });
 
     if (mode === 'PLAY') {
+      // В PLAY 1-пальцевый свайп всегда отвечает исключительно за шаг игрока (без переключения в камеру)
       const oneFingerSwipe = Gesture.Pan()
         .runOnJS(true)
         .minPointers(1)
         .maxPointers(1)
-        .minDistance(20)
+        .minDistance(SWIPE_MIN_DISTANCE_PX)
+        .onBegin((e) => {
+          oneFingerAbortedByMultiTouchRef.current =
+            e.numberOfPointers > 1 ||
+            isPinchActiveRef.current ||
+            isTwoFingerPanActiveRef.current ||
+            Date.now() - lastMultiTouchTsRef.current < MULTI_TOUCH_COOLDOWN_MS;
+        })
+        .onStart((e) => {
+          if (
+            oneFingerAbortedByMultiTouchRef.current ||
+            e.numberOfPointers > 1 ||
+            isPinchActiveRef.current ||
+            isTwoFingerPanActiveRef.current ||
+            Date.now() - lastMultiTouchTsRef.current < MULTI_TOUCH_COOLDOWN_MS
+          ) {
+            oneFingerAbortedByMultiTouchRef.current = true;
+          }
+        })
+        .onUpdate((e) => {
+          if (
+            e.numberOfPointers > 1 ||
+            isPinchActiveRef.current ||
+            isTwoFingerPanActiveRef.current
+          ) {
+            oneFingerAbortedByMultiTouchRef.current = true;
+          }
+        })
         .onEnd((e, success) => {
+          const wasAborted = oneFingerAbortedByMultiTouchRef.current;
+          oneFingerAbortedByMultiTouchRef.current = false;
           if (
             !success ||
-            isMultiTouchingRef.current ||
-            isHoldPanningRef.current ||
-            Date.now() - lastCameraGestureTsRef.current <
-              CAMERA_GESTURE_COOLDOWN_MS
+            wasAborted ||
+            e.numberOfPointers > 1 ||
+            isPinchActiveRef.current ||
+            isTwoFingerPanActiveRef.current ||
+            Date.now() - lastMultiTouchTsRef.current < MULTI_TOUCH_COOLDOWN_MS
           ) {
             return;
           }
           handleSwipe(e.translationX, e.translationY);
+        })
+        .onFinalize(() => {
+          oneFingerAbortedByMultiTouchRef.current = false;
         });
 
-      // Race: быстрый свайп активирует oneFingerSwipe раньше 200 мс и отменяет holdDragPan;
-      // удержание 1 пальца >= 200 мс активирует holdDragPan и отменяет oneFingerSwipe и tap.
       return Gesture.Simultaneous(
         pinch,
-        Gesture.Exclusive(Gesture.Race(holdDragPan, oneFingerSwipe), tap),
+        twoFingerPan,
+        Gesture.Exclusive(oneFingerSwipe, tap),
       );
     }
 
-    return Gesture.Simultaneous(pinch, Gesture.Exclusive(holdDragPan, tap));
+    // В EDIT статичный долгий тап на месте удаляет объект и автоматически отменяется при сдвиге > 10 px
+    const longPress = Gesture.LongPress()
+      .runOnJS(true)
+      .minDuration(EDIT_LONG_PRESS_DURATION_MS)
+      .maxDistance(TAP_MAX_DISTANCE_PX)
+      .onStart((e) => {
+        if (
+          e.numberOfPointers > 1 ||
+          isPinchActiveRef.current ||
+          isTwoFingerPanActiveRef.current ||
+          Date.now() - lastMultiTouchTsRef.current < MULTI_TOUCH_COOLDOWN_MS
+        ) {
+          return;
+        }
+        handleLongPressPoint(e.x, e.y);
+      });
+
+    return Gesture.Simultaneous(
+      pinch,
+      twoFingerPan,
+      Gesture.Exclusive(longPress, tap),
+    );
   }, [
     mode,
     cancelCameraAnimation,
-    clearEditLongPressTimer,
-    clampCameraForPlay,
+    applyCameraPosition,
     handleTapPoint,
     handleSwipe,
     handleLongPressPoint,
