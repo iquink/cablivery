@@ -50,8 +50,9 @@ export function parseCommunityLevelDeepLink(
   }
 }
 
-/** Максимальная допустимая длина названия публикуемого уровня. */
-export const MAX_COMMUNITY_TITLE_LENGTH = 80;
+/** Список актуальных колонок `public.community_levels` (без удалённой колонки `title`). */
+const COMMUNITY_SELECT_COLUMNS =
+  'id, level_number, level_code, grid_cols, grid_rows, likes_count, broken_reports_count, created_at';
 
 /**
  * Порог жалоб «непроходимо», начиная с которого фильтр «Скрыть проблемные» отсеивает карту.
@@ -68,7 +69,7 @@ export const COMPLETED_LEVELS_STORAGE_KEY = '@cablivery_completed_levels';
 
 interface CommunityLevelRow {
   readonly id: string | number;
-  readonly title: string;
+  readonly level_number?: number | string | null;
   readonly level_code: string;
   readonly grid_cols: number;
   readonly grid_rows: number;
@@ -113,78 +114,36 @@ function parseTimestamp(iso: string): number {
   return Number.isFinite(ts) ? ts : 0;
 }
 
-/**
- * Генерирует RFC 4122 UUID v4 для поля `title` при публикации уровня в каталог сообщества.
- * Используется вместо свободного текстового названия, чтобы исключить немодерируемый текст в публичной БД.
- */
-export function generateCommunityLevelUuid(): string {
-  const bytes = new Uint8Array(16);
-  const webCrypto =
-    typeof globalThis !== 'undefined'
-      ? (globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => Uint8Array } })
-          .crypto
-      : undefined;
-
-  if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
-    webCrypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < 16; i += 1) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
+function parseLevelNumber(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') {
+    return null;
   }
-
-  // Версия 4 (0100) и вариант RFC 4122 (10xx)
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return null;
+  }
+  return Math.floor(parsed);
 }
 
 /**
- * Возвращает отображаемый номер карты сообщества (`#1`, `#2`, ...).
- * Свободный текст из поля `title` БД никогда не выводится в интерфейсе.
+ * Возвращает отображаемый номер карты сообщества (`#1`, `#2`, ...) на основе `level_number` из БД.
+ * При отсутствии `levelNumber` безопасно формирует компактный фолбэк по UUID `id`.
  */
 export function formatCommunityLevelLabel(
-  level: Pick<CommunityLevel, 'id' | 'serialNumber'>,
+  level: Pick<CommunityLevel, 'id' | 'levelNumber'>,
 ): string {
   if (
-    typeof level.serialNumber === 'number' &&
-    Number.isFinite(level.serialNumber) &&
-    level.serialNumber > 0
+    typeof level.levelNumber === 'number' &&
+    Number.isFinite(level.levelNumber) &&
+    level.levelNumber > 0
   ) {
-    return `#${Math.floor(level.serialNumber)}`;
+    return `#${Math.floor(level.levelNumber)}`;
   }
   const compact = String(level.id)
     .replace(/[^a-zA-Z0-9]/g, '')
     .slice(0, 6)
     .toUpperCase();
   return `#${compact || '1'}`;
-}
-
-/**
- * Присваивает каждой карте стабильный порядковый номер (`#1`, `#2`, ...) по возрастанию
- * времени создания (`createdAt`, при равенстве — по `id`), чтобы номер не менялся
- * при переключении между «Новые», «Топ» и «Избранное».
- */
-export function assignCommunitySerialNumbers(
-  levels: readonly CommunityLevel[],
-): CommunityLevel[] {
-  const ordered = [...levels].sort((a, b) => {
-    const diff = parseTimestamp(a.createdAt) - parseTimestamp(b.createdAt);
-    if (diff !== 0) return diff;
-    return a.id.localeCompare(b.id);
-  });
-
-  const numberById = new Map<string, number>();
-  ordered.forEach((item, idx) => {
-    numberById.set(item.id, idx + 1);
-  });
-
-  return levels.map((item) => ({
-    ...item,
-    serialNumber: numberById.get(item.id) ?? item.serialNumber ?? null,
-  }));
 }
 
 /**
@@ -223,7 +182,9 @@ export function sortAndFilterCommunityLevels(
     if (sortMode === 'TOP' && b.score !== a.score) {
       return b.score - a.score;
     }
-    return parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt);
+    const tsDiff = parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt);
+    if (tsDiff !== 0) return tsDiff;
+    return (b.levelNumber ?? 0) - (a.levelNumber ?? 0);
   });
 
   return filtered;
@@ -246,10 +207,7 @@ function mapRowToCommunityLevel(row: CommunityLevelRow): CommunityLevel | null {
     }
 
     const croppedData = cropLevelToUsedBounds(decoded.data);
-    const title =
-      typeof row.title === 'string' && row.title.trim().length > 0
-        ? row.title.trim().slice(0, MAX_COMMUNITY_TITLE_LENGTH)
-        : decoded.title ?? 'Cablivery';
+    const levelNumber = parseLevelNumber(row.level_number);
     const likesCount = Math.max(0, Math.floor(Number(row.likes_count) || 0));
     const brokenReportsCount = Math.max(
       0,
@@ -261,8 +219,7 @@ function mapRowToCommunityLevel(row: CommunityLevelRow): CommunityLevel | null {
     return {
       id: String(row.id),
       rpcId: row.id,
-      title,
-      serialNumber: null,
+      levelNumber,
       levelCode: row.level_code,
       levelData: croppedData,
       gridCols,
@@ -280,7 +237,7 @@ function mapRowToCommunityLevel(row: CommunityLevelRow): CommunityLevel | null {
   }
 }
 
-/** Загружает каталог уровней из `public.community_levels` с присвоением порядковых номеров `#1`, `#2`, ... */
+/** Загружает каталог уровней из `public.community_levels` с порядковыми номерами `level_number` из БД. */
 export async function fetchCommunityLevels(options?: {
   readonly sortMode?: CommunitySortMode;
   readonly hideProblematic?: boolean;
@@ -295,17 +252,15 @@ export async function fetchCommunityLevels(options?: {
     const client = getSupabaseClient();
     let query = client
       .from(COMMUNITY_LEVELS_TABLE)
-      .select(
-        'id, title, level_code, grid_cols, grid_rows, likes_count, broken_reports_count, created_at',
-      );
+      .select(COMMUNITY_SELECT_COLUMNS);
 
     if (sortMode === 'TOP') {
       query = query
         .order('likes_count', { ascending: false })
-        .order('created_at', { ascending: false })
+        .order('level_number', { ascending: false })
         .limit(Math.max(limit, 200));
     } else {
-      query = query.order('created_at', { ascending: false }).limit(limit);
+      query = query.order('level_number', { ascending: false }).limit(limit);
     }
 
     const { data, error } = await query;
@@ -328,9 +283,7 @@ export async function fetchCommunityLevels(options?: {
     if (missingLikedIds.length > 0) {
       const { data: extraRows } = await client
         .from(COMMUNITY_LEVELS_TABLE)
-        .select(
-          'id, title, level_code, grid_cols, grid_rows, likes_count, broken_reports_count, created_at',
-        )
+        .select(COMMUNITY_SELECT_COLUMNS)
         .in('id', missingLikedIds);
 
       for (const rawRow of (extraRows ?? []) as CommunityLevelRow[]) {
@@ -341,8 +294,11 @@ export async function fetchCommunityLevels(options?: {
       }
     }
 
-    const numbered = assignCommunitySerialNumbers(Array.from(mappedById.values()));
-    return sortAndFilterCommunityLevels(numbered, sortMode, hideProblematic);
+    return sortAndFilterCommunityLevels(
+      Array.from(mappedById.values()),
+      sortMode,
+      hideProblematic,
+    );
   } catch (err) {
     throw classifySupabaseError(err);
   }
@@ -366,9 +322,7 @@ export async function fetchCommunityLevelById(
     const client = getSupabaseClient();
     const { data, error } = await client
       .from(COMMUNITY_LEVELS_TABLE)
-      .select(
-        'id, title, level_code, grid_cols, grid_rows, likes_count, broken_reports_count, created_at',
-      )
+      .select(COMMUNITY_SELECT_COLUMNS)
       .eq('id', cleanId)
       .maybeSingle();
 
@@ -397,24 +351,7 @@ export async function fetchCommunityLevelById(
       );
     }
 
-    // Пробуем получить точный порядковый номер карты по хронологии создания в БД
-    let serialNumber: number | null = null;
-    try {
-      const { count } = await client
-        .from(COMMUNITY_LEVELS_TABLE)
-        .select('id', { count: 'exact', head: true })
-        .lte('created_at', mapped.createdAt);
-      if (typeof count === 'number' && count > 0) {
-        serialNumber = count;
-      }
-    } catch {
-      serialNumber = null;
-    }
-
-    return {
-      ...mapped,
-      serialNumber,
-    };
+    return mapped;
   } catch (err) {
     throw classifySupabaseError(err);
   }
@@ -427,17 +364,15 @@ export interface PublishCommunityLevelInput {
 
 /**
  * Проверяет целостность и проходимость базовых точек уровня через `decodeLevel` + `validateLevelForPlay`,
- * генерирует UUID v4 вместо пользовательского текстового названия, вычисляет `grid_cols` / `grid_rows`
- * и публикует запись в `public.community_levels` с нулевыми счётчиками голосов.
+ * обрезает внешние пустые поля, вычисляет `grid_cols` / `grid_rows` и публикует запись
+ * в `public.community_levels` (порядковый номер `level_number` присваивается базой данных).
  */
 export async function publishCommunityLevel(
   input: PublishCommunityLevelInput,
 ): Promise<CommunityLevel> {
-  const uuidTitle = generateCommunityLevelUuid();
-
   let candidateCode: string;
   if (input.level) {
-    candidateCode = encodeLevel(input.level, uuidTitle);
+    candidateCode = encodeLevel(input.level);
   } else if (input.levelCode && input.levelCode.trim().length > 0) {
     candidateCode = input.levelCode.trim();
   } else {
@@ -465,10 +400,10 @@ export async function publishCommunityLevel(
     );
   }
 
-  // Обрезаем внешние пустые клетки и кодируем уровень с UUID вместо свободного текста,
-  // чтобы grid_cols / grid_rows и payload в БД не содержали пользовательских строк.
+  // Обрезаем внешние пустые клетки и кодируем уровень без свободного текстового названия,
+  // чтобы `grid_cols` / `grid_rows` и `level_code` в БД не содержали пользовательских строк.
   const croppedData = cropLevelToUsedBounds(decodedData);
-  const canonicalCode = encodeLevel(croppedData, uuidTitle);
+  const canonicalCode = encodeLevel(croppedData);
   const gridCols = croppedData.width;
   const gridRows = croppedData.height;
 
@@ -477,16 +412,13 @@ export async function publishCommunityLevel(
     const { data, error } = await client
       .from(COMMUNITY_LEVELS_TABLE)
       .insert({
-        title: uuidTitle,
         level_code: canonicalCode,
         grid_cols: gridCols,
         grid_rows: gridRows,
         likes_count: 0,
         broken_reports_count: 0,
       })
-      .select(
-        'id, title, level_code, grid_cols, grid_rows, likes_count, broken_reports_count, created_at',
-      )
+      .select(COMMUNITY_SELECT_COLUMNS)
       .single();
 
     if (error) {
@@ -504,8 +436,7 @@ export async function publishCommunityLevel(
     return {
       id: fallbackId,
       rpcId: fallbackId,
-      title: uuidTitle,
-      serialNumber: null,
+      levelNumber: null,
       levelCode: canonicalCode,
       levelData: croppedData,
       gridCols,

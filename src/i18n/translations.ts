@@ -298,6 +298,7 @@ export interface Translations {
     readonly publishBtn: string;
     readonly publishingBtn: string;
     readonly publishedSuccess: string;
+    readonly publishedSuccessWithNumber: (levelNumber: number) => string;
     readonly openCommunityAfterPublishBtn: string;
     readonly retryPublishBtn: string;
     readonly localCodeSectionLabel: string;
@@ -753,7 +754,7 @@ const RU_TRANSLATIONS: Translations = {
     communitySectionHint:
       'Уровень появится в общем каталоге карт для всех игроков',
     autoNumberNote:
-      'В каталоге сообщества карте автоматически присваивается порядковый номер (#1, #2...) без текстового названия.',
+      'Для упрощения модерации в каталоге сообщества вместо названия карте автоматически присваивается порядковый номер в базе данных (#1, #2...).',
     croppedGridInfo: (cols, rows, tilesCount) =>
       `РЕАЛЬНЫЙ РАЗМЕР ПОЛЯ: ${cols}×${rows} (${tilesCount} ПЛ.)`,
     mustBeatBeforePublishWarning:
@@ -761,6 +762,8 @@ const RU_TRANSLATIONS: Translations = {
     publishBtn: 'ОПУБЛИКОВАТЬ В КОМЬЮНИТИ',
     publishingBtn: 'ПУБЛИКАЦИЯ...',
     publishedSuccess: 'Уровень опубликован в каталоге комьюнити',
+    publishedSuccessWithNumber: (levelNumber) =>
+      `Уровень опубликован в каталоге комьюнити под номером #${levelNumber}`,
     openCommunityAfterPublishBtn: 'ОТКРЫТЬ КОМЬЮНИТИ →',
     retryPublishBtn: '↻ ПОВТОРИТЬ',
     localCodeSectionLabel: 'ЛОКАЛЬНЫЙ КОД УРОВНЯ (CABLIVERY:...)',
@@ -1226,7 +1229,7 @@ const EN_TRANSLATIONS: Translations = {
     communitySectionHint:
       'Your map will appear in the public community catalog for all players',
     autoNumberNote:
-      'Published levels automatically receive a sequential catalog number (#1, #2...) with no free-text title.',
+      'For simpler moderation, published levels receive a sequential catalog number in the database (#1, #2...) instead of a custom title.',
     croppedGridInfo: (cols, rows, tilesCount) =>
       `ACTUAL BOARD SIZE: ${cols}×${rows} (${tilesCount} TILES)`,
     mustBeatBeforePublishWarning:
@@ -1234,6 +1237,8 @@ const EN_TRANSLATIONS: Translations = {
     publishBtn: 'PUBLISH TO COMMUNITY',
     publishingBtn: 'PUBLISHING...',
     publishedSuccess: 'Level published to community catalog',
+    publishedSuccessWithNumber: (levelNumber) =>
+      `Level published to community catalog as #${levelNumber}`,
     openCommunityAfterPublishBtn: 'OPEN COMMUNITY →',
     retryPublishBtn: '↻ RETRY',
     localCodeSectionLabel: 'LOCAL LEVEL CODE (CABLIVERY:...)',

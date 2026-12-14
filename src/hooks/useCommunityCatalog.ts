@@ -21,7 +21,6 @@ import {
 } from '../services/supabaseClient';
 import {
   CommunityVoteState,
-  assignCommunitySerialNumbers,
   computeCommunityScore,
   fetchCommunityLevelById,
   fetchCommunityLevels,
@@ -128,12 +127,10 @@ export function useCommunityCatalog({
   }, []);
 
   const prependPublishedLevel = useCallback((published: CommunityLevel) => {
-    setRawCommunityLevels((prev) =>
-      assignCommunitySerialNumbers([
-        published,
-        ...prev.filter((item) => item.id !== published.id),
-      ]),
-    );
+    setRawCommunityLevels((prev) => [
+      published,
+      ...prev.filter((item) => item.id !== published.id),
+    ]);
   }, []);
 
   // Автоматическая фиксация статуса «Пройдено» для карт комьюнити при достижении VICTORY

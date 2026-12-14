@@ -383,6 +383,7 @@ export const GameStudioScreen: React.FC = () => {
         isPublishing={studio.isPublishingCommunity}
         publishErrorCode={studio.publishErrorCode}
         publishSuccess={studio.publishSuccess}
+        publishedLevelNumber={studio.publishedLevelNumber}
         onBack={
           studio.shareOpenedFromLevelsHub
             ? studio.handleBackFromShareToLevelsHub

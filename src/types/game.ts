@@ -261,15 +261,13 @@ export type CommunityErrorCode =
 
 /**
  * Десериализованная карточка уровня из таблицы `public.community_levels`,
- * обогащённая проверенным `LevelData`, рейтингом `score` и стабильным порядковым номером `serialNumber`.
+ * обогащённая проверенным `LevelData`, рейтингом `score` и порядковым номером `levelNumber` из БД.
  */
 export interface CommunityLevel {
   readonly id: string;
   readonly rpcId: string | number;
-  /** Техническое значение поля `title` в БД (для новых публикаций — UUID v4; в UI не показывается). */
-  readonly title: string;
-  /** Порядковый номер карты в каталоге (`#1`, `#2`, ...), вычисляемый по хронологии создания. */
-  readonly serialNumber: number | null;
+  /** Порядковый номер карты из колонки `level_number` в БД (`#1`, `#2`, ...). */
+  readonly levelNumber: number | null;
   readonly levelCode: string;
   readonly levelData: LevelData;
   readonly gridCols: number;

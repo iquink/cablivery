@@ -190,6 +190,9 @@ export function useGameStudio() {
   const [publishErrorCode, setPublishErrorCode] =
     useState<CommunityErrorCode | null>(null);
   const [publishSuccess, setPublishSuccess] = useState(false);
+  const [publishedLevelNumber, setPublishedLevelNumber] = useState<
+    number | null
+  >(null);
 
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyRef = useRef(false);
@@ -1071,6 +1074,7 @@ export function useGameStudio() {
       setShareTargetVerified(!hadPendingEdits && isCurrentLevelVerified);
       setPublishErrorCode(null);
       setPublishSuccess(false);
+      setPublishedLevelNumber(null);
       setShareOpenedFromLevelsHub(fromLevelsHub);
       setShareModalOpen(true);
     },
@@ -1098,6 +1102,7 @@ export function useGameStudio() {
       setShareTargetVerified(verified);
       setPublishErrorCode(null);
       setPublishSuccess(false);
+      setPublishedLevelNumber(null);
       setShareOpenedFromLevelsHub(true);
       setShareModalOpen(true);
     },
@@ -1157,6 +1162,7 @@ export function useGameStudio() {
         level: shareTargetLevel,
       });
       prependPublishedLevel(published);
+      setPublishedLevelNumber(published.levelNumber);
       setPublishSuccess(true);
     } catch (err) {
       setPublishErrorCode(resolveCommunityErrorCode(err));
@@ -1570,6 +1576,7 @@ export function useGameStudio() {
     isPublishingCommunity,
     publishErrorCode,
     publishSuccess,
+    publishedLevelNumber,
     displayedCommunityLevels: community.displayedCommunityLevels,
     communitySortMode: community.communitySortMode,
     hideProblematicLevels: community.hideProblematicLevels,

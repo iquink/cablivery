@@ -28,6 +28,8 @@ export interface ShareLevelModalProps {
   readonly isPublishing: boolean;
   readonly publishErrorCode: CommunityErrorCode | null;
   readonly publishSuccess: boolean;
+  /** Присвоенный базой данных порядковый номер `level_number` после публикации (`#1`, `#2`, ...). */
+  readonly publishedLevelNumber?: number | null;
   readonly onBack?: () => void;
   readonly onClose: () => void;
   readonly onPublishToCommunity: () => void;
@@ -38,7 +40,7 @@ export interface ShareLevelModalProps {
 /**
  * Единое модальное окно шеринга и публикации карты на общем каркасе `ModalShell`:
  * 1) публикация проверенного уровня в облачный каталог `public.community_levels`
- *    с автоматической генерацией UUID в БД и отображением порядкового номера (`#1`, `#2`, ...);
+ *    с присвоением порядкового номера `level_number` (`#1`, `#2`, ...) на стороне БД;
  * 2) локальный экспорт компактного кода `CABLIVERY:...` для отправки в мессенджер или заметки.
  */
 export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
@@ -49,6 +51,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
   isPublishing,
   publishErrorCode,
   publishSuccess,
+  publishedLevelNumber = null,
   onBack,
   onClose,
   onPublishToCommunity,
@@ -158,7 +161,11 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
         {publishSuccess ? (
           <View style={styles.successBox}>
             <Text style={styles.successText}>
-              ✓ {t.shareModal.publishedSuccess}
+              ✓{' '}
+              {typeof publishedLevelNumber === 'number' &&
+              publishedLevelNumber > 0
+                ? t.shareModal.publishedSuccessWithNumber(publishedLevelNumber)
+                : t.shareModal.publishedSuccess}
             </Text>
             <Pressable
               onPress={onOpenCommunityCatalog}
