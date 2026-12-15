@@ -135,6 +135,8 @@ export interface GroundLayerSvgProps {
   readonly cablePath: readonly CableSegment[];
   readonly cableJacks: readonly GridPos[];
   readonly cabledNodePositions: readonly GridPos[];
+  /** Яркие красные маршруты преследования активных багов-охотников в режиме `PLAY`. */
+  readonly hunterChasePaths?: readonly (readonly GridPos[])[];
   readonly isVictory?: boolean;
   readonly victoryStandPos?: GridPos | null;
   readonly victoryCableProgress?: number;
@@ -178,12 +180,13 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
   cablePath,
   cableJacks,
   cabledNodePositions,
+  hunterChasePaths = [],
   isVictory = false,
   victoryStandPos = null,
   victoryCableProgress = 1,
 }) => {
-  // Предвычисляем клетки, где деревянный ящик стоит прямо поверх розетки-репитера,
-  // чтобы мягко подсветить подложку клетки серым оттенком без потери контраста линий.
+  // Клетки, где деревянный ящик закрывает розетку-репитер: скрываем саму розетку под ящиком
+  // и не подсвечиваем плитку серым, пока репитер закрыт ящиком.
   const repeaterOccupiedKeys = new Set<string>();
   for (const rep of sortedRepeaters) {
     if (crates.some((c) => samePos(c.pos, rep.pos))) {
@@ -204,7 +207,6 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
     ];
 
     const isExit = samePos(pos, exitPos);
-    const isRepeaterOccupied = repeaterOccupiedKeys.has(posKey(pos));
     const isOrangePortal = samePos(pos, portals.orange);
     const isBluePortal = samePos(pos, portals.blue);
     const isEdgeSelected =
@@ -227,26 +229,11 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
         />
         <Polygon
           points={pointsAttr(topFace)}
-          fill={
-            isRepeaterOccupied
-              ? SWISS_COLORS.repeaterOccupiedFill
-              : SWISS_COLORS.white
-          }
+          fill={SWISS_COLORS.white}
           stroke={SWISS_COLORS.ink}
           strokeWidth={2}
           strokeLinejoin="round"
         />
-
-        {isRepeaterOccupied && (
-          /* Тонкая пунктирная окантовка по периметру плитки под ящиком подсказывает, что под ним репитер */
-          <Polygon
-            points={pointsAttr(diamondPoints(cx, cy, hw * 0.84, hh * 0.84))}
-            fill="none"
-            stroke={SWISS_COLORS.lockedStroke}
-            strokeWidth={1.25}
-            strokeDasharray="3,2"
-          />
-        )}
 
         {isEdgeSelected && (
           <Polygon
@@ -1077,8 +1064,69 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
           </G>
         )}
 
-      {/* 7. Промежуточные коммутационные узлы (репитеры) */}
-      {sortedRepeaters.map((rep) => renderRepeaterNode(rep))}
+      {/* 7. Промежуточные коммутационные узлы (репитеры), скрытые пока сверху стоит ящик */}
+      {sortedRepeaters.map((rep) =>
+        repeaterOccupiedKeys.has(posKey(rep.pos))
+          ? null
+          : renderRepeaterNode(rep),
+      )}
+
+      {/* 7.5. Подсветка маршрута преследования активных багов-охотников яркой красной линией */}
+      {mode === 'PLAY' && hunterChasePaths.length > 0 && (
+        <G>
+          {hunterChasePaths.map((path, pIdx) => {
+            if (path.length < 2) return null;
+            const worldPts = path.map((pt) => {
+              const { wx, wy } = gridToWorld(pt.x, pt.y, baseStepX);
+              return [wx, wy] as [number, number];
+            });
+            const polyStr = pointsAttr(worldPts);
+            const targetPt = worldPts[worldPts.length - 1];
+            return (
+              <G key={`hunter-path-${pIdx}`}>
+                {/* Белый контур-разделитель гарантирует читаемость красной линии поверх кабеля и стыков */}
+                <Polyline
+                  points={polyStr}
+                  fill="none"
+                  stroke={SWISS_COLORS.white}
+                  strokeWidth={6}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  strokeOpacity={0.92}
+                />
+                <Polyline
+                  points={polyStr}
+                  fill="none"
+                  stroke={SWISS_COLORS.hunterPathLine}
+                  strokeWidth={3.4}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+                {worldPts.slice(1, -1).map(([nx, ny], nIdx) => (
+                  <Circle
+                    key={`hunter-node-${pIdx}-${nIdx}`}
+                    cx={nx}
+                    cy={ny}
+                    r={3.2}
+                    fill={SWISS_COLORS.hunterPathLine}
+                    stroke={SWISS_COLORS.white}
+                    strokeWidth={1.1}
+                  />
+                ))}
+                <Polygon
+                  points={pointsAttr(
+                    diamondPoints(targetPt[0], targetPt[1], hw * 0.76, hh * 0.76),
+                  )}
+                  fill={SWISS_COLORS.hunterPathLine}
+                  fillOpacity={0.12}
+                  stroke={SWISS_COLORS.hunterPathLine}
+                  strokeWidth={2}
+                />
+              </G>
+            );
+          })}
+        </G>
+      )}
 
       {/* 8. Интерактивные переключатели мостиков и барьеров в инструменте Bridge (EDGE) */}
       {mode === 'EDIT' &&

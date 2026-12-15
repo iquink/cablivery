@@ -82,7 +82,7 @@ export function useMechanismAnim(params: {
     }
 
     if (exitPos) {
-      map['exit:server'] = mode === 'EDIT' ? 1 : isExitLocked ? 0 : 1;
+      map['exit:server'] = isExitLocked ? 0 : 1;
     }
 
     return map;

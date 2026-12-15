@@ -12,6 +12,7 @@ import {
 } from '../../types/game';
 import {
   getEdgeState,
+  hasCrateAt,
   hasTile,
   makeEdgeKey,
   posKey,
@@ -361,8 +362,10 @@ export function buildElevatedRenderItems(params: {
   }
 
   if (exitPos && hasTile(tiles, exitPos)) {
-    const revealProgress =
-      mode === 'EDIT'
+    const coveredByCrate = hasCrateAt(crates, exitPos);
+    const revealProgress = coveredByCrate
+      ? 0
+      : mode === 'EDIT'
         ? 1
         : (mechanismAnim['exit:server'] ??
             mechanismTargets['exit:server'] ??

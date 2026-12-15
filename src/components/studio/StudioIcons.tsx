@@ -15,7 +15,7 @@ import {
   ShellTheme,
 } from '../../theme/swissTheme';
 
-/** Фиксированный порядок 10 инструментов конструктора `EDIT` в нижней палитре (катушка сбрасывается свободно без стойки). */
+/** Фиксированный порядок 11 инструментов конструктора `EDIT` в нижней палитре (катушка сбрасывается свободно без стойки). */
 export const EDITOR_TOOL_ORDER: readonly EditorTool[] = [
   'TILE',
   'EDGE',
@@ -27,6 +27,7 @@ export const EDITOR_TOOL_ORDER: readonly EditorTool[] = [
   'CRATE',
   'WALL',
   'MONSTER',
+  'HUNTER',
 ];
 
 export const ToolIcon: React.FC<{
@@ -301,6 +302,27 @@ export const ToolIcon: React.FC<{
             points="9,5 13,12 9,10.5 5,12"
             fill={BOARD_COLORS.monsterEye}
           />
+        </Svg>
+      );
+    case 'HUNTER':
+      return (
+        <Svg width={18} height={18} viewBox="0 0 18 18">
+          <Rect
+            x={3}
+            y={3}
+            width={12}
+            height={12}
+            fill={BOARD_COLORS.hunterCalmTop}
+            stroke={stroke}
+            strokeWidth={1.5}
+          />
+          <Polygon
+            points="9,5.4 12.6,9 9,12.6 5.4,9"
+            fill="none"
+            stroke={BOARD_COLORS.white}
+            strokeWidth={1.4}
+          />
+          <Circle cx={9} cy={9} r={1.4} fill={BOARD_COLORS.white} />
         </Svg>
       );
   }

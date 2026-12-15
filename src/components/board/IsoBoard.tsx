@@ -19,7 +19,13 @@ import {
   StudioMode,
 } from '../../types/game';
 import { BOARD_COLORS } from '../../theme/swissTheme';
-import { getActiveChannels, hasTile } from '../../core';
+import {
+  getActiveChannels,
+  getMonsterKind,
+  getVisibleHunterTrail,
+  hasTile,
+  isExitCoveredByEntity,
+} from '../../core';
 import { ElevatedLayerSvg } from './ElevatedLayerSvg';
 import { GroundLayerSvg } from './GroundLayerSvg';
 import { clamp, TILE_RATIO } from './isoMath';
@@ -171,6 +177,22 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     return false;
   }, [mode, repeaters, exitChannel, activeChannels]);
 
+  // Пока клетка EXIT накрыта ящиком (в EDIT и PLAY) либо стоящим на ней игроком/монстром до победы,
+  // сервер визуально удерживается под полом, чтобы не прорезаться сквозь объект и плавно выезжать после его ухода.
+  const isExitVisuallyLocked = useMemo(
+    () =>
+      isExitLocked ||
+      (!isVictory &&
+        exitPos !== null &&
+        isExitCoveredByEntity(
+          exitPos,
+          mode === 'PLAY' ? playerPos : null,
+          crates,
+          mode === 'PLAY' ? monsters : [],
+        )),
+    [isExitLocked, isVictory, exitPos, mode, playerPos, crates, monsters],
+  );
+
   const { mechanismTargets, mechanismAnim } = useMechanismAnim({
     mode,
     exitSpawnKey: exitSpawnKey ?? levelKey,
@@ -178,7 +200,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     adjacentTilePairs,
     playerPos,
     exitPos,
-    isExitLocked,
+    isExitLocked: isExitVisuallyLocked,
     crates,
     monsters,
     cablePath,
@@ -193,6 +215,60 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     () => buildCabledNodePositions(cablePath),
     [cablePath],
   );
+
+  // Маршруты преследования активных багов-охотников строятся строго по их текущему следу `chaseTrail`
+  const hunterChasePaths = useMemo<GridPos[][]>(() => {
+    if (mode !== 'PLAY' || !playerPos || isVictory) {
+      return [];
+    }
+    const navCtx = {
+      width,
+      height,
+      tiles,
+      edges,
+      barriers,
+      walls,
+      pressurePlates,
+      playerPos,
+      crates,
+      monsters,
+      cablePath,
+      spoolPos,
+      portalGunPos: hasPortalGun ? null : portalGunPos,
+      blockedExitPos: isExitVisuallyLocked ? null : exitPos,
+    };
+    const paths: GridPos[][] = [];
+    for (let i = 0; i < monsters.length; i += 1) {
+      const m = monsters[i];
+      if (getMonsterKind(m) !== 'HUNTER' || !m.isAlerted) {
+        continue;
+      }
+      const route = getVisibleHunterTrail(m.pos, m.chaseTrail, i, navCtx);
+      if (route.length >= 2) {
+        paths.push(route);
+      }
+    }
+    return paths;
+  }, [
+    mode,
+    playerPos,
+    isVictory,
+    width,
+    height,
+    tiles,
+    edges,
+    barriers,
+    walls,
+    pressurePlates,
+    crates,
+    monsters,
+    cablePath,
+    spoolPos,
+    hasPortalGun,
+    portalGunPos,
+    isExitVisuallyLocked,
+    exitPos,
+  ]);
 
   const sortedRepeaters = useMemo(
     () =>
@@ -290,7 +366,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
         portalGunPos,
         exitPos,
         exitChannel,
-        isExitLocked,
+        isExitLocked: isExitVisuallyLocked,
         playerPos: visualPlayerPos,
         crates,
         walls,
@@ -311,7 +387,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       portalGunPos,
       exitPos,
       exitChannel,
-      isExitLocked,
+      isExitVisuallyLocked,
       visualPlayerPos,
       crates,
       walls,
@@ -383,7 +459,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 playerStart={playerStart}
                 exitPos={exitPos}
                 exitChannel={exitChannel}
-                isExitLocked={isExitLocked}
+                isExitLocked={isExitVisuallyLocked}
                 portals={portals}
                 selectedPortalColor={selectedPortalColor}
                 validPortalTargets={validPortalTargets}
@@ -391,6 +467,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 cablePath={cablePath}
                 cableJacks={cableJacks}
                 cabledNodePositions={cabledNodePositions}
+                hunterChasePaths={hunterChasePaths}
                 isVictory={mode === 'PLAY' && isVictory}
                 victoryStandPos={victoryStandPos}
                 victoryCableProgress={victoryCableProgress}

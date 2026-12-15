@@ -20,6 +20,7 @@ import {
   samePos,
 } from './grid';
 import {
+  getMonsterKind,
   getPressurePlateAt,
   hasCrateAt,
   hasMonsterAt,
@@ -46,6 +47,9 @@ export class LevelDecodeError extends Error {
 }
 
 type ShortDir = 'UL' | 'UR' | 'DR' | 'DL';
+type ShortMonsterTuple =
+  | [number, number, ShortDir]
+  | [number, number, ShortDir, 'H'];
 
 /**
  * Компактное JSON-представление уровня перед кодированием в Base64.
@@ -66,7 +70,7 @@ interface CompactLevelPayload {
   pg?: [number, number];
   c?: [number, number][];
   wl?: [number, number][];
-  m?: [number, number, ShortDir][];
+  m?: ShortMonsterTuple[];
   r?: [number, number][];
   ss?: [number, number][];
   pp?: [number, number, SignalChannel][];
@@ -373,7 +377,6 @@ export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
       hasTile(tiles, pos) &&
       !hasWallAt(walls, pos) &&
       !samePos(pos, playerStart) &&
-      !samePos(pos, exitPos) &&
       !seenCrates.has(key)
     ) {
       seenCrates.add(key);
@@ -400,10 +403,12 @@ export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
       !seenMonsters.has(key)
     ) {
       seenMonsters.add(key);
+      const kind = getMonsterKind(m);
       monsters.push({
         id: m.id || `imp-mon-${i}-${pos.x}-${pos.y}`,
         pos,
         dir,
+        ...(kind === 'HUNTER' ? { kind: 'HUNTER' as const } : {}),
       });
     }
   }
@@ -558,11 +563,11 @@ export function encodeLevel(level: LevelData, title?: string): string {
       : {}),
     ...(level.monsters.length > 0
       ? {
-          m: level.monsters.map((m) => [
-            m.pos.x,
-            m.pos.y,
-            DIR_TO_SHORT[m.dir],
-          ]),
+          m: level.monsters.map((m): ShortMonsterTuple =>
+            getMonsterKind(m) === 'HUNTER'
+              ? [m.pos.x, m.pos.y, DIR_TO_SHORT[m.dir], 'H']
+              : [m.pos.x, m.pos.y, DIR_TO_SHORT[m.dir]],
+          ),
         }
       : {}),
     ...(level.repeaters.length > 0
@@ -684,14 +689,18 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
     monsters: Array.isArray(compact.m)
       ? compact.m
           .filter(
-            (item): item is [number, number, ShortDir] =>
+            (item): item is ShortMonsterTuple =>
               Array.isArray(item) && item.length >= 2,
           )
-          .map(([x, y, d], idx) => ({
-            id: `mon-${idx}-${x}-${y}`,
-            pos: { x, y },
-            dir: SHORT_TO_DIR[d] ?? 'UP_LEFT',
-          }))
+          .map((item, idx) => {
+            const [x, y, d, k] = item;
+            return {
+              id: `mon-${idx}-${x}-${y}`,
+              pos: { x, y },
+              dir: SHORT_TO_DIR[d] ?? 'UP_LEFT',
+              ...(k === 'H' ? { kind: 'HUNTER' as const } : {}),
+            };
+          })
       : [],
     repeaters: asCoordPairs(compact.r).map(([x, y]) => ({ x, y })),
     spoolStands: asCoordPairs(compact.ss).map(([x, y]) => ({ x, y })),

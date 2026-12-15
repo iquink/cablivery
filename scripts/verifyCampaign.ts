@@ -19,6 +19,7 @@ import {
   CAMPAIGN_LEVELS,
   CampaignLevelEntry,
   MAX_GRID_SIZE,
+  applyEditorTileTap,
   applyEditorTileTapWithShift,
   areAllRepeatersConnected,
   computeSafeMinGridBounds,
@@ -29,11 +30,17 @@ import {
   decodeBase64ToUtf8,
   decodeLevel,
   encodeLevel,
+  findHunterDetectionPath,
+  getMonsterKind,
+  getVisibleHunterTrail,
+  isChannelActive,
   isExitChannelSatisfied,
+  isExitServerEmerged,
   makeEdgeKey,
   movePlayer,
   normalizeLevelWithExpansionMargin,
   placePortal,
+  removeEntitiesAt,
   resizeLevelGrid,
   resizeLevelGridSafe,
   samePos,
@@ -1330,6 +1337,976 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     check(
       expandOk && shrinkSafeOk && stopOk && cropOk && hardCropOk,
       'пошаговый ресайз 6→7→8→9→10→9→8→7→6: центрирование (|Δ|≤1, равенство на 8 и 10), буфер ≥1 на всех краях и allowCrop OK',
+    );
+  }
+
+  // 21. Запрет толкать и ставить ящик на неподобранную Tunnel Gun (в PLAY и EDIT)
+  {
+    const gunTiles: GridPos[] = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 2, y: 0 },
+      { x: 3, y: 0 },
+    ];
+    const gunLevel: LevelData = {
+      width: 4,
+      height: 1,
+      tiles: gunTiles,
+      edges: [
+        makeEdgeKey({ x: 0, y: 0 }, { x: 1, y: 0 }),
+        makeEdgeKey({ x: 1, y: 0 }, { x: 2, y: 0 }),
+        makeEdgeKey({ x: 2, y: 0 }, { x: 3, y: 0 }),
+      ],
+      barriers: [],
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 0 },
+      exitChannel: null,
+      portalGunPos: { x: 2, y: 0 },
+      crates: [{ id: 'c-gun', pos: { x: 1, y: 0 } }],
+      walls: [],
+      monsters: [],
+      repeaters: [],
+      spoolStands: [],
+      pressurePlates: [],
+      maxCableLength: null,
+      hardcoreMode: false,
+    };
+
+    const g0 = createGameStateFromLevel(gunLevel);
+    const pushOntoGun = movePlayer(g0, 'DOWN_RIGHT');
+    const blockedInPlay =
+      pushOntoGun === g0 &&
+      samePos(pushOntoGun.crates[0].pos, { x: 1, y: 0 }) &&
+      samePos(pushOntoGun.portalGunPos, { x: 2, y: 0 });
+
+    const editTryCrate = applyEditorTileTap(gunLevel, 'CRATE', { x: 2, y: 0 });
+    const blockedInEdit =
+      editTryCrate === gunLevel &&
+      samePos(editTryCrate.portalGunPos, { x: 2, y: 0 }) &&
+      editTryCrate.crates.length === 1;
+
+    check(
+      blockedInPlay && blockedInEdit,
+      'запрет ящика на клетке с неподобранной Tunnel Gun работает и в PLAY, и в EDIT',
+    );
+  }
+
+  // 22. Разблокировка по одной кнопке из нескольких одного канала (логика ИЛИ)
+  {
+    const orTiles: GridPos[] = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 2, y: 0 },
+      { x: 0, y: 1 },
+      { x: 1, y: 1 },
+    ];
+    const orLevel: LevelData = {
+      width: 3,
+      height: 2,
+      tiles: orTiles,
+      edges: [
+        makeEdgeKey({ x: 0, y: 0 }, { x: 1, y: 0 }),
+        makeEdgeKey({ x: 1, y: 0 }, { x: 2, y: 0 }),
+        makeEdgeKey({ x: 0, y: 0 }, { x: 0, y: 1 }),
+        makeEdgeKey({ x: 0, y: 1 }, { x: 1, y: 1 }),
+        makeEdgeKey({ x: 1, y: 0 }, { x: 1, y: 1 }),
+      ],
+      barriers: [
+        { key: makeEdgeKey({ x: 1, y: 0 }, { x: 2, y: 0 }), channel: 'A' },
+      ],
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 2, y: 0 },
+      exitChannel: 'A',
+      portalGunPos: null,
+      crates: [{ id: 'c-or', pos: { x: 0, y: 1 } }],
+      walls: [],
+      monsters: [],
+      repeaters: [],
+      spoolStands: [],
+      pressurePlates: [
+        { pos: { x: 0, y: 1 }, channel: 'A' },
+        { pos: { x: 1, y: 1 }, channel: 'A' },
+      ],
+      maxCableLength: null,
+      hardcoreMode: false,
+    };
+
+    const s0 = createGameStateFromLevel(orLevel);
+    const activeWithOneOfTwo = isChannelActive(
+      'A',
+      s0.pressurePlates,
+      s0.playerPos,
+      s0.crates,
+      s0.monsters,
+    );
+    const s1 = movePlayer(s0, 'DOWN_RIGHT'); // (1,0)
+    const s2 = movePlayer(s1, 'DOWN_RIGHT'); // (2,0) через барьер A на выход с exitChannel='A'
+    check(
+      activeWithOneOfTwo &&
+        s2.status === 'VICTORY' &&
+        samePos(s2.playerPos, { x: 2, y: 0 }),
+      'логика ИЛИ для кнопок: 1 нажатая из 2 кнопок канала A открывает барьер A и выход EXIT',
+    );
+  }
+
+  // 23. Баг-охотник (HUNTER): однонаправленная слежка, активация без мгновенного шага, след по кольцу и после телепорта, кодек, редактор и Undo
+  {
+    const hTiles: GridPos[] = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 2, y: 0 },
+      { x: 3, y: 0 },
+      { x: 4, y: 0 },
+      { x: 0, y: 1 },
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+      { x: 3, y: 1 },
+      { x: 4, y: 1 },
+    ];
+    const hEdges: EdgeKey[] = [
+      makeEdgeKey({ x: 0, y: 0 }, { x: 1, y: 0 }),
+      makeEdgeKey({ x: 1, y: 0 }, { x: 2, y: 0 }),
+      makeEdgeKey({ x: 2, y: 0 }, { x: 3, y: 0 }),
+      makeEdgeKey({ x: 3, y: 0 }, { x: 4, y: 0 }),
+      makeEdgeKey({ x: 0, y: 1 }, { x: 1, y: 1 }),
+      makeEdgeKey({ x: 1, y: 1 }, { x: 2, y: 1 }),
+      makeEdgeKey({ x: 2, y: 1 }, { x: 3, y: 1 }),
+      makeEdgeKey({ x: 3, y: 1 }, { x: 4, y: 1 }),
+      makeEdgeKey({ x: 0, y: 0 }, { x: 0, y: 1 }),
+      makeEdgeKey({ x: 4, y: 0 }, { x: 4, y: 1 }),
+    ];
+    const hunterLevel: LevelData = {
+      width: 5,
+      height: 2,
+      tiles: hTiles,
+      edges: hEdges,
+      barriers: [],
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 0, y: 1 },
+      exitChannel: null,
+      portalGunPos: null,
+      crates: [],
+      walls: [],
+      monsters: [
+        { id: 'h1', pos: { x: 4, y: 0 }, dir: 'UP_LEFT', kind: 'HUNTER' },
+      ],
+      repeaters: [],
+      spoolStands: [],
+      pressurePlates: [],
+      maxCableLength: null,
+      hardcoreMode: false,
+    };
+
+    // Кодек сохраняет и тип HUNTER, и заданное направление dir
+    const encodedHunter = encodeLevel(hunterLevel, 'Hunter Test');
+    const decodedHunter = decodeLevel(encodedHunter).data;
+    const codecOk =
+      decodedHunter.monsters.length === 1 &&
+      getMonsterKind(decodedHunter.monsters[0]) === 'HUNTER' &&
+      decodedHunter.monsters[0].dir === 'UP_LEFT';
+
+    // Редактор: 1-й тап ставит HUNTER, 2-й тап поворачивает dir на 90°, удаление — через removeEntitiesAt (долгий тап)
+    const editPlaced = applyEditorTileTap(createBlankLevel(4, 4), 'HUNTER', {
+      x: 1,
+      y: 1,
+    });
+    const editRotated = applyEditorTileTap(editPlaced, 'HUNTER', { x: 1, y: 1 });
+    const editRemoved = removeEntitiesAt(editRotated, { x: 1, y: 1 });
+    const editorOk =
+      editPlaced.monsters.length === 1 &&
+      getMonsterKind(editPlaced.monsters[0]) === 'HUNTER' &&
+      editPlaced.monsters[0].dir === 'DOWN_LEFT' &&
+      editRotated.monsters.length === 1 &&
+      editRotated.monsters[0].dir === 'UP_LEFT' &&
+      editRemoved.monsters.length === 0;
+
+    // Однонаправленная слежка: игрок сбоку/сзади в пределах 1..2 клеток НЕ активирует охотника
+    const sideWatchLvl = buildRectTestLevel(3, 3, {
+      playerStart: { x: 0, y: 1 },
+      exitPos: { x: 2, y: 2 },
+      // Охотник на (1,1) смотрит вверх-вправо (UP_RIGHT -> (1,0)), игрок подходит слева (0,1) и снизу (1,2)
+      monsters: [{ id: 'h-side', pos: { x: 1, y: 1 }, dir: 'UP_RIGHT', kind: 'HUNTER' }],
+    });
+    const sw0 = createGameStateFromLevel(sideWatchLvl);
+    const sw1 = movePlayer(sw0, 'DOWN_LEFT'); // (0,2)
+    const sw2 = movePlayer(sw1, 'DOWN_RIGHT'); // (1,2) — прямо за спиной у охотника!
+    const singleDirOk =
+      !sw0.monsters[0].isAlerted &&
+      !sw1.monsters[0].isAlerted &&
+      !sw2.monsters[0].isAlerted &&
+      samePos(sw2.monsters[0].pos, { x: 1, y: 1 });
+
+    // Старт на расстоянии 4 клеток: охотник спокоен
+    const hs0 = createGameStateFromLevel(hunterLevel);
+    const calmAt4 = !hs0.monsters[0].isAlerted && samePos(hs0.monsters[0].pos, { x: 4, y: 0 });
+    // Ход 1: игрок на (1,0), дистанция 3 — охотник спокоен
+    const hs1 = movePlayer(hs0, 'DOWN_RIGHT');
+    const calmAt3 = !hs1.monsters[0].isAlerted && samePos(hs1.monsters[0].pos, { x: 4, y: 0 });
+    // Ход 2: игрок на (2,0), дистанция 2 строго по dir=UP_LEFT — ТОЛЬКО активация, без шага в этот же ход!
+    const hs2 = movePlayer(hs1, 'DOWN_RIGHT');
+    const alertedWithoutStep =
+      hs2.status === 'PLAYING' &&
+      Boolean(hs2.monsters[0].isAlerted) &&
+      samePos(hs2.monsters[0].pos, { x: 4, y: 0 }) &&
+      (hs2.monsters[0].chaseTrail?.length ?? 0) === 2;
+    // Проверяем красную трассу сразу после активации: (4,0) -> (3,0) -> (2,0)
+    const chasePath = getVisibleHunterTrail(
+      hs2.monsters[0].pos,
+      hs2.monsters[0].chaseTrail,
+      0,
+      {
+        width: hs2.width,
+        height: hs2.height,
+        tiles: hs2.tiles,
+        edges: hs2.edges,
+        barriers: hs2.barriers,
+        walls: hs2.walls,
+        pressurePlates: hs2.pressurePlates,
+        playerPos: hs2.playerPos,
+        crates: hs2.crates,
+        monsters: hs2.monsters,
+        cablePath: hs2.cablePath,
+        spoolPos: hs2.spoolPos,
+        portalGunPos: hs2.portalGunPos,
+        blockedExitPos: hs2.exitPos,
+      },
+    );
+    const pathOk =
+      chasePath.length === 3 &&
+      samePos(chasePath[0], { x: 4, y: 0 }) &&
+      samePos(chasePath[1], { x: 3, y: 0 }) &&
+      samePos(chasePath[2], { x: 2, y: 0 });
+
+    // Ход 3: теперь охотник делает первый шаг преследования на (3,0); если игрок сам шагает на (3,0) -> MONSTER_CAUGHT
+    const hsCaught = movePlayer(hs2, 'DOWN_RIGHT');
+    const caughtOk =
+      hsCaught.status === 'DEFEAT' &&
+      hsCaught.defeatReason === 'MONSTER_CAUGHT';
+    const undoToCalm = undoGame(undoGame(hsCaught));
+    const undoOk =
+      stateKey(undoToCalm) === stateKey(hs1) && !undoToCalm.monsters[0].isAlerted;
+
+    // Преследование по кольцу (обход 3×2 без непредсказуемого разворота в обратную сторону)
+    const ringLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 3, y: 0 },
+      exitPos: { x: 3, y: 1 },
+      repeaters: [{ x: 0, y: 1 }],
+      monsters: [{ id: 'h-ring', pos: { x: 0, y: 0 }, dir: 'DOWN_RIGHT', kind: 'HUNTER' }],
+    });
+    // Сбрасываем катушку на (3,0) вне кольца 3×2, заходим в (2,0) — охотник на (0,0) активируется без мгновенного шага!
+    let rs = toggleSpool(createGameStateFromLevel(ringLvl));
+    rs = movePlayer(rs, 'UP_LEFT'); // игрок (2,0) -> активация охотника на (0,0) с trail=[(1,0),(2,0)]
+    const rAlert = Boolean(rs.monsters[0].isAlerted) && samePos(rs.monsters[0].pos, { x: 0, y: 0 });
+    rs = movePlayer(rs, 'DOWN_LEFT'); // игрок (2,1), охотник (1,0), trail=[(2,0),(2,1)]
+    const rStep1 = samePos(rs.monsters[0].pos, { x: 1, y: 0 });
+    rs = movePlayer(rs, 'UP_LEFT'); // игрок (1,1), охотник (2,0), trail=[(2,1),(1,1)]
+    const rStep2 = samePos(rs.monsters[0].pos, { x: 2, y: 0 });
+    rs = movePlayer(rs, 'UP_LEFT'); // игрок (0,1) — кратчайший BFS назад через (1,0) не должен разворачивать охотника: он идёт на (2,1)!
+    const rStep3 = samePos(rs.monsters[0].pos, { x: 2, y: 1 });
+    rs = movePlayer(rs, 'UP_RIGHT'); // игрок (0,0), охотник продолжает по следу на (1,1)!
+    const rStep4 = samePos(rs.monsters[0].pos, { x: 1, y: 1 });
+    const ringFollowOk = rAlert && rStep1 && rStep2 && rStep3 && rStep4;
+
+    // Преследование после телепортации игрока: охотник НЕ разворачивается к точке выхода портала,
+    // а доходит до клетки входа игрока в портал и успокаивается.
+    const tpPlayerLvl = buildRectTestLevel(5, 2, {
+      playerStart: { x: 2, y: 1 },
+      portalGunPos: { x: 2, y: 1 },
+      exitPos: { x: 4, y: 1 },
+      repeaters: [{ x: 4, y: 0 }],
+      monsters: [{ id: 'h-tp-p', pos: { x: 0, y: 0 }, dir: 'DOWN_RIGHT', kind: 'HUNTER' }],
+    });
+    // Катушку оставляем на (2,1) в стороне от коридора y=0; сначала стреляем BLUE на (0,1) по прямой из (2,1),
+    // затем выходим на (2,0) -> охотник активируется на (0,0), ставим ORANGE на (3,0) и прыгаем в портал
+    let tpp = toggleSpool(createGameStateFromLevel(tpPlayerLvl));
+    tpp = placePortal(tpp, 'BLUE', { x: 0, y: 1 }); // прямо под охотником!
+    tpp = movePlayer(tpp, 'UP_RIGHT'); // игрок на (2,0), охотник на (0,0) активирован, trail=[(1,0),(2,0)]
+    tpp = placePortal(tpp, 'ORANGE', { x: 3, y: 0 });
+    // Игрок шагает (2,0)->(3,0) и телепортируется на (0,1). Охотник должен пойти по следу на (1,0), а НЕ вниз на (0,1)!
+    const tpp1 = movePlayer(tpp, 'DOWN_RIGHT');
+    const tpp2 = movePlayer(tpp1, 'DOWN_RIGHT'); // игрок (1,1), охотник (2,0)
+    const tpp3 = movePlayer(tpp2, 'UP_LEFT'); // игрок (0,1), охотник доходит до (3,0) и успокаивается
+    const playerTeleportTrailOk =
+      Boolean(tpp.monsters[0].isAlerted) &&
+      samePos(tpp.monsters[0].pos, { x: 0, y: 0 }) &&
+      tpp1.status === 'PLAYING' &&
+      samePos(tpp1.playerPos, { x: 0, y: 1 }) &&
+      samePos(tpp1.monsters[0].pos, { x: 1, y: 0 }) &&
+      Boolean(tpp1.monsters[0].isAlerted) &&
+      samePos(tpp2.monsters[0].pos, { x: 2, y: 0 }) &&
+      samePos(tpp3.monsters[0].pos, { x: 3, y: 0 }) &&
+      !tpp3.monsters[0].isAlerted &&
+      stateKey(undoGame(undoGame(undoGame(tpp3)))) === stateKey(tpp);
+
+    // Прямая проверка луча обнаружения findHunterDetectionPath (видит строго по dir, не видит сбоку)
+    const directDetectOk =
+      findHunterDetectionPath(
+        hs2.monsters[0].pos,
+        hs2.monsters[0].dir,
+        hs2.playerPos,
+        0,
+        {
+          width: hs2.width,
+          height: hs2.height,
+          tiles: hs2.tiles,
+          edges: hs2.edges,
+          barriers: hs2.barriers,
+          walls: hs2.walls,
+          pressurePlates: hs2.pressurePlates,
+          playerPos: hs2.playerPos,
+          crates: hs2.crates,
+          monsters: hs2.monsters,
+          cablePath: hs2.cablePath,
+          spoolPos: hs2.spoolPos,
+        },
+      ) !== null &&
+      findHunterDetectionPath(
+        sw2.monsters[0].pos,
+        sw2.monsters[0].dir,
+        sw2.playerPos,
+        0,
+        {
+          width: sw2.width,
+          height: sw2.height,
+          tiles: sw2.tiles,
+          edges: sw2.edges,
+          barriers: sw2.barriers,
+          walls: sw2.walls,
+          pressurePlates: sw2.pressurePlates,
+          playerPos: sw2.playerPos,
+          crates: sw2.crates,
+          monsters: sw2.monsters,
+          cablePath: sw2.cablePath,
+          spoolPos: sw2.spoolPos,
+        },
+      ) === null;
+
+    // Блокировка охотника ящиком в коридоре 1×4 (игрок 0,0, ящик 1,0, пусто 2,0, охотник 3,0)
+    const blockLevel: LevelData = {
+      width: 4,
+      height: 1,
+      tiles: [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 2, y: 0 },
+        { x: 3, y: 0 },
+      ],
+      edges: [
+        makeEdgeKey({ x: 0, y: 0 }, { x: 1, y: 0 }),
+        makeEdgeKey({ x: 1, y: 0 }, { x: 2, y: 0 }),
+        makeEdgeKey({ x: 2, y: 0 }, { x: 3, y: 0 }),
+      ],
+      barriers: [],
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 0 },
+      exitChannel: null,
+      portalGunPos: null,
+      crates: [{ id: 'c-blk', pos: { x: 1, y: 0 } }],
+      walls: [],
+      monsters: [{ id: 'h-blk', pos: { x: 3, y: 0 }, dir: 'UP_LEFT', kind: 'HUNTER' }],
+      repeaters: [{ x: 2, y: 0 }],
+      spoolStands: [],
+      pressurePlates: [],
+      maxCableLength: null,
+      hardcoreMode: false,
+    };
+    const b0 = createGameStateFromLevel(blockLevel);
+    const b1 = movePlayer(b0, 'DOWN_RIGHT'); // толкает ящик на (2,0), игрок на (1,0) — ящик перекрывает охотника
+    const blockedByCrateOk =
+      b1.status === 'PLAYING' &&
+      !b1.monsters[0].isAlerted &&
+      samePos(b1.monsters[0].pos, { x: 3, y: 0 });
+
+    // Обрыв открытого кабеля охотником (CABLE_CUT) со следующего хода после активации + Undo
+    const portalHunterLevel: LevelData = {
+      width: 5,
+      height: 2,
+      tiles: [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 2, y: 0 },
+        { x: 3, y: 0 },
+        { x: 4, y: 0 },
+        { x: 0, y: 1 },
+        { x: 1, y: 1 },
+        { x: 4, y: 1 },
+      ],
+      edges: [
+        makeEdgeKey({ x: 0, y: 0 }, { x: 1, y: 0 }),
+        makeEdgeKey({ x: 1, y: 0 }, { x: 2, y: 0 }),
+        makeEdgeKey({ x: 2, y: 0 }, { x: 3, y: 0 }),
+        makeEdgeKey({ x: 3, y: 0 }, { x: 4, y: 0 }),
+        makeEdgeKey({ x: 0, y: 0 }, { x: 0, y: 1 }),
+        makeEdgeKey({ x: 0, y: 1 }, { x: 1, y: 1 }),
+        makeEdgeKey({ x: 1, y: 0 }, { x: 1, y: 1 }),
+        makeEdgeKey({ x: 4, y: 0 }, { x: 4, y: 1 }),
+      ],
+      barriers: [],
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 4, y: 1 },
+      exitChannel: null,
+      portalGunPos: { x: 1, y: 0 },
+      crates: [],
+      walls: [],
+      monsters: [{ id: 'h-pt', pos: { x: 3, y: 0 }, dir: 'UP_LEFT', kind: 'HUNTER' }],
+      repeaters: [],
+      spoolStands: [],
+      pressurePlates: [],
+      maxCableLength: null,
+      hardcoreMode: false,
+    };
+    // Ход 1: игрок (0,0)->(1,0) подбирает Tunnel Gun -> охотник активируется на (3,0), но ещё не шагает
+    const ph1 = movePlayer(createGameStateFromLevel(portalHunterLevel), 'DOWN_RIGHT');
+    // Ход 2: игрок (1,0)->(1,1) -> охотник шагает (3,0)->(2,0)
+    const ph2 = movePlayer(ph1, 'DOWN_LEFT');
+    // Ход 3: игрок (1,1)->(0,1) -> охотник шагает (2,0)->(1,0) где открытый кабель -> CABLE_CUT!
+    const phCut = movePlayer(ph2, 'UP_LEFT');
+    const hunterCutsCableOk =
+      Boolean(ph1.monsters[0].isAlerted) &&
+      samePos(ph1.monsters[0].pos, { x: 3, y: 0 }) &&
+      ph2.status === 'PLAYING' &&
+      samePos(ph2.monsters[0].pos, { x: 2, y: 0 }) &&
+      phCut.status === 'DEFEAT' &&
+      phCut.defeatReason === 'CABLE_CUT' &&
+      samePos(phCut.monsters[0].pos, { x: 1, y: 0 });
+    const phCutUndo = undoGame(phCut);
+    const hunterCutUndoOk = stateKey(phCutUndo) === stateKey(ph2);
+
+    // Телепортация охотника через парные порталы в изолированный карман (0,1) -> успокаивается + Undo
+    const phPortalLevel2: LevelData = {
+      width: 5,
+      height: 2,
+      tiles: [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 2, y: 0 },
+        { x: 3, y: 0 },
+        { x: 4, y: 0 },
+        { x: 4, y: 1 },
+        { x: 0, y: 1 },
+      ],
+      edges: [
+        makeEdgeKey({ x: 0, y: 0 }, { x: 1, y: 0 }),
+        makeEdgeKey({ x: 1, y: 0 }, { x: 2, y: 0 }),
+        makeEdgeKey({ x: 2, y: 0 }, { x: 3, y: 0 }),
+        makeEdgeKey({ x: 3, y: 0 }, { x: 4, y: 0 }),
+      ],
+      barriers: [],
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 4, y: 0 },
+      exitChannel: null,
+      portalGunPos: { x: 0, y: 0 },
+      crates: [],
+      walls: [],
+      monsters: [{ id: 'h-tp', pos: { x: 3, y: 0 }, dir: 'UP_LEFT', kind: 'HUNTER' }],
+      repeaters: [],
+      spoolStands: [],
+      pressurePlates: [],
+      maxCableLength: null,
+      hardcoreMode: false,
+    };
+    let tp2 = toggleSpool(createGameStateFromLevel(phPortalLevel2));
+    tp2 = placePortal(tp2, 'ORANGE', { x: 2, y: 0 });
+    tp2 = placePortal(tp2, 'BLUE', { x: 0, y: 1 });
+    // Ход 1: игрок (0,0)->(1,0) — охотник активируется на (3,0), но ещё не шагает
+    const tp2Alert = movePlayer(tp2, 'DOWN_RIGHT');
+    // Ход 2: игрок (1,0)->(0,0) — охотник шагает на ORANGE (2,0) и телепортируется в изолированный (0,1), успокаивается!
+    const tp2After = movePlayer(tp2Alert, 'UP_LEFT');
+    const hunterTeleportOk =
+      Boolean(tp2Alert.monsters[0].isAlerted) &&
+      samePos(tp2Alert.monsters[0].pos, { x: 3, y: 0 }) &&
+      tp2After.status === 'PLAYING' &&
+      samePos(tp2After.monsters[0].pos, { x: 0, y: 1 }) &&
+      !tp2After.monsters[0].isAlerted &&
+      tp2After.portals.orange === null &&
+      tp2After.portals.blue === null &&
+      stateKey(undoGame(tp2After)) === stateKey(tp2Alert);
+
+    check(
+      codecOk &&
+        editorOk &&
+        singleDirOk &&
+        calmAt4 &&
+        calmAt3 &&
+        alertedWithoutStep &&
+        pathOk &&
+        caughtOk &&
+        undoOk &&
+        ringFollowOk &&
+        playerTeleportTrailOk &&
+        directDetectOk &&
+        blockedByCrateOk &&
+        hunterCutsCableOk &&
+        hunterCutUndoOk &&
+        hunterTeleportOk,
+      'баг-охотник (HUNTER): однонаправленная слежка, активация без мгновенного шага, следование по следу (кольцо/телепорт), кодек, поворот в редакторе и Undo OK',
+    );
+  }
+
+  // 24. Обычный патрульный баг при блокировке на старте и при запирании барьером: первый шаг после освобождения — на следующий ход (+ Undo)
+  {
+    // 24a: старт на клетке (0,0) с закрытым барьером A впереди (к (1,0)) и краем поля сзади
+    const startBlockedLevel: LevelData = {
+      width: 3,
+      height: 2,
+      tiles: [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 2, y: 0 },
+        { x: 0, y: 1 },
+        { x: 1, y: 1 },
+        { x: 2, y: 1 },
+      ],
+      edges: [
+        makeEdgeKey({ x: 0, y: 0 }, { x: 1, y: 0 }),
+        makeEdgeKey({ x: 1, y: 0 }, { x: 2, y: 0 }),
+        makeEdgeKey({ x: 0, y: 1 }, { x: 1, y: 1 }),
+        makeEdgeKey({ x: 1, y: 1 }, { x: 2, y: 1 }),
+      ],
+      barriers: [
+        { key: makeEdgeKey({ x: 0, y: 0 }, { x: 1, y: 0 }), channel: 'A' },
+      ],
+      playerStart: { x: 0, y: 1 },
+      exitPos: { x: 2, y: 1 },
+      exitChannel: null,
+      portalGunPos: null,
+      crates: [{ id: 'c-hold', pos: { x: 1, y: 1 } }],
+      walls: [],
+      monsters: [{ id: 'p-start', pos: { x: 0, y: 0 }, dir: 'DOWN_RIGHT' }],
+      repeaters: [],
+      spoolStands: [],
+      pressurePlates: [{ pos: { x: 2, y: 1 }, channel: 'A' }],
+      maxCableLength: null,
+      hardcoreMode: false,
+    };
+    const pStartLvl2: LevelData = {
+      ...startBlockedLevel,
+      crates: [],
+      pressurePlates: [
+        { pos: { x: 1, y: 1 }, channel: 'A' },
+        { pos: { x: 2, y: 1 }, channel: 'A' },
+      ],
+      exitPos: { x: 2, y: 0 },
+      repeaters: [{ x: 0, y: 1 }],
+    };
+    const p0 = createGameStateFromLevel(pStartLvl2);
+    // На старте баг заблокирован (isStalled: true) и держит исходное направление DOWN_RIGHT
+    const p0Ok = p0.monsters[0].isStalled === true && p0.monsters[0].dir === 'DOWN_RIGHT';
+    // Ход 1: игрок наступает на кнопку A (1,1) -> барьер открывается -> баг НЕ шагает в этот ход (только снимает isStalled)!
+    const p1 = movePlayer(p0, 'DOWN_RIGHT');
+    const p1Ok =
+      samePos(p1.monsters[0].pos, { x: 0, y: 0 }) &&
+      p1.monsters[0].dir === 'DOWN_RIGHT' &&
+      !p1.monsters[0].isStalled;
+    // Ход 2: игрок шагает на (2,1) (тоже кнопка A, барьер остаётся открыт) -> баг делает первый шаг на (1,0)!
+    const p2 = movePlayer(p1, 'DOWN_RIGHT');
+    const p2Ok =
+      samePos(p2.monsters[0].pos, { x: 1, y: 0 }) &&
+      p2.monsters[0].dir === 'DOWN_RIGHT' &&
+      !p2.monsters[0].isStalled;
+    const pUndo = undoGame(undoGame(p2));
+    const pUndoOk = stateKey(pUndo) === stateKey(p0) && pUndo.monsters[0].isStalled === true;
+
+    // 24b: подвижный баг заходит в тупик и запирается закрытым барьером — после открытия прохода стартует со следующего хода
+    const trapLevel: LevelData = {
+      width: 3,
+      height: 3,
+      tiles: [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 2, y: 0 },
+        { x: 0, y: 1 },
+        { x: 1, y: 1 },
+        { x: 2, y: 1 },
+        { x: 0, y: 2 },
+        { x: 1, y: 2 },
+      ],
+      edges: [
+        makeEdgeKey({ x: 0, y: 0 }, { x: 1, y: 0 }),
+        makeEdgeKey({ x: 1, y: 0 }, { x: 2, y: 0 }),
+        makeEdgeKey({ x: 0, y: 1 }, { x: 1, y: 1 }),
+        makeEdgeKey({ x: 1, y: 1 }, { x: 2, y: 1 }),
+        makeEdgeKey({ x: 0, y: 1 }, { x: 0, y: 2 }),
+        makeEdgeKey({ x: 1, y: 1 }, { x: 1, y: 2 }),
+        makeEdgeKey({ x: 0, y: 2 }, { x: 1, y: 2 }),
+      ],
+      barriers: [
+        { key: makeEdgeKey({ x: 1, y: 0 }, { x: 2, y: 0 }), channel: 'A' },
+      ],
+      playerStart: { x: 0, y: 1 },
+      exitPos: { x: 2, y: 1 },
+      exitChannel: null,
+      portalGunPos: null,
+      crates: [],
+      walls: [],
+      monsters: [{ id: 'p-trap', pos: { x: 1, y: 0 }, dir: 'DOWN_RIGHT' }],
+      repeaters: [],
+      spoolStands: [],
+      pressurePlates: [
+        { pos: { x: 1, y: 1 }, channel: 'A' },
+        { pos: { x: 1, y: 2 }, channel: 'A' },
+      ],
+      maxCableLength: null,
+      hardcoreMode: false,
+    };
+    const tm0 = toggleSpool(createGameStateFromLevel(trapLevel));
+    const tm1 = movePlayer(tm0, 'DOWN_RIGHT'); // игрок (1,1), баг зашёл в (2,0) dir=DOWN_RIGHT
+    const tm2 = movePlayer(tm1, 'UP_LEFT'); // игрок (0,1), барьер закрыт -> баг развернулся на UP_LEFT и замер (isStalled=true)
+    const tm3 = movePlayer(tm2, 'DOWN_LEFT'); // игрок (0,2), барьер всё ещё закрыт -> баг НЕ крутится, остаётся UP_LEFT и isStalled=true
+    const tm4 = movePlayer(tm3, 'UP_RIGHT'); // игрок (0,1), барьер закрыт -> всё ещё UP_LEFT
+    const tm5 = movePlayer(tm4, 'DOWN_RIGHT'); // игрок (1,1), барьер ОТКРЫТ -> баг остаётся на (2,0) и снимает isStalled!
+    const tm6 = movePlayer(tm5, 'DOWN_LEFT'); // игрок (1,2) (кнопка A), барьер открыт -> баг делает первый шаг на (1,0)!
+    const tmUndo = undoGame(undoGame(tm6));
+
+    const trapOk =
+      samePos(tm1.monsters[0].pos, { x: 2, y: 0 }) &&
+      tm1.monsters[0].dir === 'DOWN_RIGHT' &&
+      !tm1.monsters[0].isStalled &&
+      samePos(tm2.monsters[0].pos, { x: 2, y: 0 }) &&
+      tm2.monsters[0].dir === 'UP_LEFT' &&
+      tm2.monsters[0].isStalled === true &&
+      tm3.monsters[0].dir === 'UP_LEFT' &&
+      tm3.monsters[0].isStalled === true &&
+      tm4.monsters[0].dir === 'UP_LEFT' &&
+      tm4.monsters[0].isStalled === true &&
+      samePos(tm5.monsters[0].pos, { x: 2, y: 0 }) &&
+      tm5.monsters[0].dir === 'UP_LEFT' &&
+      !tm5.monsters[0].isStalled &&
+      samePos(tm6.monsters[0].pos, { x: 1, y: 0 }) &&
+      tm6.monsters[0].dir === 'UP_LEFT' &&
+      !tm6.monsters[0].isStalled &&
+      stateKey(tmUndo) === stateKey(tm4) &&
+      tmUndo.monsters[0].isStalled === true;
+
+    check(
+      p0Ok && p1Ok && p2Ok && pUndoOk && trapOk,
+      'обычный баг: без кружения в тупике, старт после освобождения строго со следующего хода (+ Undo OK)',
+    );
+  }
+
+  // 25. Сервер EXIT: разблокированный как препятствие (без кабеля/ящики/баги) и заблокированный без прокладки кабеля
+  {
+    // 25a. Разблокированный сервер EXIT
+    const unlockedExitLvl = buildRectTestLevel(4, 4, {
+      playerStart: { x: 0, y: 1 },
+      exitPos: { x: 2, y: 2 },
+      crates: [{ id: 'c-ex', pos: { x: 1, y: 2 } }],
+      monsters: [
+        // m-ex на (2,1) смотрит вниз в разблокированный EXIT (2,2), сзади свободна (2,0) -> упирается и разворачивается на UP_RIGHT
+        { id: 'm-ex', pos: { x: 2, y: 1 }, dir: 'DOWN_LEFT' },
+        { id: 'h-ex', pos: { x: 3, y: 2 }, dir: 'UP_LEFT', kind: 'HUNTER' },
+      ],
+    });
+    const u0 = toggleSpool(createGameStateFromLevel(unlockedExitLvl));
+    // Игрок без катушки спускается к (0,2) и пытается толкнуть ящик (1,2) на разблокированный EXIT (2,2) -> запрещено!
+    const u1 = movePlayer(u0, 'DOWN_LEFT'); // игрок (0,2); баг m-ex упёрся в EXIT (2,2) и развернулся на UP_RIGHT!
+    const pushOntoUnlocked = movePlayer(u1, 'DOWN_RIGHT');
+    // Игрок без катушки пытается зайти на разблокированный EXIT (1,0) -> запрещено!
+    const uWalkLvl = buildRectTestLevel(3, 1, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 1, y: 0 },
+    });
+    const uwNoSpool = toggleSpool(createGameStateFromLevel(uWalkLvl));
+    const walkOntoUnlockedNoSpool = movePlayer(uwNoSpool, 'DOWN_RIGHT');
+    // С катушкой подключение к разблокированному EXIT ведёт к VICTORY
+    const uwWin = movePlayer(createGameStateFromLevel(uWalkLvl), 'DOWN_RIGHT');
+
+    const unlockedOk =
+      samePos(u1.monsters[0].pos, { x: 2, y: 1 }) &&
+      u1.monsters[0].dir === 'UP_RIGHT' &&
+      !u1.monsters[1].isAlerted &&
+      pushOntoUnlocked === u1 &&
+      samePos(u1.crates[0].pos, { x: 1, y: 2 }) &&
+      walkOntoUnlockedNoSpool === uwNoSpool &&
+      uwWin.status === 'VICTORY';
+
+    // 25b. Заблокированный сервер EXIT: кабель проложить нельзя, но без катушки, ящиком и багом зайти можно
+    const lockedExitLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 1, y: 0 },
+      repeaters: [{ x: 3, y: 1 }],
+      crates: [{ id: 'c-lk', pos: { x: 2, y: 0 } }],
+    });
+    const l0 = createGameStateFromLevel(lockedExitLvl);
+    // С катушкой шаг на заблокированный EXIT (1,0) запрещён!
+    const cableOntoLocked = movePlayer(l0, 'DOWN_RIGHT');
+    // Без катушки шаг на заблокированный EXIT (1,0) разрешён
+    const lNoSpool = toggleSpool(l0);
+    const walkOntoLockedNoSpool = movePlayer(lNoSpool, 'DOWN_RIGHT');
+    // Ящик и баг могут зайти на заблокированный EXIT
+    const hideExitLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 2, y: 0 },
+      repeaters: [{ x: 3, y: 1 }],
+      crates: [{ id: 'c-hide', pos: { x: 1, y: 0 } }],
+    });
+    const h0 = createGameStateFromLevel(hideExitLvl);
+    const hPush = movePlayer(h0, 'DOWN_RIGHT'); // ящик задвинут на заблокированный EXIT (2,0)
+    const bugOnLockedLvl = buildRectTestLevel(3, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 2, y: 0 },
+      repeaters: [{ x: 0, y: 1 }],
+      monsters: [{ id: 'm-walk', pos: { x: 2, y: 1 }, dir: 'UP_RIGHT' }],
+    });
+    const bl1 = movePlayer(createGameStateFromLevel(bugOnLockedLvl), 'DOWN_RIGHT'); // баг зашёл на заблокированный EXIT (2,0)
+
+    const lockedOk =
+      cableOntoLocked === l0 &&
+      walkOntoLockedNoSpool.status === 'PLAYING' &&
+      samePos(walkOntoLockedNoSpool.playerPos, { x: 1, y: 0 }) &&
+      walkOntoLockedNoSpool.cablePath.length === 0 &&
+      samePos(hPush.crates[0].pos, { x: 2, y: 0 }) &&
+      samePos(bl1.monsters[0].pos, { x: 2, y: 0 });
+
+    check(
+      unlockedOk && lockedOk,
+      'сервер EXIT: разблокированный блокирует вход без кабеля/ящики/багов; заблокированный запрещает кабель, но пускает налегке, ящики и багов OK',
+    );
+  }
+
+  // 26. Запрет прохода обычных монстров и охотников через неподобранную Tunnel Gun (и освобождение после подбора)
+  {
+    const gunBlockMonstersLvl = buildRectTestLevel(5, 3, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 4, y: 2 },
+      repeaters: [{ x: 0, y: 2 }],
+      portalGunPos: { x: 2, y: 0 },
+      monsters: [
+        // m-gun на (2,1) смотрит вверх в неподобранную пушку (2,0), сзади свободна (2,2) -> разворачивается на DOWN_LEFT
+        { id: 'm-gun', pos: { x: 2, y: 1 }, dir: 'UP_RIGHT' },
+        { id: 'h-gun', pos: { x: 3, y: 0 }, dir: 'UP_LEFT', kind: 'HUNTER' },
+      ],
+    });
+    const g0 = createGameStateFromLevel(gunBlockMonstersLvl);
+    // Ход 1: игрок (0,0)->(1,0). Между игроком и охотником (3,0) лежит неподобранная пушка на (2,0):
+    // - обычный баг (2,1) не может шагнуть на (2,0) -> разворачивается на DOWN_LEFT;
+    // - охотник (3,0) не видит сквозь пушку и не активируется!
+    const g1 = movePlayer(g0, 'DOWN_RIGHT');
+    const blockedByGunOk =
+      g1.status === 'PLAYING' &&
+      samePos(g1.monsters[0].pos, { x: 2, y: 1 }) &&
+      g1.monsters[0].dir === 'DOWN_LEFT' &&
+      !g1.monsters[1].isAlerted &&
+      samePos(g1.monsters[1].pos, { x: 3, y: 0 });
+
+    // Ход 2: игрок (1,0)->(2,0) подбирает Tunnel Gun -> клетка (2,0) свободна, охотник (3,0) замечает игрока (активация)!
+    const g2 = movePlayer(g1, 'DOWN_RIGHT');
+    // Проверяем, что после подбора пушки охотник свободно шагает через освободившуюся клетку (1,0)
+    const gFreeLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 1 },
+      portalGunPos: { x: 1, y: 0 },
+      monsters: [{ id: 'h-free', pos: { x: 2, y: 0 }, dir: 'UP_LEFT', kind: 'HUNTER' }],
+    });
+    const gf0 = toggleSpool(createGameStateFromLevel(gFreeLvl));
+    const gf1 = movePlayer(gf0, 'DOWN_RIGHT'); // подобрал пушку на (1,0) -> охотник (2,0) активируется
+    const gf2 = movePlayer(gf1, 'DOWN_LEFT'); // игрок (1,1) -> охотник свободно шагает на освободившуюся (1,0)!
+    const freedAfterPickupOk =
+      g2.hasPortalGun &&
+      g2.portalGunPos === null &&
+      Boolean(g2.monsters[1].isAlerted) &&
+      samePos(g2.monsters[1].pos, { x: 3, y: 0 }) &&
+      gf1.hasPortalGun &&
+      Boolean(gf1.monsters[0].isAlerted) &&
+      samePos(gf1.monsters[0].pos, { x: 2, y: 0 }) &&
+      samePos(gf2.monsters[0].pos, { x: 1, y: 0 }) &&
+      stateKey(undoGame(undoGame(gf2))) === stateKey(gf0);
+
+    check(
+      blockedByGunOk && freedAfterPickupOk,
+      'неподобранная Tunnel Gun блокирует обычных монстров и охотников; после подбора клетка освобождается (+ Undo OK)',
+    );
+  }
+
+  // 27. Ящик поверх EXIT в EDIT + кодек, а также сдвиг ящика с клетки активированного EXIT в PLAY в обоих порядках
+  {
+    // 27a. В EDIT постановка ящика на EXIT (и EXIT под ящик) не удаляет второй объект; кодек сохраняет оба
+    let ed = createBlankLevel(4, 4);
+    ed = applyEditorTileTap(ed, 'PLAYER', { x: 0, y: 1 });
+    ed = applyEditorTileTap(ed, 'EXIT', { x: 2, y: 1 });
+    const withCrateOnExit = applyEditorTileTap(ed, 'CRATE', { x: 2, y: 1 });
+    const afterRemoveCrate = applyEditorTileTap(withCrateOnExit, 'CRATE', { x: 2, y: 1 });
+
+    let edRev = createBlankLevel(4, 4);
+    edRev = applyEditorTileTap(edRev, 'PLAYER', { x: 0, y: 1 });
+    edRev = applyEditorTileTap(edRev, 'CRATE', { x: 2, y: 1 });
+    const withExitUnderCrate = applyEditorTileTap(edRev, 'EXIT', { x: 2, y: 1 });
+    const afterRemoveExit = applyEditorTileTap(withExitUnderCrate, 'EXIT', { x: 2, y: 1 });
+
+    const roundtripCrateOnExit = decodeLevel(
+      encodeLevel(withCrateOnExit, 'CrateOnExit'),
+    ).data;
+
+    const editAndCodecOk =
+      samePos(withCrateOnExit.exitPos, { x: 2, y: 1 }) &&
+      withCrateOnExit.crates.length === 1 &&
+      samePos(withCrateOnExit.crates[0].pos, { x: 2, y: 1 }) &&
+      samePos(afterRemoveCrate.exitPos, { x: 2, y: 1 }) &&
+      afterRemoveCrate.crates.length === 0 &&
+      samePos(withExitUnderCrate.exitPos, { x: 2, y: 1 }) &&
+      withExitUnderCrate.crates.length === 1 &&
+      afterRemoveExit.exitPos === null &&
+      afterRemoveExit.crates.length === 1 &&
+      samePos(roundtripCrateOnExit.exitPos, { x: 2, y: 1 }) &&
+      roundtripCrateOnExit.crates.length === 1 &&
+      samePos(roundtripCrateOnExit.crates[0].pos, { x: 2, y: 1 });
+
+    // 27b. Сценарий A: сначала активирован репитер, затем игрок сдвигает ящик с EXIT ->
+    //      игрок ОСТАЁТСЯ на своей клетке перед сервером, а сервер СРАЗУ выезжает в тот же ход и блокирует баг/вход/ящик!
+    const orderACleanLvl = buildRectTestLevel(4, 4, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 2, y: 1 },
+      repeaters: [{ x: 1, y: 0 }],
+      crates: [{ id: 'c-on-ex2', pos: { x: 2, y: 1 } }],
+      // Баг стартует на (2,3) с dir=UP_RIGHT:
+      // ход 1 -> (2,2) UP_RIGHT; ход 2 -> упирается в ящик на (2,1) и разворачивается;
+      // лучше поставим на (2,2) с dir=UP_RIGHT на отдельном шаге, или на (2,3) с dir=DOWN_LEFT:
+      // ход 1 (1,0): баг (2,3) разворачивается в UP_RIGHT; ход 2 (1,1): баг -> (2,2) UP_RIGHT;
+      // ход 3 (сдвиг ящика с EXIT (2,1) на (3,1)): сервер СРАЗУ выехал на (2,1) -> баг на (2,2) упирается в выехавший сервер и разворачивается в DOWN_LEFT в тот же ход!
+      monsters: [{ id: 'm-blk-after', pos: { x: 2, y: 3 }, dir: 'DOWN_LEFT' }],
+    });
+    let ac = createGameStateFromLevel(orderACleanLvl);
+    ac = movePlayer(ac, 'DOWN_RIGHT'); // ход 1: игрок (1,0) подключает репитер; баг (2,3) -> UP_RIGHT
+    const emergedWhileCovered = isExitServerEmerged(
+      ac.exitPos,
+      ac.repeaters,
+      ac.exitChannel,
+      ac.pressurePlates,
+      ac.playerPos,
+      ac.crates,
+      ac.monsters,
+    );
+    ac = toggleSpool(ac);
+    ac = movePlayer(ac, 'DOWN_LEFT'); // ход 2: игрок (1,1); баг -> (2,2) UP_RIGHT
+    const acBeforePushKey = stateKey(ac);
+    // Ход 3: игрок (1,1) толкает ящик с активированного EXIT (2,1) на (3,1):
+    // - игрок остаётся на (1,1);
+    // - сервер СРАЗУ выехал на (2,1) (isExitServerEmerged === true);
+    // - баг на (2,2) с dir=UP_RIGHT в эту же фазу 3 упирается в выехавший сервер и разворачивается на DOWN_LEFT!
+    const acAfterPush = movePlayer(ac, 'DOWN_RIGHT');
+    const reenterBlockedNoSpool = movePlayer(acAfterPush, 'DOWN_RIGHT');
+    const pushedOffActivatedExitOk =
+      acAfterPush.status === 'PLAYING' &&
+      acAfterPush.lastEvent === 'PUSHED_CRATE' &&
+      samePos(acAfterPush.playerPos, { x: 1, y: 1 }) &&
+      samePos(acAfterPush.crates[0].pos, { x: 3, y: 1 }) &&
+      isExitServerEmerged(
+        acAfterPush.exitPos,
+        acAfterPush.repeaters,
+        acAfterPush.exitChannel,
+        acAfterPush.pressurePlates,
+        acAfterPush.playerPos,
+        acAfterPush.crates,
+        acAfterPush.monsters,
+      ) &&
+      samePos(acAfterPush.monsters[0].pos, { x: 2, y: 2 }) &&
+      acAfterPush.monsters[0].dir === 'DOWN_LEFT' &&
+      reenterBlockedNoSpool === acAfterPush &&
+      stateKey(undoGame(acAfterPush)) === acBeforePushKey;
+
+    // 27c. Сценарий B: сдвиг ящика с EXIT прямо на кнопку канала EXIT (без катушки и с катушкой) ->
+    //      игрок остаётся перед сервером, сервер СРАЗУ выезжает; подключение с катушкой — отдельным ходом!
+    const orderBLvl = buildRectTestLevel(4, 3, {
+      playerStart: { x: 1, y: 1 },
+      exitPos: { x: 2, y: 1 },
+      exitChannel: 'A',
+      pressurePlates: [{ pos: { x: 3, y: 1 }, channel: 'A' }],
+      crates: [{ id: 'c-to-plate', pos: { x: 2, y: 1 } }],
+    });
+    // Без катушки: сдвиг ящика с EXIT (2,1) на кнопку A (3,1) -> игрок остаётся на (1,1), сервер сразу выехал на (2,1) и блокирует вход без катушки!
+    const bNoSpool0 = toggleSpool(createGameStateFromLevel(orderBLvl));
+    const bNoSpool1 = movePlayer(bNoSpool0, 'DOWN_RIGHT');
+    const bBlockedReenter = movePlayer(bNoSpool1, 'DOWN_RIGHT');
+    // С катушкой: ход 1 — сдвиг ящика на кнопку A (3,1), игрок остаётся на (1,1), кабель 0 м, сервер выехал; ход 2 — подключение к EXIT -> VICTORY!
+    const bSpool0 = createGameStateFromLevel(orderBLvl);
+    const bSpoolPush = movePlayer(bSpool0, 'DOWN_RIGHT');
+    const bSpoolWin = movePlayer(bSpoolPush, 'DOWN_RIGHT');
+
+    const orderBOk =
+      samePos(bNoSpool1.crates[0].pos, { x: 3, y: 1 }) &&
+      samePos(bNoSpool1.playerPos, { x: 1, y: 1 }) &&
+      isExitServerEmerged(
+        bNoSpool1.exitPos,
+        bNoSpool1.repeaters,
+        bNoSpool1.exitChannel,
+        bNoSpool1.pressurePlates,
+        bNoSpool1.playerPos,
+        bNoSpool1.crates,
+        bNoSpool1.monsters,
+      ) &&
+      bBlockedReenter === bNoSpool1 &&
+      bSpoolPush.status === 'PLAYING' &&
+      samePos(bSpoolPush.playerPos, { x: 1, y: 1 }) &&
+      samePos(bSpoolPush.crates[0].pos, { x: 3, y: 1 }) &&
+      bSpoolPush.cableLength === 0 &&
+      isExitServerEmerged(
+        bSpoolPush.exitPos,
+        bSpoolPush.repeaters,
+        bSpoolPush.exitChannel,
+        bSpoolPush.pressurePlates,
+        bSpoolPush.playerPos,
+        bSpoolPush.crates,
+        bSpoolPush.monsters,
+      ) &&
+      bSpoolWin.status === 'VICTORY' &&
+      bSpoolWin.cableLength === 1 &&
+      stateKey(undoGame(undoGame(bSpoolWin))) === stateKey(bSpool0);
+
+    // 27d. Сдвиг ящика с уже активированного EXIT с катушкой в руках:
+    //      ход 1 — сдвиг ящика (игрок остаётся перед сервером, кабель не тратится, сервер выехал);
+    //      ход 2 — отдельный шаг к серверу для подключения кабеля -> VICTORY (+ Undo)
+    const pushWithSpoolActivatedLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 1, y: 0 },
+      exitPos: { x: 2, y: 0 },
+      crates: [{ id: 'c-act', pos: { x: 2, y: 0 } }],
+    });
+    const act0 = createGameStateFromLevel(pushWithSpoolActivatedLvl);
+    const actPush = movePlayer(act0, 'DOWN_RIGHT');
+    const actWin = movePlayer(actPush, 'DOWN_RIGHT');
+    const pushWithSpoolOk =
+      actPush.status === 'PLAYING' &&
+      actPush.lastEvent === 'PUSHED_CRATE' &&
+      samePos(actPush.playerPos, { x: 1, y: 0 }) &&
+      samePos(actPush.crates[0].pos, { x: 3, y: 0 }) &&
+      actPush.cableLength === 0 &&
+      isExitServerEmerged(
+        actPush.exitPos,
+        actPush.repeaters,
+        actPush.exitChannel,
+        actPush.pressurePlates,
+        actPush.playerPos,
+        actPush.crates,
+        actPush.monsters,
+      ) &&
+      actWin.status === 'VICTORY' &&
+      actWin.cableLength === 1 &&
+      samePos(actWin.playerPos, { x: 2, y: 0 }) &&
+      stateKey(undoGame(undoGame(actWin))) === stateKey(act0);
+
+    // 27e. Заблокированный EXIT: при сдвиге ящика налегке игрок по-прежнему заходит на заблокированный EXIT,
+    //      а сервер выезжает после ухода игрока и активации репитера
+    const lockedPushLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 1, y: 0 },
+      exitPos: { x: 2, y: 0 },
+      repeaters: [{ x: 0, y: 0 }],
+      crates: [{ id: 'c-lk2', pos: { x: 2, y: 0 } }],
+    });
+    const lk0 = toggleSpool(createGameStateFromLevel(lockedPushLvl));
+    const lkPush = movePlayer(lk0, 'DOWN_RIGHT'); // заблокированный EXIT -> игрок заходит на (2,0), ящик на (3,0)
+    const lockedStillWalksInOk =
+      lkPush.status === 'PLAYING' &&
+      samePos(lkPush.playerPos, { x: 2, y: 0 }) &&
+      samePos(lkPush.crates[0].pos, { x: 3, y: 0 }) &&
+      stateKey(undoGame(lkPush)) === stateKey(lk0);
+
+    check(
+      editAndCodecOk &&
+        !emergedWhileCovered &&
+        pushedOffActivatedExitOk &&
+        orderBOk &&
+        pushWithSpoolOk &&
+        lockedStillWalksInOk,
+      'ящик поверх EXIT в EDIT/кодеке: сдвиг с активированного EXIT оставляет игрока перед сервером и сразу поднимает сервер (+ Undo OK)',
     );
   }
 

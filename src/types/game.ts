@@ -81,11 +81,28 @@ export interface CrateEntity {
   readonly pos: GridPos;
 }
 
-/** Патрулирующий монстр-баг: ходит по прямой, разворачивается от преград, перекусывает открытый кабель. */
+/** Тип поведения монстра-бага: линейный патрульный (`PATROL`) или охотник-преследователь (`HUNTER`). */
+export type MonsterKind = 'PATROL' | 'HUNTER';
+
+/**
+ * Монстр-баг:
+ * - `PATROL` ходит по прямой, разворачивается от преград, замирает без кружения при запирании
+ *   и после снятия блокировки делает первый шаг на следующий ход;
+ * - `HUNTER` следит строго вдоль своего направления `dir` на 2 клетки, в ход обнаружения только
+ *   активируется, а со следующего хода последовательно идёт по следу игрока (`chaseTrail`).
+ */
 export interface MonsterEntity {
   readonly id: string;
   readonly pos: GridPos;
   readonly dir: GridDirection;
+  /** Тип поведения (по умолчанию `'PATROL'` для полной обратной совместимости старых кодов). */
+  readonly kind?: MonsterKind;
+  /** Только для `HUNTER` в режиме `PLAY`: активен ли режим преследования. */
+  readonly isAlerted?: boolean;
+  /** Только для `HUNTER` в режиме `PLAY`: упорядоченный след клеток маршрута преследования (без текущей `pos`). */
+  readonly chaseTrail?: readonly GridPos[];
+  /** Только для `PATROL` в режиме `PLAY`: заперт ли баг со всех сторон (освободившись, стартует со следующего хода). */
+  readonly isStalled?: boolean;
 }
 
 /** Промежуточный коммутационный узел-репитер в режиме `PLAY`. */
@@ -222,7 +239,8 @@ export type EditorTool =
   | 'PORTAL_GUN'
   | 'CRATE'
   | 'WALL'
-  | 'MONSTER';
+  | 'MONSTER'
+  | 'HUNTER';
 
 /** Запись уровня в локальном хранилище `AsyncStorage`. */
 export interface StoredLevel {

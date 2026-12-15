@@ -35,8 +35,17 @@ export const BOARD_COLORS = {
   orangePortal: '#FF5500',
   bluePortal: '#0066FF',
 
-  // Контрастный глаз-шеврон монстра-бага
+  // Контрастный глаз-шеврон патрульного монстра-бага
   monsterEye: '#FF331F',
+
+  // Баг-охотник: спокойный зелёный, активный красный и яркая линия маршрута преследования
+  hunterCalmTop: '#2E8B57',
+  hunterCalmLeft: '#236B42',
+  hunterCalmRight: '#1A5232',
+  hunterActiveTop: '#E52521',
+  hunterActiveLeft: '#BF1C18',
+  hunterActiveRight: '#961310',
+  hunterPathLine: '#FF2424',
 
   // Вспомогательные технические тона для сетки конструктора, заблокированного EXIT и репитера под ящиком
   ghostStroke: '#9E9E96',

@@ -6,9 +6,9 @@ import { BOARD_COLORS, CHANNEL_COLORS } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
 import {
   cropLevelToUsedBounds,
+  getMonsterKind,
   getPressurePlateAt,
   hasCrateAt,
-  hasMonsterAt,
   hasRepeaterPosAt,
   hasWallAt,
   parseEdgeKey,
@@ -72,12 +72,17 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
           const plate = getPressurePlateAt(level.pressurePlates, t);
           const isCrate = hasCrateAt(level.crates, t);
           const isWall = hasWallAt(level.walls, t);
-          const isMonster = hasMonsterAt(level.monsters, t);
+          const monsterAtTile = level.monsters.find((m) => samePos(m.pos, t));
 
           let fillColor: string = BOARD_COLORS.white;
           if (isCrate) fillColor = BOARD_COLORS.crateTop;
           else if (isWall) fillColor = BOARD_COLORS.wallTop;
-          else if (isMonster) fillColor = BOARD_COLORS.ink;
+          else if (monsterAtTile) {
+            fillColor =
+              getMonsterKind(monsterAtTile) === 'HUNTER'
+                ? BOARD_COLORS.hunterCalmTop
+                : BOARD_COLORS.ink;
+          }
 
           return (
             <G key={`mini-${t.x}-${t.y}`}>
@@ -141,7 +146,7 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
                   fill={BOARD_COLORS.ink}
                 />
               )}
-              {isExit && (
+              {isExit && !isCrate && (
                 <G>
                   <Rect
                     x={sx - Math.max(1.8, hw * 0.36)}

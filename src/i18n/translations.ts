@@ -439,6 +439,10 @@ const RU_TRANSLATIONS: Translations = {
       label: 'Монстр',
       hint: 'ТАП: ПОСТАВИТЬ / ПОВЕРНУТЬ НА 90° · УДЕРЖАНИЕ: УБРАТЬ',
     },
+    HUNTER: {
+      label: 'Охотник',
+      hint: 'ТАП: ПОСТАВИТЬ / ПОВЕРНУТЬ НА 90° · УДЕРЖАНИЕ: УБРАТЬ',
+    },
   },
 
   playDeck: {
@@ -938,6 +942,10 @@ const EN_TRANSLATIONS: Translations = {
     },
     MONSTER: {
       label: 'Monster',
+      hint: 'TAP: PLACE / ROTATE 90° · LONG PRESS: REMOVE',
+    },
+    HUNTER: {
+      label: 'Hunter',
       hint: 'TAP: PLACE / ROTATE 90° · LONG PRESS: REMOVE',
     },
   },

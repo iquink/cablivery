@@ -177,8 +177,13 @@ export function useIsoCamera({
     [],
   );
 
-  const [zoom, setZoom] = useState<number>(1);
-  const [camWorld, setCamWorld] = useState<{ x: number; y: number }>(() => {
+  interface CameraState {
+    readonly zoom: number;
+    readonly x: number;
+    readonly y: number;
+  }
+
+  const [camera, setCamera] = useState<CameraState>(() => {
     const initStepX = clamp(380 * 0.108, 40, 58);
     const initBounds = computeDioramaWorldBounds(
       mode,
@@ -195,13 +200,14 @@ export function useIsoCamera({
       const availW = 380 - CAMERA_SAFE_PAD_X * 2;
       const availH = 440 - CAMERA_SAFE_PAD_Y * 2;
       if (initBounds.worldW <= availW && initBounds.worldH <= availH) {
-        return { x: initBounds.centerX, y: initBounds.centerY };
+        return { zoom: 1, x: initBounds.centerX, y: initBounds.centerY };
       }
       const minCamX = initBounds.minX + availW * 0.5;
       const maxCamX = initBounds.maxX - availW * 0.5;
       const minCamY = initBounds.minY + availH * 0.5;
       const maxCamY = initBounds.maxY - availH * 0.5;
       return {
+        zoom: 1,
         x:
           minCamX >= maxCamX
             ? initBounds.centerX
@@ -212,8 +218,17 @@ export function useIsoCamera({
             : clamp(focus.y, minCamY, maxCamY),
       };
     }
-    return { x: initBounds.centerX, y: initBounds.centerY };
+    return { zoom: 1, x: initBounds.centerX, y: initBounds.centerY };
   });
+
+  // Единый атомарный реф камеры (`zoom + x + y`), чтобы обработчики жестов всегда читали
+  // актуальное состояние, а промежуточные рендеры React не откатывали его назад.
+  const cameraRef = useRef<CameraState>(camera);
+
+  const commitCamera = useCallback((next: CameraState) => {
+    cameraRef.current = next;
+    setCamera(next);
+  }, []);
 
   // Синхронная компенсация сдвига сетки при авторасширении левого/верхнего края в EDIT
   const [syncedOrigin, setSyncedOrigin] = useState<{
@@ -241,18 +256,16 @@ export function useIsoCamera({
     });
     if (mode === 'EDIT' && (dx !== 0 || dy !== 0)) {
       const deltaWorld = gridToWorld(dx, dy, baseStepX);
-      setCamWorld((prev) => ({
-        x: prev.x + deltaWorld.wx,
-        y: prev.y + deltaWorld.wy,
-      }));
+      const shifted: CameraState = {
+        zoom: cameraRef.current.zoom,
+        x: cameraRef.current.x + deltaWorld.wx,
+        y: cameraRef.current.y + deltaWorld.wy,
+      };
+      cameraRef.current = shifted;
+      setCamera(shifted);
     }
   }
 
-  // Живые рефы гарантируют, что обработчики жестов всегда читают актуальную камеру без пересоздания Gesture
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
-  const camWorldRef = useRef(camWorld);
-  camWorldRef.current = camWorld;
   const viewportRef = useRef({
     w: boardSize.w,
     h: boardSize.h,
@@ -268,18 +281,16 @@ export function useIsoCamera({
 
   const animFrameRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef<number>(1);
-  const pinchAnchorWorldRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const pinchStartScaleRef = useRef<number>(1);
+  const pinchPrevFocalRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const isPinchActiveRef = useRef<boolean>(false);
   const isTwoFingerPanActiveRef = useRef<boolean>(false);
   const reanchorTwoFingerPanRef = useRef<boolean>(false);
-  const twoFingerPanStartCamRef = useRef<{ x: number; y: number }>({
+  const twoFingerPanPrevTranslationRef = useRef<{ x: number; y: number }>({
     x: 0,
     y: 0,
   });
-  const twoFingerPanStartTranslationRef = useRef<{ x: number; y: number }>({
-    x: 0,
-    y: 0,
-  });
+  const multiTouchSessionRef = useRef<boolean>(false);
   const oneFingerAbortedByMultiTouchRef = useRef<boolean>(false);
   const lastMultiTouchTsRef = useRef<number>(0);
   const prevModeRef = useRef<StudioMode>(mode);
@@ -293,17 +304,25 @@ export function useIsoCamera({
   }, []);
 
   const animateCameraTo = useCallback(
-    (targetX: number, targetY: number, immediate = false) => {
+    (
+      targetX: number,
+      targetY: number,
+      immediate = false,
+      targetZoom?: number,
+    ) => {
       cancelCameraAnimation();
-      const fromX = camWorldRef.current.x;
-      const fromY = camWorldRef.current.y;
+      const fromX = cameraRef.current.x;
+      const fromY = cameraRef.current.y;
+      const nextZoom = targetZoom ?? cameraRef.current.zoom;
       const dist = Math.hypot(targetX - fromX, targetY - fromY);
 
       if (immediate || dist < 0.75) {
-        const next = { x: targetX, y: targetY };
-        camWorldRef.current = next;
-        setCamWorld(next);
+        commitCamera({ zoom: nextZoom, x: targetX, y: targetY });
         return;
+      }
+
+      if (targetZoom !== undefined && targetZoom !== cameraRef.current.zoom) {
+        commitCamera({ zoom: nextZoom, x: fromX, y: fromY });
       }
 
       const startTs = Date.now();
@@ -311,12 +330,11 @@ export function useIsoCamera({
         const elapsed = Date.now() - startTs;
         const t = clamp(elapsed / CAMERA_FOLLOW_DURATION_MS, 0, 1);
         const eased = 1 - Math.pow(1 - t, 3);
-        const next = {
+        commitCamera({
+          zoom: cameraRef.current.zoom,
           x: fromX + (targetX - fromX) * eased,
           y: fromY + (targetY - fromY) * eased,
-        };
-        camWorldRef.current = next;
-        setCamWorld(next);
+        });
 
         if (t < 1) {
           animFrameRef.current = requestAnimationFrame(tick);
@@ -327,7 +345,7 @@ export function useIsoCamera({
 
       animFrameRef.current = requestAnimationFrame(tick);
     },
-    [cancelCameraAnimation],
+    [cancelCameraAnimation, commitCamera],
   );
 
   useEffect(() => () => cancelCameraAnimation(), [cancelCameraAnimation]);
@@ -355,18 +373,16 @@ export function useIsoCamera({
       const fitScaleX = availW / Math.max(1, dioramaBounds.worldW);
       const fitScaleY = availH / Math.max(1, dioramaBounds.worldH);
       const fitZoom = clamp(Math.min(fitScaleX, fitScaleY), MIN_ZOOM, 1.0);
-      zoomRef.current = fitZoom;
-      setZoom(fitZoom);
-      animateCameraTo(dioramaBounds.centerX, dioramaBounds.centerY, true);
+      animateCameraTo(
+        dioramaBounds.centerX,
+        dioramaBounds.centerY,
+        true,
+        fitZoom,
+      );
       return;
     }
 
-    const targetZoom = modeJustSwitchedToPlay ? 1 : zoomRef.current;
-    if (modeJustSwitchedToPlay && zoomRef.current !== 1) {
-      zoomRef.current = 1;
-      setZoom(1);
-    }
-
+    const targetZoom = modeJustSwitchedToPlay ? 1 : cameraRef.current.zoom;
     const desiredFocus =
       playerX !== null && playerY !== null
         ? computePlayerFocusWorld({ x: playerX, y: playerY }, baseStepX)
@@ -381,7 +397,12 @@ export function useIsoCamera({
       boardSize.h,
     );
 
-    animateCameraTo(clamped.x, clamped.y, !modeJustSwitchedToPlay);
+    animateCameraTo(
+      clamped.x,
+      clamped.y,
+      !modeJustSwitchedToPlay,
+      modeJustSwitchedToPlay ? 1 : undefined,
+    );
     // Шаги игрока обрабатываются отдельным эффектом автоследования ниже
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -402,7 +423,7 @@ export function useIsoCamera({
       return;
     }
 
-    const curZoom = zoomRef.current;
+    const curZoom = cameraRef.current.zoom;
     const rawFocus = computePlayerFocusWorld(
       { x: playerX, y: playerY },
       baseStepX,
@@ -418,8 +439,8 @@ export function useIsoCamera({
 
     if (clamped.fitsEntirely) {
       const drift = Math.hypot(
-        camWorldRef.current.x - dioramaBounds.centerX,
-        camWorldRef.current.y - dioramaBounds.centerY,
+        cameraRef.current.x - dioramaBounds.centerX,
+        cameraRef.current.y - dioramaBounds.centerY,
       );
       if (drift > 0.75) {
         animateCameraTo(dioramaBounds.centerX, dioramaBounds.centerY, true);
@@ -443,8 +464,6 @@ export function useIsoCamera({
 
   const handleResetCamera = useCallback(() => {
     if (mode === 'PLAY') {
-      zoomRef.current = 1;
-      setZoom(1);
       const focus = playerPos
         ? computePlayerFocusWorld(playerPos, baseStepX)
         : { x: dioramaBounds.centerX, y: dioramaBounds.centerY };
@@ -456,7 +475,7 @@ export function useIsoCamera({
         boardSize.w,
         boardSize.h,
       );
-      animateCameraTo(clamped.x, clamped.y);
+      animateCameraTo(clamped.x, clamped.y, false, 1);
     } else {
       const availW = Math.max(40, boardSize.w - CAMERA_SAFE_PAD_X * 2);
       const availH = Math.max(40, boardSize.h - CAMERA_SAFE_PAD_Y * 2);
@@ -468,9 +487,12 @@ export function useIsoCamera({
         MIN_ZOOM,
         1.0,
       );
-      zoomRef.current = fitZoom;
-      setZoom(fitZoom);
-      animateCameraTo(dioramaBounds.centerX, dioramaBounds.centerY);
+      animateCameraTo(
+        dioramaBounds.centerX,
+        dioramaBounds.centerY,
+        false,
+        fitZoom,
+      );
     }
   }, [
     mode,
@@ -497,14 +519,15 @@ export function useIsoCamera({
 
   const screenToGridCoords = useCallback((sx: number, sy: number) => {
     const { w, h, baseStepX: stepX } = viewportRef.current;
+    const cur = cameraRef.current;
     return screenPointToIsoGrid(
       sx,
       sy,
       w,
       h,
-      camWorldRef.current.x,
-      camWorldRef.current.y,
-      zoomRef.current,
+      cur.x,
+      cur.y,
+      cur.zoom,
       stepX,
     );
   }, []);
@@ -631,118 +654,217 @@ export function useIsoCamera({
     [mode, onSwipeDirection],
   );
 
-  const applyCameraPosition = useCallback(
-    (rawX: number, rawY: number, curZ: number) => {
+  const applyCameraTransform = useCallback(
+    (rawX: number, rawY: number, nextZoom: number) => {
       if (mode === 'PLAY') {
         const { w, h, dioramaBounds: bounds } = viewportRef.current;
-        const clamped = clampCameraForPlay(rawX, rawY, curZ, bounds, w, h);
-        const nextCam = { x: clamped.x, y: clamped.y };
-        camWorldRef.current = nextCam;
-        setCamWorld(nextCam);
+        const clamped = clampCameraForPlay(rawX, rawY, nextZoom, bounds, w, h);
+        commitCamera({ zoom: nextZoom, x: clamped.x, y: clamped.y });
       } else {
-        const nextCam = { x: rawX, y: rawY };
-        camWorldRef.current = nextCam;
-        setCamWorld(nextCam);
+        commitCamera({ zoom: nextZoom, x: rawX, y: rawY });
       }
     },
-    [mode, clampCameraForPlay],
+    [mode, clampCameraForPlay, commitCamera],
   );
 
+  const freezeMultiTouchCamera = useCallback(() => {
+    if (isPinchActiveRef.current || isTwoFingerPanActiveRef.current) {
+      isPinchActiveRef.current = false;
+      isTwoFingerPanActiveRef.current = false;
+      reanchorTwoFingerPanRef.current = false;
+      lastMultiTouchTsRef.current = Date.now();
+    }
+  }, []);
+
   const composedGesture = useMemo(() => {
-    // 1. Масштабирование двумя пальцами с удержанием мировой точки под фокальным центром (zoom + доведение)
+    // 1. Масштабирование двумя пальцами с покадровым удержанием мировой точки под фокальным центром.
+    //    Как только отрывается хотя бы один из двух пальцев (`onTouchesUp` или `numberOfPointers !== 2`),
+    //    обновление камеры немедленно замораживается, исключая скачок фокальной точки к оставшемуся пальцу.
     const pinch = Gesture.Pinch()
       .runOnJS(true)
+      .onTouchesDown((e) => {
+        if (e.numberOfTouches >= 2) {
+          multiTouchSessionRef.current = true;
+          oneFingerAbortedByMultiTouchRef.current = true;
+          lastMultiTouchTsRef.current = Date.now();
+        }
+      })
+      .onTouchesUp((e) => {
+        if (
+          multiTouchSessionRef.current ||
+          isPinchActiveRef.current ||
+          isTwoFingerPanActiveRef.current
+        ) {
+          freezeMultiTouchCamera();
+          lastMultiTouchTsRef.current = Date.now();
+          if (e.numberOfTouches === 0) {
+            multiTouchSessionRef.current = false;
+          }
+        }
+      })
+      .onTouchesCancelled(() => {
+        if (
+          multiTouchSessionRef.current ||
+          isPinchActiveRef.current ||
+          isTwoFingerPanActiveRef.current
+        ) {
+          freezeMultiTouchCamera();
+          lastMultiTouchTsRef.current = Date.now();
+          multiTouchSessionRef.current = false;
+        }
+      })
       .onBegin((e) => {
         if (e.numberOfPointers >= 2) {
+          multiTouchSessionRef.current = true;
           oneFingerAbortedByMultiTouchRef.current = true;
           lastMultiTouchTsRef.current = Date.now();
         }
       })
       .onStart((e) => {
+        if (e.numberOfPointers !== 2) {
+          return;
+        }
         cancelCameraAnimation();
+        multiTouchSessionRef.current = true;
         oneFingerAbortedByMultiTouchRef.current = true;
         isPinchActiveRef.current = true;
         lastMultiTouchTsRef.current = Date.now();
 
-        const startZ = zoomRef.current;
-        pinchStartZoomRef.current = startZ;
         const { w, h } = viewportRef.current;
         const fx = Number.isFinite(e.focalX) ? e.focalX : w * 0.5;
         const fy = Number.isFinite(e.focalY) ? e.focalY : h * 0.5;
-
-        // Фиксируем мировую точку под центром между двумя пальцами, чтобы она не «уплывала» при зуме и сдвиге
-        pinchAnchorWorldRef.current = {
-          x: camWorldRef.current.x + (fx - w * 0.5) / startZ,
-          y: camWorldRef.current.y + (fy - h * 0.5) / startZ,
-        };
+        pinchStartZoomRef.current = cameraRef.current.zoom;
+        pinchStartScaleRef.current =
+          Number.isFinite(e.scale) && e.scale > 0.01 ? e.scale : 1;
+        pinchPrevFocalRef.current = { x: fx, y: fy };
       })
       .onUpdate((e) => {
         if (!isPinchActiveRef.current) {
           return;
         }
+        if (e.numberOfPointers !== 2) {
+          freezeMultiTouchCamera();
+          lastMultiTouchTsRef.current = Date.now();
+          return;
+        }
+        if (
+          !Number.isFinite(e.scale) ||
+          e.scale <= 0.01 ||
+          !Number.isFinite(e.focalX) ||
+          !Number.isFinite(e.focalY)
+        ) {
+          return;
+        }
+
         lastMultiTouchTsRef.current = Date.now();
         const { w, h } = viewportRef.current;
+        const cur = cameraRef.current;
         const nextZ = clamp(
-          pinchStartZoomRef.current * e.scale,
+          pinchStartZoomRef.current * (e.scale / pinchStartScaleRef.current),
           MIN_ZOOM,
           MAX_ZOOM,
         );
-        zoomRef.current = nextZ;
-        setZoom(nextZ);
 
-        const fx = Number.isFinite(e.focalX) ? e.focalX : w * 0.5;
-        const fy = Number.isFinite(e.focalY) ? e.focalY : h * 0.5;
-        const anchor = pinchAnchorWorldRef.current;
-        const rawX = anchor.x - (fx - w * 0.5) / nextZ;
-        const rawY = anchor.y - (fy - h * 0.5) / nextZ;
-        applyCameraPosition(rawX, rawY, nextZ);
+        // Покадровый расчёт по актуальному состоянию камеры гарантирует отсутствие рывка
+        // при входе в границы `clampCameraForPlay`, у пределов `MIN_ZOOM/MAX_ZOOM` и при отпускании пальцев.
+        const prevFocal = pinchPrevFocalRef.current;
+        const worldAnchorX = cur.x + (prevFocal.x - w * 0.5) / cur.zoom;
+        const worldAnchorY = cur.y + (prevFocal.y - h * 0.5) / cur.zoom;
+        const rawX = worldAnchorX - (e.focalX - w * 0.5) / nextZ;
+        const rawY = worldAnchorY - (e.focalY - h * 0.5) / nextZ;
+        pinchPrevFocalRef.current = { x: e.focalX, y: e.focalY };
+
+        applyCameraTransform(rawX, rawY, nextZ);
       })
-      .onEnd(() => {
+      .onEnd((e) => {
         if (isPinchActiveRef.current) {
           isPinchActiveRef.current = false;
           lastMultiTouchTsRef.current = Date.now();
-          if (isTwoFingerPanActiveRef.current) {
+          if (e.numberOfPointers === 2 && isTwoFingerPanActiveRef.current) {
             reanchorTwoFingerPanRef.current = true;
+          } else {
+            isTwoFingerPanActiveRef.current = false;
+            reanchorTwoFingerPanRef.current = false;
           }
         }
       })
-      .onFinalize(() => {
+      .onFinalize((e) => {
         if (isPinchActiveRef.current) {
           isPinchActiveRef.current = false;
           lastMultiTouchTsRef.current = Date.now();
-          if (isTwoFingerPanActiveRef.current) {
-            reanchorTwoFingerPanRef.current = true;
-          }
+        }
+        if (e.numberOfPointers === 0) {
+          multiTouchSessionRef.current = false;
         }
       });
 
-    // 2. Параллельное ведение двумя пальцами (работает сразу, даже если расстояние между пальцами не меняется)
+    // 2. Параллельное ведение двумя пальцами (работает строго при 2 касаниях; при снятии пальца замирает)
     const twoFingerPan = Gesture.Pan()
       .runOnJS(true)
       .minPointers(2)
       .maxPointers(2)
       .averageTouches(true)
       .minDistance(4)
+      .onTouchesDown((e) => {
+        if (e.numberOfTouches >= 2) {
+          multiTouchSessionRef.current = true;
+          oneFingerAbortedByMultiTouchRef.current = true;
+          lastMultiTouchTsRef.current = Date.now();
+        }
+      })
+      .onTouchesUp((e) => {
+        if (
+          multiTouchSessionRef.current ||
+          isPinchActiveRef.current ||
+          isTwoFingerPanActiveRef.current
+        ) {
+          freezeMultiTouchCamera();
+          lastMultiTouchTsRef.current = Date.now();
+          if (e.numberOfTouches === 0) {
+            multiTouchSessionRef.current = false;
+          }
+        }
+      })
+      .onTouchesCancelled(() => {
+        if (
+          multiTouchSessionRef.current ||
+          isPinchActiveRef.current ||
+          isTwoFingerPanActiveRef.current
+        ) {
+          freezeMultiTouchCamera();
+          lastMultiTouchTsRef.current = Date.now();
+          multiTouchSessionRef.current = false;
+        }
+      })
       .onBegin((e) => {
         if (e.numberOfPointers >= 2) {
+          multiTouchSessionRef.current = true;
           oneFingerAbortedByMultiTouchRef.current = true;
           lastMultiTouchTsRef.current = Date.now();
         }
       })
       .onStart((e) => {
+        if (e.numberOfPointers !== 2) {
+          return;
+        }
         cancelCameraAnimation();
+        multiTouchSessionRef.current = true;
         oneFingerAbortedByMultiTouchRef.current = true;
         isTwoFingerPanActiveRef.current = true;
         reanchorTwoFingerPanRef.current = false;
         lastMultiTouchTsRef.current = Date.now();
-        twoFingerPanStartCamRef.current = { ...camWorldRef.current };
-        twoFingerPanStartTranslationRef.current = {
+        twoFingerPanPrevTranslationRef.current = {
           x: e.translationX,
           y: e.translationY,
         };
       })
       .onUpdate((e) => {
         if (!isTwoFingerPanActiveRef.current) {
+          return;
+        }
+        if (e.numberOfPointers !== 2) {
+          freezeMultiTouchCamera();
+          lastMultiTouchTsRef.current = Date.now();
           return;
         }
         lastMultiTouchTsRef.current = Date.now();
@@ -753,22 +875,25 @@ export function useIsoCamera({
         }
         if (reanchorTwoFingerPanRef.current) {
           reanchorTwoFingerPanRef.current = false;
-          twoFingerPanStartCamRef.current = { ...camWorldRef.current };
-          twoFingerPanStartTranslationRef.current = {
+          twoFingerPanPrevTranslationRef.current = {
             x: e.translationX,
             y: e.translationY,
           };
           return;
         }
 
-        const curZ = zoomRef.current;
+        const cur = cameraRef.current;
         const deltaTx =
-          e.translationX - twoFingerPanStartTranslationRef.current.x;
+          e.translationX - twoFingerPanPrevTranslationRef.current.x;
         const deltaTy =
-          e.translationY - twoFingerPanStartTranslationRef.current.y;
-        const rawX = twoFingerPanStartCamRef.current.x - deltaTx / curZ;
-        const rawY = twoFingerPanStartCamRef.current.y - deltaTy / curZ;
-        applyCameraPosition(rawX, rawY, curZ);
+          e.translationY - twoFingerPanPrevTranslationRef.current.y;
+        twoFingerPanPrevTranslationRef.current = {
+          x: e.translationX,
+          y: e.translationY,
+        };
+        const rawX = cur.x - deltaTx / cur.zoom;
+        const rawY = cur.y - deltaTy / cur.zoom;
+        applyCameraTransform(rawX, rawY, cur.zoom);
       })
       .onEnd(() => {
         if (isTwoFingerPanActiveRef.current) {
@@ -777,11 +902,14 @@ export function useIsoCamera({
           lastMultiTouchTsRef.current = Date.now();
         }
       })
-      .onFinalize(() => {
+      .onFinalize((e) => {
         if (isTwoFingerPanActiveRef.current) {
           isTwoFingerPanActiveRef.current = false;
           reanchorTwoFingerPanRef.current = false;
           lastMultiTouchTsRef.current = Date.now();
+        }
+        if (e.numberOfPointers === 0) {
+          multiTouchSessionRef.current = false;
         }
       });
 
@@ -793,6 +921,7 @@ export function useIsoCamera({
         if (
           !success ||
           e.numberOfPointers > 1 ||
+          multiTouchSessionRef.current ||
           isPinchActiveRef.current ||
           isTwoFingerPanActiveRef.current ||
           Date.now() - lastMultiTouchTsRef.current < MULTI_TOUCH_COOLDOWN_MS
@@ -812,6 +941,7 @@ export function useIsoCamera({
         .onBegin((e) => {
           oneFingerAbortedByMultiTouchRef.current =
             e.numberOfPointers > 1 ||
+            multiTouchSessionRef.current ||
             isPinchActiveRef.current ||
             isTwoFingerPanActiveRef.current ||
             Date.now() - lastMultiTouchTsRef.current < MULTI_TOUCH_COOLDOWN_MS;
@@ -820,6 +950,7 @@ export function useIsoCamera({
           if (
             oneFingerAbortedByMultiTouchRef.current ||
             e.numberOfPointers > 1 ||
+            multiTouchSessionRef.current ||
             isPinchActiveRef.current ||
             isTwoFingerPanActiveRef.current ||
             Date.now() - lastMultiTouchTsRef.current < MULTI_TOUCH_COOLDOWN_MS
@@ -830,6 +961,7 @@ export function useIsoCamera({
         .onUpdate((e) => {
           if (
             e.numberOfPointers > 1 ||
+            multiTouchSessionRef.current ||
             isPinchActiveRef.current ||
             isTwoFingerPanActiveRef.current
           ) {
@@ -843,6 +975,7 @@ export function useIsoCamera({
             !success ||
             wasAborted ||
             e.numberOfPointers > 1 ||
+            multiTouchSessionRef.current ||
             isPinchActiveRef.current ||
             isTwoFingerPanActiveRef.current ||
             Date.now() - lastMultiTouchTsRef.current < MULTI_TOUCH_COOLDOWN_MS
@@ -870,6 +1003,7 @@ export function useIsoCamera({
       .onStart((e) => {
         if (
           e.numberOfPointers > 1 ||
+          multiTouchSessionRef.current ||
           isPinchActiveRef.current ||
           isTwoFingerPanActiveRef.current ||
           Date.now() - lastMultiTouchTsRef.current < MULTI_TOUCH_COOLDOWN_MS
@@ -887,14 +1021,16 @@ export function useIsoCamera({
   }, [
     mode,
     cancelCameraAnimation,
-    applyCameraPosition,
+    applyCameraTransform,
+    freezeMultiTouchCamera,
     handleTapPoint,
     handleSwipe,
     handleLongPressPoint,
   ]);
 
-  const translateX = boardSize.w * 0.5 - camWorld.x * zoom;
-  const translateY = boardSize.h * 0.5 - camWorld.y * zoom;
+  const zoom = camera.zoom;
+  const translateX = boardSize.w * 0.5 - camera.x * zoom;
+  const translateY = boardSize.h * 0.5 - camera.y * zoom;
   const zoomPercent = Math.round(zoom * 100);
 
   return {

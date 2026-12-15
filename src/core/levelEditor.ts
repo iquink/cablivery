@@ -20,6 +20,7 @@ import {
 } from './grid';
 import {
   getEdgeState,
+  getMonsterKind,
   getPressurePlateAt,
   hasCrateAt,
   hasMonsterAt,
@@ -681,7 +682,11 @@ function applyEditorTileTapCore(
       if (samePos(withTile.exitPos, pos)) {
         return { ...withTile, exitPos: null };
       }
-      const cleared = removeEntitiesAt(withTile, pos);
+      // Сервер EXIT можно размещать под уже стоящим ящиком (в игре сервер может быть скрыт под ящиком)
+      const cleared: LevelData = {
+        ...removeEntitiesAt(withTile, pos),
+        crates: withTile.crates,
+      };
       return { ...cleared, exitPos: { x: pos.x, y: pos.y } };
     }
 
@@ -774,10 +779,15 @@ function applyEditorTileTapCore(
           crates: withTile.crates.filter((c) => !samePos(c.pos, pos)),
         };
       }
-      // Ящик может располагаться поверх нажимной плиты или розетки-репитера
+      // Запрещено ставить деревянный ящик поверх неподобранной Tunnel Gun
+      if (samePos(withTile.portalGunPos, pos)) {
+        return level;
+      }
+      // Ящик может располагаться поверх нажимной плиты, розетки-репитера или сервера EXIT
       const cleared: LevelData = {
         ...removeEntitiesKeepPlate(withTile, pos),
         repeaters: withTile.repeaters,
+        exitPos: withTile.exitPos,
       };
       const newCrate: CrateEntity = {
         id: `crate-${pos.x}-${pos.y}-${Date.now().toString(36)}`,
@@ -805,7 +815,7 @@ function applyEditorTileTapCore(
 
     case 'MONSTER': {
       const existingMonster = withTile.monsters.find((m) => samePos(m.pos, pos));
-      if (existingMonster) {
+      if (existingMonster && getMonsterKind(existingMonster) === 'PATROL') {
         return {
           ...withTile,
           monsters: withTile.monsters.map((m) =>
@@ -824,6 +834,32 @@ function applyEditorTileTapCore(
       return {
         ...cleared,
         monsters: [...cleared.monsters, newMonster],
+      };
+    }
+
+    case 'HUNTER': {
+      const existingMonster = withTile.monsters.find((m) => samePos(m.pos, pos));
+      if (existingMonster && getMonsterKind(existingMonster) === 'HUNTER') {
+        // Повторный тап поворачивает направление слежки охотника на 90° (удаление — долгим тапом, как у MONSTER)
+        return {
+          ...withTile,
+          monsters: withTile.monsters.map((m) =>
+            samePos(m.pos, pos)
+              ? { ...m, dir: rotateDirectionClockwise(m.dir) }
+              : m,
+          ),
+        };
+      }
+      const cleared = removeEntitiesKeepPlate(withTile, pos);
+      const newHunter: MonsterEntity = {
+        id: `hunter-${pos.x}-${pos.y}-${Date.now().toString(36)}`,
+        pos: { x: pos.x, y: pos.y },
+        dir: 'DOWN_LEFT',
+        kind: 'HUNTER',
+      };
+      return {
+        ...cleared,
+        monsters: [...cleared.monsters, newHunter],
       };
     }
   }

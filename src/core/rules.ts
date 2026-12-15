@@ -5,10 +5,12 @@ import {
   EdgeKey,
   EdgeState,
   GameState,
+  GridDirection,
   GridPos,
   LevelData,
   LevelValidationResult,
   MonsterEntity,
+  MonsterKind,
   PortalColor,
   PressurePlate,
   RepeaterNode,
@@ -140,9 +142,9 @@ export function isPressurePlatePressed(
 }
 
 /**
- * Сигнальный канал активен по логике «И» (AND):
- * на уровне должна быть хотя бы одна кнопка этого канала, и ВСЕ кнопки канала должны быть зажаты.
- * Это позволяет собирать головоломки, где одну кнопку держит ящик, а вторую — сам игрок.
+ * Сигнальный канал активен по логике «ИЛИ» (OR):
+ * на уровне должна быть хотя бы одна кнопка этого канала, и достаточно,
+ * чтобы была нажата ХОТЯ БЫ ОДНА из привязанных к каналу кнопок.
  */
 export function isChannelActive(
   channel: SignalChannel,
@@ -155,7 +157,7 @@ export function isChannelActive(
   if (channelPlates.length === 0) {
     return false;
   }
-  return channelPlates.every((p) =>
+  return channelPlates.some((p) =>
     isPressurePlatePressed(p.pos, playerPos, crates, monsters),
   );
 }
@@ -190,6 +192,86 @@ export function isExitChannelSatisfied(
     crates,
     monsters,
   );
+}
+
+/**
+ * Проверяет, выполнены ли все условия разблокировки сервера выхода (`EXIT`):
+ * все репитеры подключены и сигнальный канал выхода (если задан) активен.
+ * Когда сервер разблокирован и выехал из-под пола, его клетка работает как препятствие
+ * (для игрока без кабеля, ящиков и багов); пока заблокирован — клетка проходима без кабеля,
+ * для ящиков и для багов, но прокладывать через неё кабель нельзя.
+ */
+export function isExitUnlocked(
+  exitPos: GridPos | null,
+  repeaters: readonly RepeaterNode[],
+  exitChannel: SignalChannel | null,
+  pressurePlates: readonly PressurePlate[],
+  playerPos: GridPos | null,
+  crates: readonly CrateEntity[],
+  monsters: readonly MonsterEntity[],
+): boolean {
+  if (!exitPos) {
+    return false;
+  }
+  return (
+    areAllRepeatersConnected(repeaters) &&
+    isExitChannelSatisfied(
+      exitChannel,
+      pressurePlates,
+      playerPos,
+      crates,
+      monsters,
+    )
+  );
+}
+
+/**
+ * Проверяет, накрыт ли люк сервера `EXIT` физическим объектом (ящиком, монстром или стоящим на нём игроком).
+ * Пока клетка накрыта, сервер удерживается под полом и не может выехать сквозь объект.
+ */
+export function isExitCoveredByEntity(
+  exitPos: GridPos | null,
+  playerPos: GridPos | null,
+  crates: readonly CrateEntity[],
+  monsters: readonly MonsterEntity[],
+): boolean {
+  if (!exitPos) {
+    return false;
+  }
+  return (
+    samePos(playerPos, exitPos) ||
+    hasCrateAt(crates, exitPos) ||
+    hasMonsterAt(monsters, exitPos)
+  );
+}
+
+/**
+ * Проверяет, выехал ли сервер `EXIT` из-под пола и работает ли его клетка как препятствие:
+ * выполнены условия разблокировки (`isExitUnlocked`) и сама клетка свободна от стоящих на ней сущностей.
+ */
+export function isExitServerEmerged(
+  exitPos: GridPos | null,
+  repeaters: readonly RepeaterNode[],
+  exitChannel: SignalChannel | null,
+  pressurePlates: readonly PressurePlate[],
+  playerPos: GridPos | null,
+  crates: readonly CrateEntity[],
+  monsters: readonly MonsterEntity[],
+): boolean {
+  if (
+    !isExitUnlocked(
+      exitPos,
+      repeaters,
+      exitChannel,
+      pressurePlates,
+      playerPos,
+      crates,
+      monsters,
+    )
+  ) {
+    return false;
+  }
+  return !isExitCoveredByEntity(exitPos, playerPos, crates, monsters);
 }
 
 export function getEdgeState(
@@ -344,8 +426,10 @@ export function validateLevelForPlay(level: LevelData): LevelValidationResult {
 
 /**
  * Проверяет, свободна ли клетка для приземления толкаемого деревянного ящика
- * (или выхода ящика из портала). Нажимная кнопка (`PressurePlate`) и розетка-репитер
- * (`RepeaterNode`) ящику НЕ мешают; проложенный кабель и сброшенная катушка — блокируют.
+ * (или выхода ящика из портала). Нажимная кнопка (`PressurePlate`), розетка-репитер
+ * (`RepeaterNode`) и заблокированный (скрытый под полом) сервер `EXIT` ящику НЕ мешают;
+ * проложенный кабель, сброшенная катушка, неподобранная `Tunnel Gun` (`portalGunPos !== null`)
+ * и разблокированный выехавший сервер (`blockedExitPos !== null`) — блокируют ящик.
  */
 export function isCellBlockedForCrate(
   pos: GridPos,
@@ -358,6 +442,7 @@ export function isCellBlockedForCrate(
   spoolPos: GridPos | null,
   portalGunPos: GridPos | null,
   ignoreCrateId?: string,
+  blockedExitPos: GridPos | null = null,
 ): boolean {
   return (
     hasWallAt(walls, pos) ||
@@ -365,7 +450,8 @@ export function isCellBlockedForCrate(
     hasMonsterAt(monsters, pos) ||
     hasSurfaceCableAt(cablePath, pos) ||
     samePos(spoolPos, pos) ||
-    samePos(portalGunPos, pos)
+    samePos(portalGunPos, pos) ||
+    samePos(blockedExitPos, pos)
   );
 }
 
@@ -438,5 +524,173 @@ export function getValidPortalTargets(
   }
 
   return targets;
+}
+
+// ============================================================================
+// Правила перемещения монстров-багов и поиск маршрута бага-охотника (GO-серия)
+// ============================================================================
+
+/** Радиус активации бага-охотника (в проходимых шагах по графу плиток и мостиков). */
+export const HUNTER_DETECTION_RANGE = 2;
+
+/** Нормализует тип монстра (старые записи без поля `kind` считаются патрульными `PATROL`). */
+export function getMonsterKind(monster: MonsterEntity): MonsterKind {
+  return monster.kind === 'HUNTER' ? 'HUNTER' : 'PATROL';
+}
+
+/** Определяет ортогональное направление шага от клетки `from` к соседней клетке `to`. */
+export function directionBetweenNeighbors(
+  from: GridPos,
+  to: GridPos,
+  fallback: GridDirection = 'UP_LEFT',
+): GridDirection {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  if (dx < 0 && dy === 0) return 'UP_LEFT';
+  if (dx === 0 && dy < 0) return 'UP_RIGHT';
+  if (dx > 0 && dy === 0) return 'DOWN_RIGHT';
+  if (dx === 0 && dy > 0) return 'DOWN_LEFT';
+  return fallback;
+}
+
+/** Срез состояния поля, необходимый для проверки шага и зоны слежки монстров-багов. */
+export interface MonsterNavContext {
+  readonly width: number;
+  readonly height: number;
+  readonly tiles: readonly GridPos[];
+  readonly edges: readonly EdgeKey[];
+  readonly barriers: readonly BarrierEdge[];
+  readonly walls: readonly GridPos[];
+  readonly pressurePlates: readonly PressurePlate[];
+  readonly playerPos: GridPos | null;
+  readonly crates: readonly CrateEntity[];
+  readonly monsters: readonly MonsterEntity[];
+  readonly cablePath: readonly CableSegment[];
+  readonly spoolPos: GridPos | null;
+  /** Клетка с неподобранной `Tunnel Gun` (пока не подобрана — непроходимое препятствие для багов). */
+  readonly portalGunPos?: GridPos | null;
+  /** Клетка разблокированного (выехавшего) сервера `EXIT` (`null`, пока сервер скрыт под полом). */
+  readonly blockedExitPos?: GridPos | null;
+}
+
+/**
+ * Единая проверка проходимости одного шага монстра-бага `from -> to`:
+ * учитывает границы поля, наличие плитки, проходимость мостика/барьера, стены,
+ * ящики, сброшенную катушку, неподобранную `Tunnel Gun`, выехавший сервер `EXIT`
+ * и других монстров (исключая самого монстра `selfMonsterIndex`).
+ * Наземный кабель НЕ блокирует шаг — наезд на кабель обрабатывается как `CABLE_CUT`.
+ */
+export function canMonsterStepTo(
+  from: GridPos,
+  to: GridPos,
+  selfMonsterIndex: number,
+  ctx: MonsterNavContext,
+): boolean {
+  if (!isInBounds(to, ctx.width, ctx.height) || !hasTile(ctx.tiles, to)) {
+    return false;
+  }
+  if (
+    !isEdgePassable(
+      ctx.edges,
+      ctx.barriers,
+      from,
+      to,
+      ctx.pressurePlates,
+      ctx.playerPos,
+      ctx.crates,
+      ctx.monsters,
+      ctx.cablePath,
+    )
+  ) {
+    return false;
+  }
+  if (
+    samePos(ctx.spoolPos, to) ||
+    samePos(ctx.portalGunPos, to) ||
+    samePos(ctx.blockedExitPos, to) ||
+    hasWallAt(ctx.walls, to) ||
+    hasCrateAt(ctx.crates, to)
+  ) {
+    return false;
+  }
+  if (
+    ctx.monsters.some(
+      (other, idx) => idx !== selfMonsterIndex && samePos(other.pos, to),
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Проверяет прямую линию слежки бага-охотника строго в одном заданном направлении `watchDir`
+ * на глубину до `range` (по умолчанию `HUNTER_DETECTION_RANGE = 2`) проходимых клеток.
+ *
+ * Возвращает `[startPos, step1, ..., targetPos]`, если игрок находится строго на этом луче
+ * и ни один шаг до него не перекрыт стеной, ящиком, пушкой, выехавшим сервером, закрытым
+ * барьером, пропастью или другим монстром; иначе `null`.
+ */
+export function findHunterDetectionPath(
+  startPos: GridPos,
+  watchDir: GridDirection,
+  targetPos: GridPos,
+  selfMonsterIndex: number,
+  ctx: MonsterNavContext,
+  range = HUNTER_DETECTION_RANGE,
+): GridPos[] | null {
+  if (samePos(startPos, targetPos)) {
+    return null;
+  }
+
+  const vec = DIRECTION_VECTORS[watchDir];
+  const path: GridPos[] = [{ x: startPos.x, y: startPos.y }];
+  let cursor = startPos;
+
+  for (let step = 1; step <= range; step += 1) {
+    const next: GridPos = { x: cursor.x + vec.x, y: cursor.y + vec.y };
+    if (!canMonsterStepTo(cursor, next, selfMonsterIndex, ctx)) {
+      return null;
+    }
+    path.push(next);
+    if (samePos(next, targetPos)) {
+      return path;
+    }
+    cursor = next;
+  }
+
+  return null;
+}
+
+/**
+ * Возвращает проходимый префикс следа преследования охотника `[startPos, ...passableSteps]`
+ * с учётом текущих препятствий, мостиков и барьеров на поле.
+ * Используется для детерминированной подсветки красной трассы преследования в `IsoBoard`.
+ */
+export function getVisibleHunterTrail(
+  startPos: GridPos,
+  chaseTrail: readonly GridPos[] | undefined,
+  selfMonsterIndex: number,
+  ctx: MonsterNavContext,
+): GridPos[] {
+  if (!chaseTrail || chaseTrail.length === 0) {
+    return [];
+  }
+
+  const route: GridPos[] = [{ x: startPos.x, y: startPos.y }];
+  let cursor = startPos;
+
+  for (const next of chaseTrail) {
+    if (
+      !areOrthogonalNeighbors(cursor, next) ||
+      !canMonsterStepTo(cursor, next, selfMonsterIndex, ctx)
+    ) {
+      break;
+    }
+    route.push({ x: next.x, y: next.y });
+    cursor = next;
+  }
+
+  return route.length >= 2 ? route : [];
 }
 
