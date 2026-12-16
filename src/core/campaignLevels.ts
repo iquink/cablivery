@@ -278,7 +278,7 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       rows: [
         '..   ',
         'So.. ',
-        ' . RE',
+        ' . .E',
       ],
     }),
   },
@@ -287,7 +287,7 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
     order: 6,
     data: buildLevelFromSpec({
       rows: [
-        ' aRE',
+        ' a.E',
         'So. ',
         '..  ',
       ],

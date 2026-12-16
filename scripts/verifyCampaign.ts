@@ -82,6 +82,7 @@ export interface LevelAblation {
 interface StageExpectation {
   readonly ablations?: readonly LevelAblation[];
   readonly maxSolveNodes?: number;
+  readonly expectedRepeaters?: number;
   readonly requiredEvents?: readonly GameStepEvent[];
   readonly requiresSpoolDrop?: boolean;
   readonly requiresCableStepOver?: boolean;
@@ -129,11 +130,13 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     naiveRouteMustFail: true,
   },
   'campaign-05': {
+    expectedRepeaters: 0,
     requiredEvents: ['PUSHED_CRATE'],
     naiveRouteMustFail: true,
     bareWithoutCratesMustFail: true,
   },
   'campaign-06': {
+    expectedRepeaters: 0,
     ablations: [
       {
         name: 'без нажимной плиты A (pressurePlates = [])',
@@ -768,6 +771,15 @@ export function verifyCampaignStage(
     return false;
   }
   ok('validateLevelForPlay: уровень валиден');
+
+  if (
+    expectation.expectedRepeaters !== undefined &&
+    decoded.repeaters.length !== expectation.expectedRepeaters
+  ) {
+    fail(
+      `ожидалось ${expectation.expectedRepeaters} репитеров, фактически ${decoded.repeaters.length}`,
+    );
+  }
 
   const initState = createGameStateFromLevel(decoded);
   const solveLimit = expectation.maxSolveNodes ?? DEFAULT_SOLVE_LIMIT;
