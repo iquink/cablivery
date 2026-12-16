@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Share } from 'react-native';
 import {
-  CommunityErrorCode,
   CommunityLevel,
   EditorTool,
   GameState,
   GridDirection,
   GridPos,
   LevelData,
-  LevelDecodeErrorCode,
   LevelsHubTab,
   PortalColor,
   RepeaterNode,
@@ -18,15 +15,12 @@ import {
 } from '../types/game';
 import {
   CAMPAIGN_LEVELS,
-  CampaignLevelEntry,
-  LevelDecodeError,
   applyEditorEdgeToggle,
   applyEditorTileTapWithShift,
   cloneLevelData,
   countConnectedRepeaters,
   createGameStateFromLevel,
   createStarterLevel,
-  decodeLevel,
   getActiveChannels,
   getValidPortalTargets,
   isHardcoreBudgetActive,
@@ -39,24 +33,8 @@ import {
   undoGame,
   validateLevelForPlay,
 } from '../core';
-import {
-  CampaignProgress,
-  getNextCampaignStage,
-  loadCampaignProgress,
-  markCampaignStageCompleted,
-  resolveTargetCampaignStage,
-  saveCurrentCampaignLevel,
-  startCampaignReplay,
-} from '../storage/campaignStorage';
-import {
-  AchievementStats,
-  EMPTY_ACHIEVEMENT_STATS,
-  detectStepEntityPortalTeleport,
-  evaluateVictoryAchievements,
-  loadAchievementStats,
-  recordEntityPortalTeleport,
-  recordVictoryAchievementStats,
-} from '../storage/achievementsStorage';
+import { loadCampaignProgress } from '../storage/campaignStorage';
+import { loadAchievementStats } from '../storage/achievementsStorage';
 import {
   createNewBlankStoredLevel,
   deleteLevel,
@@ -66,24 +44,28 @@ import {
   saveLevel,
 } from '../storage/levelStorage';
 import {
-  buildCommunityLevelDeepLink,
   formatCommunityLevelLabel,
   getCommunityVoteState,
-  publishCommunityLevel,
   validateCloudLevelForOpen,
 } from '../services/communityService';
 import {
   ActiveCommunityMeta,
-  resolveCommunityErrorCode,
   useCommunityCatalog,
 } from './useCommunityCatalog';
+import {
+  CAMPAIGN_SESSION_PREFIX,
+  useStudioCampaign,
+} from './useStudioCampaign';
+import {
+  LatestDraftSnapshot,
+  useStudioImportShare,
+} from './useStudioImportShare';
 import { LegalDocKind } from '../components/studio/LegalDocumentModal';
 import { useAppPreferences } from '../i18n';
 
 export type { ActiveCommunityMeta };
 
 const COMMUNITY_SESSION_PREFIX = 'community:';
-const CAMPAIGN_SESSION_PREFIX = 'campaign:';
 const ALL_LEVELS_HUB_TABS: readonly LevelsHubTab[] = [
   'CAMPAIGN',
   'MY_LEVELS',
@@ -93,10 +75,10 @@ const ALL_LEVELS_HUB_TABS: readonly LevelsHubTab[] = [
 export type ActiveAppScreen = 'START' | 'GAME';
 
 /**
- * Центральный хук состояния приложения Cablivery:
- * управляет навигацией со стартового экрана в Кампанию, Комьюнити и Редактор уровней,
- * прогрессом кампании, обработкой входящих ссылок `cablivery://community/<id>` через `Linking`,
- * автосохранением и игровым раундом `PLAY`.
+ * Центральный хук-оркестратор приложения Cablivery:
+ * - координирует стартовый экран, переходы между `EDIT` и `PLAY`, дебаунс-автосохранение и верификацию публикации;
+ * - делегирует облачный каталог (`useCommunityCatalog`), сюжетную кампанию и достижения (`useStudioCampaign`),
+ *   а также шаринг/публикацию/импорт кодов (`useStudioImportShare`).
  */
 export function useGameStudio() {
   const { t } = useAppPreferences();
@@ -123,19 +105,7 @@ export function useGameStudio() {
   const [isCommunitySavedLocally, setIsCommunitySavedLocally] = useState(true);
   const [activeCommunityMeta, setActiveCommunityMeta] =
     useState<ActiveCommunityMeta | null>(null);
-
-  // Прогресс сюжетной кампании
-  const [campaignProgress, setCampaignProgress] = useState<CampaignProgress>({
-    completedLevelIds: [],
-    currentLevelId: CAMPAIGN_LEVELS[0]?.id ?? null,
-    replayInProgress: false,
-  });
-  const [activeCampaignStageId, setActiveCampaignStageId] = useState<
-    string | null
-  >(null);
-  const [achievementStats, setAchievementStats] = useState<AchievementStats>(
-    EMPTY_ACHIEVEMENT_STATS,
-  );
+  const [isCurrentLevelVerified, setIsCurrentLevelVerified] = useState(false);
 
   const [activeEditorTool, setActiveEditorTool] = useState<EditorTool>('TILE');
   const [editOriginShift, setEditOriginShift] = useState<GridPos>({
@@ -172,67 +142,21 @@ export function useGameStudio() {
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [maxCableDraft, setMaxCableDraft] = useState<string>('12');
 
-  const [importModalOpen, setImportModalOpen] = useState(false);
-  const [importCodeText, setImportCodeText] = useState('');
-  const [importErrorCode, setImportErrorCode] = useState<
-    LevelDecodeErrorCode | 'UNKNOWN' | null
-  >(null);
-
-  // Модалка шеринга и публикации
-  const [isCurrentLevelVerified, setIsCurrentLevelVerified] = useState(false);
-  const [shareModalOpen, setShareModalOpen] = useState(false);
-  const [shareOpenedFromLevelsHub, setShareOpenedFromLevelsHub] =
-    useState(false);
-  const [shareTargetLevel, setShareTargetLevel] =
-    useState<LevelData>(initialStarter);
-  const [shareTargetTitle, setShareTargetTitle] =
-    useState<string>('Cablivery #1');
-  const [shareTargetVerified, setShareTargetVerified] = useState(false);
-  const [isPublishingCommunity, setIsPublishingCommunity] = useState(false);
-  const [publishErrorCode, setPublishErrorCode] =
-    useState<CommunityErrorCode | null>(null);
-  const [publishSuccess, setPublishSuccess] = useState(false);
-  const [publishedLevelNumber, setPublishedLevelNumber] = useState<
-    number | null
-  >(null);
-
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyRef = useRef(false);
   const savingCopyRef = useRef(false);
   const playRoundSeqRef = useRef(1);
   const roundVictoryRecordedRef = useRef(false);
   const recordedTeleportStepsRef = useRef<Set<string>>(new Set());
-  const latestDraftRef = useRef<{
-    id: string;
-    title: string;
-    data: LevelData;
-  }>({
+  const latestDraftRef = useRef<LatestDraftSnapshot>({
     id: 'starter-level-1',
     title: 'Cablivery #1',
     data: initialStarter,
   });
 
-  const activeCampaignStage = useMemo(
-    () =>
-      levelSource === 'campaign' && activeCampaignStageId
-        ? CAMPAIGN_LEVELS.find((item) => item.id === activeCampaignStageId) ??
-          null
-        : null,
-    [levelSource, activeCampaignStageId],
-  );
-
-  const displayTitle = useMemo(() => {
-    if (activeCampaignStage) {
-      return t.campaignModal.stageTitles[activeCampaignStage.id];
-    }
-    return currentTitle;
-  }, [activeCampaignStage, t, currentTitle]);
-
-  latestDraftRef.current = {
-    id: currentLevelId,
-    title: displayTitle,
-    data: editorLevel,
-  };
+  // Мосты-ссылки разрывают циклическую зависимость между `closeAllModals` и дочерними хуками
+  const closeImportShareModalsRef = useRef<() => void>(() => {});
+  const clearCampaignStageRef = useRef<() => void>(() => {});
 
   const startFreshPlayRound = useCallback((level: LevelData) => {
     playRoundSeqRef.current += 1;
@@ -285,8 +209,7 @@ export function useGameStudio() {
     setLegalDocKind(null);
     setLevelsHubOpen(false);
     setSettingsModalOpen(false);
-    setImportModalOpen(false);
-    setShareModalOpen(false);
+    closeImportShareModalsRef.current();
   }, []);
 
   /** Единая точка активации локального уровня из библиотеки с переходом в `PLAY` или `EDIT`. */
@@ -297,7 +220,7 @@ export function useGameStudio() {
       setCurrentTitle(item.title);
       setIsCurrentLevelVerified(Boolean(item.verifiedForPublish));
       setLevelSource('local');
-      setActiveCampaignStageId(null);
+      clearCampaignStageRef.current();
       setIsCommunitySavedLocally(true);
       setActiveCommunityMeta(null);
       setEditorLevel(cloned);
@@ -332,7 +255,9 @@ export function useGameStudio() {
       // Строгая повторная проверка облачного уровня перед входом в `PLAY` (без падения на битых данных)
       const safeCheck = validateCloudLevelForOpen(item);
       if (!safeCheck.ok) {
-        showTemporaryBanner(tRef.current.messages.communityErrors.CORRUPTED_LEVEL);
+        showTemporaryBanner(
+          tRef.current.messages.communityErrors.CORRUPTED_LEVEL,
+        );
         return;
       }
 
@@ -346,7 +271,7 @@ export function useGameStudio() {
         setCurrentTitle(displayLabel);
         setIsCurrentLevelVerified(false);
         setLevelSource('community');
-        setActiveCampaignStageId(null);
+        clearCampaignStageRef.current();
         setIsCommunitySavedLocally(false);
         setActiveCommunityMeta({
           id: item.id,
@@ -368,7 +293,9 @@ export function useGameStudio() {
         setLevelsHubOpenedFromMenu(false);
         setActiveScreen('GAME');
       } catch {
-        showTemporaryBanner(tRef.current.messages.communityErrors.CORRUPTED_LEVEL);
+        showTemporaryBanner(
+          tRef.current.messages.communityErrors.CORRUPTED_LEVEL,
+        );
       }
     },
     [flushPendingSave, closeAllModals, showTemporaryBanner],
@@ -386,6 +313,95 @@ export function useGameStudio() {
 
   const { hydrateVoteState, loadCommunityCatalog, prependPublishedLevel } =
     community;
+
+  const handleOpenCampaignModal = useCallback(() => {
+    closeAllModals();
+    setLevelsHubTab('CAMPAIGN');
+    setLevelsHubVisibleTabs(['CAMPAIGN']);
+    setLevelsHubOpenedFromMenu(false);
+    setLevelsHubOpen(true);
+  }, [closeAllModals]);
+
+  const handleActivateCampaignStage = useCallback(
+    (sessionId: string, stageTitle: string, cloned: LevelData) => {
+      setCurrentLevelId(sessionId);
+      setCurrentTitle(stageTitle);
+      setIsCurrentLevelVerified(false);
+      setLevelSource('campaign');
+      setIsCommunitySavedLocally(true);
+      setActiveCommunityMeta(null);
+      setEditorLevel(cloned);
+      setEditOriginShift({ x: 0, y: 0 });
+      setSelectedPortalColor(null);
+      setSaveIndicator('SAVED');
+      // startFreshPlayRound полностью сбрасывает ход, кабель, порталы, стек Undo и маркеры раунда
+      startFreshPlayRound(cloned);
+      setMode('PLAY');
+      closeAllModals();
+      setLevelsHubOpenedFromMenu(false);
+      setActiveScreen('GAME');
+    },
+    [startFreshPlayRound, closeAllModals],
+  );
+
+  const campaign = useStudioCampaign({
+    mode,
+    gameState,
+    levelSource,
+    playRoundSeqRef,
+    roundVictoryRecordedRef,
+    recordedTeleportStepsRef,
+    tRef,
+    flushPendingSave,
+    onActivateCampaignStage: handleActivateCampaignStage,
+    onOpenCampaignModal: handleOpenCampaignModal,
+  });
+
+  const {
+    setCampaignProgress,
+    setActiveCampaignStageId,
+    setAchievementStats,
+    activeCampaignStage,
+    nextCampaignStage,
+  } = campaign;
+
+  clearCampaignStageRef.current = () => {
+    setActiveCampaignStageId(null);
+  };
+
+  const displayTitle = useMemo(() => {
+    if (activeCampaignStage) {
+      return t.campaignModal.stageTitles[activeCampaignStage.id];
+    }
+    return currentTitle;
+  }, [activeCampaignStage, t, currentTitle]);
+
+  latestDraftRef.current = {
+    id: currentLevelId,
+    title: displayTitle,
+    data: editorLevel,
+  };
+
+  const reopenLevelsHub = useCallback(() => {
+    setLevelsHubOpen(true);
+  }, []);
+
+  const importShare = useStudioImportShare({
+    initialStarter,
+    dirtyRef,
+    latestDraftRef,
+    isCurrentLevelVerified,
+    flushPendingSave,
+    closeAllModals,
+    openLevelsHub: reopenLevelsHub,
+    onUpdateStoredLevels: setLevels,
+    onActivateLoadedLevel: activateLoadedLevel,
+    prependPublishedLevel,
+    showTemporaryBanner,
+    t,
+  });
+
+  closeImportShareModalsRef.current = importShare.closeImportShareModals;
 
   // Если открывается загрузка по входящему deep-link, закрываем любые ранее открытые модалки
   useEffect(() => {
@@ -436,115 +452,12 @@ export function useGameStudio() {
     return () => {
       mounted = false;
     };
-  }, [hydrateVoteState, startFreshPlayRound]);
-
-  // Автоматическое сохранение прогресса кампании при победе на этапе
-  const completedCampaignIds = useMemo(
-    () => new Set(campaignProgress.completedLevelIds),
-    [campaignProgress.completedLevelIds],
-  );
-
-  const nextCampaignStage = useMemo(
-    () =>
-      levelSource === 'campaign'
-        ? getNextCampaignStage(CAMPAIGN_LEVELS, activeCampaignStageId)
-        : null,
-    [levelSource, activeCampaignStageId],
-  );
-
-  useEffect(() => {
-    if (
-      mode !== 'PLAY' ||
-      gameState.status !== 'VICTORY' ||
-      levelSource !== 'campaign' ||
-      !activeCampaignStageId
-    ) {
-      return;
-    }
-
-    const stageId = activeCampaignStageId;
-    const nextId =
-      getNextCampaignStage(CAMPAIGN_LEVELS, stageId)?.id ?? null;
-    const nextReplayFlag =
-      nextId === null ? false : Boolean(campaignProgress.replayInProgress);
-
-    if (
-      completedCampaignIds.has(stageId) &&
-      campaignProgress.currentLevelId === (nextId ?? stageId) &&
-      Boolean(campaignProgress.replayInProgress) === nextReplayFlag
-    ) {
-      return;
-    }
-
-    setCampaignProgress((prev) => {
-      const merged = new Set(prev.completedLevelIds);
-      merged.add(stageId);
-      return {
-        completedLevelIds: Array.from(merged),
-        currentLevelId: nextId ?? stageId,
-        replayInProgress:
-          nextId === null ? false : Boolean(prev.replayInProgress),
-      };
-    });
-    void markCampaignStageCompleted(stageId, nextId);
   }, [
-    mode,
-    gameState.status,
-    levelSource,
-    activeCampaignStageId,
-    completedCampaignIds,
-    campaignProgress.currentLevelId,
-    campaignProgress.replayInProgress,
+    hydrateVoteState,
+    setCampaignProgress,
+    setAchievementStats,
+    startFreshPlayRound,
   ]);
-
-  // Фиксация локальных тактических счётчиков достижений (телепортации ящиков/багов и победные условия)
-  useEffect(() => {
-    if (mode !== 'PLAY') {
-      return;
-    }
-
-    const roundId = playRoundSeqRef.current;
-    for (let i = 0; i < gameState.history.length; i += 1) {
-      const prevSnap = gameState.history[i];
-      const nextSnap =
-        i + 1 < gameState.history.length ? gameState.history[i + 1] : gameState;
-      if (nextSnap.turnCount <= prevSnap.turnCount) {
-        continue;
-      }
-      const stepKey = `${roundId}:${nextSnap.turnCount}`;
-      if (recordedTeleportStepsRef.current.has(stepKey)) {
-        continue;
-      }
-      const teleportedKind = detectStepEntityPortalTeleport(prevSnap, nextSnap);
-      if (teleportedKind) {
-        recordedTeleportStepsRef.current.add(stepKey);
-        setAchievementStats((cur) => ({
-          ...cur,
-          portalCrateTeleports:
-            cur.portalCrateTeleports + (teleportedKind === 'CRATE' ? 1 : 0),
-          portalMonsterTeleports:
-            cur.portalMonsterTeleports + (teleportedKind === 'MONSTER' ? 1 : 0),
-          portalEntityTeleports: cur.portalEntityTeleports + 1,
-        }));
-        void recordEntityPortalTeleport(teleportedKind);
-      }
-    }
-
-    if (gameState.status === 'VICTORY' && !roundVictoryRecordedRef.current) {
-      roundVictoryRecordedRef.current = true;
-      const evalResult = evaluateVictoryAchievements(gameState);
-      if (evalResult.wonWithoutTunnelGun || evalResult.wonWithinCableLimit) {
-        setAchievementStats((cur) => ({
-          ...cur,
-          noTunnelGunWins:
-            cur.noTunnelGunWins + (evalResult.wonWithoutTunnelGun ? 1 : 0),
-          withinCableLimitWins:
-            cur.withinCableLimitWins + (evalResult.wonWithinCableLimit ? 1 : 0),
-        }));
-        void recordVictoryAchievementStats(evalResult);
-      }
-    }
-  }, [mode, gameState]);
 
   // Фиксация победы в PLAY после последнего сохранения для допуска к публикации в комьюнити
   useEffect(() => {
@@ -623,92 +536,8 @@ export function useGameStudio() {
   );
 
   // ==========================================================================
-  // Навигация со стартового экрана, Кампания и Редактор уровней
+  // Навигация со стартового экрана, меню и модальные окна настроек/достижений
   // ==========================================================================
-
-  const launchCampaignStage = useCallback(
-    async (
-      stage: CampaignLevelEntry,
-      options?: { readonly startReplay?: boolean },
-    ) => {
-      await flushPendingSave();
-      const cloned = cloneLevelData(stage.data);
-      const stageTitle = tRef.current.campaignModal.stageTitles[stage.id];
-
-      setCurrentLevelId(`${CAMPAIGN_SESSION_PREFIX}${stage.id}`);
-      setCurrentTitle(stageTitle);
-      setIsCurrentLevelVerified(false);
-      setLevelSource('campaign');
-      setActiveCampaignStageId(stage.id);
-      setIsCommunitySavedLocally(true);
-      setActiveCommunityMeta(null);
-      setEditorLevel(cloned);
-      setEditOriginShift({ x: 0, y: 0 });
-      setSelectedPortalColor(null);
-      setSaveIndicator('SAVED');
-      // startFreshPlayRound полностью сбрасывает ход, кабель, порталы, стек Undo и маркеры раунда
-      startFreshPlayRound(cloned);
-      setMode('PLAY');
-      closeAllModals();
-      setLevelsHubOpenedFromMenu(false);
-      setActiveScreen('GAME');
-
-      if (options?.startReplay) {
-        setCampaignProgress((prev) => ({
-          ...prev,
-          currentLevelId: stage.id,
-          replayInProgress: true,
-        }));
-        void startCampaignReplay(stage.id);
-      } else {
-        setCampaignProgress((prev) => ({
-          ...prev,
-          currentLevelId: stage.id,
-        }));
-        void saveCurrentCampaignLevel(stage.id);
-      }
-    },
-    [flushPendingSave, closeAllModals, startFreshPlayRound],
-  );
-
-  const handleOpenCampaignModal = useCallback(() => {
-    closeAllModals();
-    setLevelsHubTab('CAMPAIGN');
-    setLevelsHubVisibleTabs(['CAMPAIGN']);
-    setLevelsHubOpenedFromMenu(false);
-    setLevelsHubOpen(true);
-  }, [closeAllModals]);
-
-  const handleContinueCampaign = useCallback(() => {
-    const target = resolveTargetCampaignStage(
-      CAMPAIGN_LEVELS,
-      campaignProgress,
-    );
-    if (!target) {
-      handleOpenCampaignModal();
-      return;
-    }
-    void launchCampaignStage(target);
-  }, [campaignProgress, launchCampaignStage, handleOpenCampaignModal]);
-
-  /**
-   * Запускает первый этап кампании с чистого листа («Пройти заново»):
-   * сохраняет факт 100% прохождения в `completedLevelIds`, но переводит указатель
-   * стартового экрана на 1-й этап и включает отслеживание повторного прохождения.
-   */
-  const handleReplayCampaignFromStart = useCallback(() => {
-    const firstStage = CAMPAIGN_LEVELS[0] ?? null;
-    if (!firstStage) {
-      handleOpenCampaignModal();
-      return;
-    }
-    void launchCampaignStage(firstStage, { startReplay: true });
-  }, [launchCampaignStage, handleOpenCampaignModal]);
-
-  const handleNextCampaignStage = useCallback(() => {
-    if (!nextCampaignStage) return;
-    void launchCampaignStage(nextCampaignStage);
-  }, [nextCampaignStage, launchCampaignStage]);
 
   const handleOpenWorkshop = useCallback(async () => {
     await flushPendingSave();
@@ -752,7 +581,13 @@ export function useGameStudio() {
 
     setLevels(fresh);
     activateLoadedLevel(fresh[0], 'EDIT');
-  }, [closeAllModals, flushPendingSave, levelSource, isCommunityUnsaved, activateLoadedLevel]);
+  }, [
+    closeAllModals,
+    flushPendingSave,
+    levelSource,
+    isCommunityUnsaved,
+    activateLoadedLevel,
+  ]);
 
   const handleOpenAppMenu = useCallback(() => {
     closeAllModals();
@@ -1120,118 +955,10 @@ export function useGameStudio() {
   );
 
   // ==========================================================================
-  // Локальный шеринг CABLIVERY:..., публикация и deep-link ссылки комьюнити
+  // Единый хаб уровней (Кампания / Моя библиотека / Сообщество)
   // ==========================================================================
 
-  const handleShareLevel = useCallback(
-    async (fromLevelsHub = false) => {
-      closeAllModals();
-      const hadPendingEdits = dirtyRef.current;
-      await flushPendingSave();
-
-      const snapshot = latestDraftRef.current;
-      setShareTargetLevel(cloneLevelData(snapshot.data));
-      setShareTargetTitle(snapshot.title);
-      setShareTargetVerified(!hadPendingEdits && isCurrentLevelVerified);
-      setPublishErrorCode(null);
-      setPublishSuccess(false);
-      setPublishedLevelNumber(null);
-      setShareOpenedFromLevelsHub(fromLevelsHub);
-      setShareModalOpen(true);
-    },
-    [closeAllModals, flushPendingSave, isCurrentLevelVerified],
-  );
-
-  const handlePublishStoredLevel = useCallback(
-    async (item: StoredLevel) => {
-      // Синхронно закрываем хаб уровней до ожидания сохранения, чтобы список не мелькал перед окном публикации
-      closeAllModals();
-      const hadPendingEdits = dirtyRef.current;
-      await flushPendingSave();
-      const isCurrentDraft = item.id === latestDraftRef.current.id;
-      const sourceData = isCurrentDraft
-        ? latestDraftRef.current.data
-        : item.data;
-      const sourceTitle = isCurrentDraft
-        ? latestDraftRef.current.title
-        : item.title;
-      const verified = isCurrentDraft
-        ? !hadPendingEdits && isCurrentLevelVerified
-        : Boolean(item.verifiedForPublish);
-
-      setShareTargetLevel(cloneLevelData(sourceData));
-      setShareTargetTitle(sourceTitle);
-      setShareTargetVerified(verified);
-      setPublishErrorCode(null);
-      setPublishSuccess(false);
-      setPublishedLevelNumber(null);
-      setShareOpenedFromLevelsHub(true);
-      setShareModalOpen(true);
-    },
-    [closeAllModals, flushPendingSave, isCurrentLevelVerified],
-  );
-
-  const handleCloseShareModal = useCallback(() => {
-    setShareModalOpen(false);
-    setShareOpenedFromLevelsHub(false);
-  }, []);
-
-  const handleBackFromShareToLevelsHub = useCallback(() => {
-    closeAllModals();
-    if (shareOpenedFromLevelsHub) {
-      setLevelsHubOpen(true);
-    }
-  }, [closeAllModals, shareOpenedFromLevelsHub]);
-
-  const handleSystemShareCode = useCallback(
-    async (code: string, cleanTitle: string) => {
-      try {
-        await Share.share({
-          title: `Cablivery — ${cleanTitle}`,
-          message: code,
-        });
-      } catch {
-        showTemporaryBanner(t.messages.shareOpenFailed);
-      }
-    },
-    [showTemporaryBanner, t],
-  );
-
-  const handleShareCommunityLevelLink = useCallback(
-    async (item: CommunityLevel) => {
-      const deepLink = buildCommunityLevelDeepLink(item.id);
-      const label = formatCommunityLevelLabel(item);
-      try {
-        await Share.share({
-          title: `Cablivery — ${label}`,
-          message: deepLink,
-        });
-      } catch {
-        showTemporaryBanner(t.messages.shareOpenFailed);
-      }
-    },
-    [showTemporaryBanner, t],
-  );
-
-  const handlePublishToCommunity = useCallback(async () => {
-    if (!shareTargetVerified) {
-      return;
-    }
-    setIsPublishingCommunity(true);
-    setPublishErrorCode(null);
-    try {
-      const published = await publishCommunityLevel({
-        level: shareTargetLevel,
-      });
-      prependPublishedLevel(published);
-      setPublishedLevelNumber(published.levelNumber);
-      setPublishSuccess(true);
-    } catch (err) {
-      setPublishErrorCode(resolveCommunityErrorCode(err));
-    } finally {
-      setIsPublishingCommunity(false);
-    }
-  }, [shareTargetLevel, shareTargetVerified, prependPublishedLevel]);
+  const { setShareOpenedFromLevelsHub } = importShare;
 
   const handleOpenCommunityModal = useCallback(() => {
     closeAllModals();
@@ -1241,66 +968,7 @@ export function useGameStudio() {
     setLevelsHubOpenedFromMenu(false);
     setLevelsHubOpen(true);
     void loadCommunityCatalog();
-  }, [closeAllModals, loadCommunityCatalog]);
-
-  // ==========================================================================
-  // Локальный импорт и коллекция «Моя библиотека»
-  // ==========================================================================
-
-  const handleOpenImportModal = useCallback(() => {
-    closeAllModals();
-    setImportErrorCode(null);
-    setImportModalOpen(true);
-  }, [closeAllModals]);
-
-  const handleChangeImportCodeText = useCallback(
-    (txt: string) => {
-      setImportCodeText(txt);
-      if (importErrorCode) setImportErrorCode(null);
-    },
-    [importErrorCode],
-  );
-
-  const importError = useMemo<string | null>(() => {
-    if (!importErrorCode) return null;
-    if (importErrorCode === 'UNKNOWN') {
-      return t.messages.decodeErrorFallback;
-    }
-    return t.messages.decodeErrors[importErrorCode];
-  }, [importErrorCode, t]);
-
-  const handleConfirmImport = useCallback(async () => {
-    setImportErrorCode(null);
-    try {
-      await flushPendingSave();
-      const decoded = decodeLevel(importCodeText);
-      const workspaceData = normalizeLevelWithExpansionMargin(decoded.data);
-      const saved = await saveLevel({
-        title: decoded.title,
-        defaultTitleBuilder: t.levelsModal.defaultLevelTitle,
-        data: workspaceData,
-      });
-      const updatedList = await getAllLevels();
-      setLevels(updatedList);
-
-      activateLoadedLevel(saved, 'PLAY');
-      setImportCodeText('');
-      setImportModalOpen(false);
-      showTemporaryBanner(t.messages.importedAndSaved(saved.title));
-    } catch (err) {
-      if (err instanceof LevelDecodeError) {
-        setImportErrorCode(err.code);
-      } else {
-        setImportErrorCode('UNKNOWN');
-      }
-    }
-  }, [
-    importCodeText,
-    flushPendingSave,
-    activateLoadedLevel,
-    showTemporaryBanner,
-    t,
-  ]);
+  }, [closeAllModals, setShareOpenedFromLevelsHub, loadCommunityCatalog]);
 
   const resolveContextLevelsTab = useCallback((): LevelsHubTab => {
     if (activeScreen === 'START') return 'CAMPAIGN';
@@ -1546,24 +1214,6 @@ export function useGameStudio() {
     ? community.likedCommunityIds.has(activeCommunityMeta.id)
     : false;
 
-  const campaignStagesCount = CAMPAIGN_LEVELS.length;
-  const campaignCompletedCount = useMemo(
-    () =>
-      CAMPAIGN_LEVELS.filter((stage) => completedCampaignIds.has(stage.id))
-        .length,
-    [completedCampaignIds],
-  );
-  const isCampaignAllCompleted =
-    campaignStagesCount > 0 && campaignCompletedCount >= campaignStagesCount;
-
-  const resolvedCampaignPointerId = useMemo(
-    () => resolveTargetCampaignStage(CAMPAIGN_LEVELS, campaignProgress)?.id ?? null,
-    [campaignProgress],
-  );
-
-  const isCampaignReplayInProgress =
-    isCampaignAllCompleted && Boolean(campaignProgress.replayInProgress);
-
   return {
     activeScreen,
     mode,
@@ -1576,13 +1226,13 @@ export function useGameStudio() {
     isCampaignLevel,
     hasNextCampaignStage: nextCampaignStage !== null,
     campaignStages: CAMPAIGN_LEVELS,
-    completedCampaignIds,
-    campaignCompletedCount,
-    campaignStagesCount,
-    isCampaignAllCompleted,
-    isCampaignReplayInProgress,
-    resolvedCampaignPointerId,
-    achievementStats,
+    completedCampaignIds: campaign.completedCampaignIds,
+    campaignCompletedCount: campaign.campaignCompletedCount,
+    campaignStagesCount: campaign.campaignStagesCount,
+    isCampaignAllCompleted: campaign.isCampaignAllCompleted,
+    isCampaignReplayInProgress: campaign.isCampaignReplayInProgress,
+    resolvedCampaignPointerId: campaign.resolvedCampaignPointerId,
+    achievementStats: campaign.achievementStats,
     isCommunityUnsaved,
     isActiveCommunityLevel,
     activeCommunityLikesCount,
@@ -1609,18 +1259,18 @@ export function useGameStudio() {
     newGridSize,
     settingsModalOpen,
     maxCableDraft,
-    importModalOpen,
-    importCodeText,
-    importError,
-    shareModalOpen,
-    shareOpenedFromLevelsHub,
-    shareTargetLevel,
-    shareTargetTitle,
-    shareTargetVerified,
-    isPublishingCommunity,
-    publishErrorCode,
-    publishSuccess,
-    publishedLevelNumber,
+    importModalOpen: importShare.importModalOpen,
+    importCodeText: importShare.importCodeText,
+    importError: importShare.importError,
+    shareModalOpen: importShare.shareModalOpen,
+    shareOpenedFromLevelsHub: importShare.shareOpenedFromLevelsHub,
+    shareTargetLevel: importShare.shareTargetLevel,
+    shareTargetTitle: importShare.shareTargetTitle,
+    shareTargetVerified: importShare.shareTargetVerified,
+    isPublishingCommunity: importShare.isPublishingCommunity,
+    publishErrorCode: importShare.publishErrorCode,
+    publishSuccess: importShare.publishSuccess,
+    publishedLevelNumber: importShare.publishedLevelNumber,
     displayedCommunityLevels: community.displayedCommunityLevels,
     communitySortMode: community.communitySortMode,
     isCommunityLoading: community.isCommunityLoading,
@@ -1642,12 +1292,12 @@ export function useGameStudio() {
     setNewGridSize,
     setAppMenuOpen,
     setSettingsModalOpen,
-    setImportModalOpen,
-    handleContinueCampaign,
-    handleReplayCampaignFromStart,
+    setImportModalOpen: importShare.setImportModalOpen,
+    handleContinueCampaign: campaign.handleContinueCampaign,
+    handleReplayCampaignFromStart: campaign.handleReplayCampaignFromStart,
     handleOpenCampaignModal,
-    launchCampaignStage,
-    handleNextCampaignStage,
+    launchCampaignStage: campaign.launchCampaignStage,
+    handleNextCampaignStage: campaign.handleNextCampaignStage,
     handleOpenWorkshop,
     handleOpenLevelEditorFromMenu,
     handleOpenAppMenu,
@@ -1679,13 +1329,13 @@ export function useGameStudio() {
     handleToggleHardcoreMode,
     handleUpdateMaxCableDraft,
     handleStepMaxCable,
-    handleShareLevel,
-    handlePublishStoredLevel,
-    handleCloseShareModal,
-    handleBackFromShareToLevelsHub,
-    handleSystemShareCode,
-    handleShareCommunityLevelLink,
-    handlePublishToCommunity,
+    handleShareLevel: importShare.handleShareLevel,
+    handlePublishStoredLevel: importShare.handlePublishStoredLevel,
+    handleCloseShareModal: importShare.handleCloseShareModal,
+    handleBackFromShareToLevelsHub: importShare.handleBackFromShareToLevelsHub,
+    handleSystemShareCode: importShare.handleSystemShareCode,
+    handleShareCommunityLevelLink: importShare.handleShareCommunityLevelLink,
+    handlePublishToCommunity: importShare.handlePublishToCommunity,
     handleOpenCommunityModal,
     handleChangeCommunitySortMode: community.handleChangeCommunitySortMode,
     loadCommunityCatalog,
@@ -1693,9 +1343,9 @@ export function useGameStudio() {
     handleRetryDeepLink: community.handleRetryDeepLink,
     handleCloseDeepLinkModal: community.handleCloseDeepLinkModal,
     handleLikeActiveCommunityLevel: community.handleLikeActiveCommunityLevel,
-    handleOpenImportModal,
-    handleChangeImportCodeText,
-    handleConfirmImport,
+    handleOpenImportModal: importShare.handleOpenImportModal,
+    handleChangeImportCodeText: importShare.handleChangeImportCodeText,
+    handleConfirmImport: importShare.handleConfirmImport,
     handleOpenLevelsHubFromMenu,
     handleOpenLevelsModal,
     handleChangeLevelsHubTab,

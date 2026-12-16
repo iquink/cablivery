@@ -415,10 +415,6 @@ const RU_TRANSLATIONS: Translations = {
       label: 'Репитер',
       hint: 'ТАП ПО СВОБОДНОЙ ПЛИТКЕ: ПОСТАВИТЬ / УБРАТЬ РОЗЕТКУ-РЕПИТЕР',
     },
-    SPOOL_STAND: {
-      label: 'Стойка',
-      hint: 'ТАП ПО ПЛИТКЕ: ПОСТАВИТЬ / УБРАТЬ МОНТАЖНУЮ СТОЙКУ КАТУШКИ',
-    },
     BUTTON: {
       label: 'Кнопка',
       hint: 'ТАП ПО ПЛИТКЕ: КНОПКА КАНАЛА A → B → C → УДАЛИТЬ',
@@ -919,10 +915,6 @@ const EN_TRANSLATIONS: Translations = {
     REPEATER: {
       label: 'Repeater',
       hint: 'TAP FREE TILE: PLACE / REMOVE REPEATER SOCKET',
-    },
-    SPOOL_STAND: {
-      label: 'Stand',
-      hint: 'TAP TILE: PLACE / REMOVE SPOOL MOUNTING STAND',
     },
     BUTTON: {
       label: 'Button',

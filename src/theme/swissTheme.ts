@@ -47,11 +47,10 @@ export const BOARD_COLORS = {
   hunterActiveRight: '#961310',
   hunterPathLine: '#FF2424',
 
-  // Вспомогательные технические тона для сетки конструктора, заблокированного EXIT и репитера под ящиком
+  // Вспомогательные технические тона для сетки конструктора и заблокированного EXIT
   ghostStroke: '#9E9E96',
   lockedStroke: '#8A8A82',
   lockedFill: '#EAEAE2',
-  repeaterOccupiedFill: '#E1E3E6',
 } as const;
 
 /** Обратно совместимый псевдоним палитры доски для компонентов `IsoBoard` и мини-превью. */

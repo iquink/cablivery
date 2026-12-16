@@ -20,26 +20,23 @@ import {
 import {
   DIRECTION_VECTORS,
   addUniquePos,
-  areOrthogonalNeighbors,
   isInBounds,
-  oppositeDirection,
   samePos,
 } from './grid';
-import { cropLevelToUsedBounds } from './levelEditor';
+import { cropLevelToUsedBounds } from './gridBounds';
 import {
-  HUNTER_DETECTION_RANGE,
+  cloneMonster,
+  initializeMonstersForPlay,
+  stepMonstersPhase,
+} from './monsterEngine';
+import {
   MonsterNavContext,
   areAllRepeatersConnected,
   canDropSpool,
-  canMonsterStepTo,
-  directionBetweenNeighbors,
   findCrateAt,
-  findHunterDetectionPath,
   getMonsterKind,
   getValidPortalTargets,
-  hasCableJackAt,
   hasCrateAt,
-  hasEdge,
   hasMonsterAt,
   hasSurfaceCableAt,
   hasTile,
@@ -47,27 +44,10 @@ import {
   isCellBlockedForCrate,
   isEdgePassable,
   isExitChannelSatisfied,
-  isExitCoveredByEntity,
   isExitServerEmerged,
   isExitUnlocked,
   isHardcoreBudgetActive,
 } from './rules';
-
-/** Глубокое клонирование монстра для снимков `Undo` и рабочих копий хода. */
-function cloneMonster(m: MonsterEntity): MonsterEntity {
-  const kind = getMonsterKind(m);
-  return {
-    id: m.id,
-    dir: m.dir,
-    pos: { x: m.pos.x, y: m.pos.y },
-    ...(kind === 'HUNTER' ? { kind: 'HUNTER' as const } : {}),
-    ...(m.isAlerted ? { isAlerted: true } : {}),
-    ...(m.chaseTrail && m.chaseTrail.length > 0
-      ? { chaseTrail: m.chaseTrail.map((p) => ({ x: p.x, y: p.y })) }
-      : {}),
-    ...(m.isStalled ? { isStalled: true } : {}),
-  };
-}
 
 /**
  * Глубокое клонирование описания уровня с поддержанием инварианта `barriers ⊆ edges`:
@@ -228,58 +208,11 @@ export function createGameStateFromLevel(level: LevelData): GameState {
     blockedExitPos: initialExitEmerged ? cloned.exitPos : null,
   };
 
-  const initialMonsters: MonsterEntity[] = cloned.monsters.map((m, idx) => {
-    const kind = getMonsterKind(m);
-    if (kind === 'HUNTER') {
-      const initPath = findHunterDetectionPath(
-        m.pos,
-        m.dir,
-        initialPlayer,
-        idx,
-        initNavCtx,
-        HUNTER_DETECTION_RANGE,
-      );
-      if (initPath && initPath.length >= 2) {
-        return {
-          id: m.id,
-          pos: { x: m.pos.x, y: m.pos.y },
-          dir: m.dir,
-          kind: 'HUNTER',
-          isAlerted: true,
-          chaseTrail: initPath.slice(1).map((p) => ({ x: p.x, y: p.y })),
-        };
-      }
-      return {
-        id: m.id,
-        pos: { x: m.pos.x, y: m.pos.y },
-        dir: m.dir,
-        kind: 'HUNTER',
-      };
-    }
-
-    // Если обычный патрульный баг заблокирован на стартовой клетке с обеих сторон,
-    // помечаем `isStalled: true`, чтобы он сохранял исходное направление без кружения на месте.
-    const fVec = DIRECTION_VECTORS[m.dir];
-    const bVec = DIRECTION_VECTORS[oppositeDirection(m.dir)];
-    const canForward = canMonsterStepTo(
-      m.pos,
-      { x: m.pos.x + fVec.x, y: m.pos.y + fVec.y },
-      idx,
-      initNavCtx,
-    );
-    const canBackward = canMonsterStepTo(
-      m.pos,
-      { x: m.pos.x + bVec.x, y: m.pos.y + bVec.y },
-      idx,
-      initNavCtx,
-    );
-    return {
-      id: m.id,
-      pos: { x: m.pos.x, y: m.pos.y },
-      dir: m.dir,
-      ...(!canForward && !canBackward ? { isStalled: true } : {}),
-    };
-  });
+  const initialMonsters = initializeMonstersForPlay(
+    cloned.monsters,
+    initialPlayer,
+    initNavCtx,
+  );
 
   const caughtAtStart = hasMonsterAt(initialMonsters, initialPlayer);
   const wonAtStart =
@@ -830,386 +763,25 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
 
   // --- Фаза 3: ход монстров-багов (патрульные + охотники) и проверка обрыва линии ---
   if (nextStatus === 'PLAYING') {
-    const buildNavCtx = (): MonsterNavContext => {
-      const exitUnlockedNow = isExitUnlocked(
-        state.exitPos,
-        nextRepeaters,
-        state.exitChannel,
-        state.pressurePlates,
-        nextPlayerPos,
-        nextCrates,
-        nextMonsters,
-      );
-      // При финальном подключении кабеля к разблокированному EXIT сервер уже выехал и перекрывает клетку,
-      // а если на клетке EXIT остаётся игрок без катушки, ящик или монстр — люк ещё удерживается под объектом.
-      const playerPluggingExit =
-        state.hasSpool &&
-        state.exitPos !== null &&
-        samePos(nextPlayerPos, state.exitPos) &&
-        exitUnlockedNow;
-      const exitEmergedNow =
-        exitUnlockedNow &&
-        (playerPluggingExit ||
-          !isExitCoveredByEntity(
-            state.exitPos,
-            nextPlayerPos,
-            nextCrates,
-            nextMonsters,
-          ));
-      return {
-        width: state.width,
-        height: state.height,
-        tiles: state.tiles,
-        edges: state.edges,
-        barriers: state.barriers,
-        walls: state.walls,
-        pressurePlates: state.pressurePlates,
-        playerPos: nextPlayerPos,
-        crates: nextCrates,
-        monsters: nextMonsters,
-        cablePath: nextCablePath,
-        spoolPos: state.spoolPos,
-        portalGunPos: nextPortalGunPos,
-        blockedExitPos: exitEmergedNow ? state.exitPos : null,
-      };
-    };
-
-    const resolveMonsterMoveTarget = (
-      monsterIdx: number,
-      targetPos: GridPos,
-      blockedExitPos: GridPos | null,
-    ): { readonly pos: GridPos; readonly teleported: boolean } => {
-      let finalPos: GridPos = targetPos;
-      let teleported = false;
-      const monsterJump = getPairedPortalExit(nextPortals, targetPos);
-
-      if (monsterJump) {
-        const exitBusy =
-          samePos(nextPlayerPos, monsterJump.exit) ||
-          samePos(nextPortalGunPos, monsterJump.exit) ||
-          samePos(blockedExitPos, monsterJump.exit) ||
-          hasWallAt(state.walls, monsterJump.exit) ||
-          hasCrateAt(nextCrates, monsterJump.exit) ||
-          nextMonsters.some(
-            (other, idx) =>
-              idx !== monsterIdx && samePos(other.pos, monsterJump.exit),
-          );
-
-        if (!exitBusy) {
-          finalPos = {
-            x: monsterJump.exit.x,
-            y: monsterJump.exit.y,
-          };
-          nextPortals = { orange: null, blue: null };
-          teleported = true;
-        }
-      } else {
-        // Заход монстра-бага на непарный портал закрывает его; сам баг продолжает ход
-        nextPortals = clearUnpairedPortalAt(nextPortals, finalPos);
-      }
-
-      return { pos: finalPos, teleported };
-    };
-
-    for (let i = 0; i < nextMonsters.length; i += 1) {
-      const monster = nextMonsters[i];
-      const navCtx = buildNavCtx();
-      const kind = getMonsterKind(monster);
-
-      if (kind === 'HUNTER') {
-        // 1) Спокойный охотник следит строго в одном направлении `monster.dir` на 1..2 клетки.
-        //    При обнаружении игрока в этот ход происходит ТОЛЬКО активация (без мгновенного шага).
-        if (!monster.isAlerted) {
-          const detectPath = findHunterDetectionPath(
-            monster.pos,
-            monster.dir,
-            nextPlayerPos,
-            i,
-            navCtx,
-            HUNTER_DETECTION_RANGE,
-          );
-          if (detectPath && detectPath.length >= 2) {
-            nextMonsters[i] = {
-              id: monster.id,
-              pos: { x: monster.pos.x, y: monster.pos.y },
-              dir: monster.dir,
-              kind: 'HUNTER',
-              isAlerted: true,
-              chaseTrail: detectPath.slice(1).map((p) => ({ x: p.x, y: p.y })),
-            };
-          } else {
-            nextMonsters[i] = {
-              id: monster.id,
-              pos: { x: monster.pos.x, y: monster.pos.y },
-              dir: monster.dir,
-              kind: 'HUNTER',
-            };
-          }
-          continue;
-        }
-
-        // 2) Уже активированный охотник дописывает шаг игрока (до телепортации) в конец следа
-        //    и делает 1 шаг строго по следу без непредсказуемого разворота по кратчайшему BFS.
-        let trail: GridPos[] = (monster.chaseTrail ?? []).map((p) => ({
-          x: p.x,
-          y: p.y,
-        }));
-        const trailTip =
-          trail.length > 0 ? trail[trail.length - 1] : monster.pos;
-
-        if (samePos(state.playerPos, trailTip)) {
-          const existingIdx = trail.findIndex((p) =>
-            samePos(p, phase1PlayerPos),
-          );
-          if (existingIdx >= 0) {
-            trail = trail.slice(0, existingIdx + 1);
-          } else {
-            trail = [
-              ...trail,
-              { x: phase1PlayerPos.x, y: phase1PlayerPos.y },
-            ];
-          }
-        } else if (!playerTeleported) {
-          // Если след был оборван телепортацией, но игрок сам вернулся на одну из клеток следа —
-          // укорачиваем след до текущей позиции игрока.
-          const rejoinIdx = trail.findIndex((p) => samePos(p, nextPlayerPos));
-          if (rejoinIdx >= 0) {
-            trail = trail.slice(0, rejoinIdx + 1);
-          }
-        }
-
-        const stepTarget = trail[0];
-        if (
-          !stepTarget ||
-          !areOrthogonalNeighbors(monster.pos, stepTarget) ||
-          !canMonsterStepTo(monster.pos, stepTarget, i, navCtx)
-        ) {
-          nextMonsters[i] = {
-            id: monster.id,
-            pos: { x: monster.pos.x, y: monster.pos.y },
-            dir: monster.dir,
-            kind: 'HUNTER',
-          };
-          continue;
-        }
-
-        const stepDir = directionBetweenNeighbors(
-          monster.pos,
-          stepTarget,
-          monster.dir,
-        );
-        const moved = resolveMonsterMoveTarget(
-          i,
-          stepTarget,
-          navCtx.blockedExitPos ?? null,
-        );
-        const remainingTrail = trail.slice(1);
-
-        nextMonsters[i] = {
-          id: monster.id,
-          pos: moved.pos,
-          dir: stepDir,
-          kind: 'HUNTER',
-          isAlerted: true,
-        };
-
-        if (samePos(moved.pos, nextPlayerPos)) {
-          continue;
-        }
-
-        const postNavCtx = buildNavCtx();
-
-        if (moved.teleported) {
-          // После телепортации самого охотника старый след оторван; остаётся активным,
-          // только если игрок оказался прямо на его линии слежки с новой позиции.
-          const postDetect = findHunterDetectionPath(
-            moved.pos,
-            stepDir,
-            nextPlayerPos,
-            i,
-            postNavCtx,
-            HUNTER_DETECTION_RANGE,
-          );
-          if (postDetect && postDetect.length >= 2) {
-            nextMonsters[i] = {
-              id: monster.id,
-              pos: moved.pos,
-              dir: stepDir,
-              kind: 'HUNTER',
-              isAlerted: true,
-              chaseTrail: postDetect.slice(1).map((p) => ({ x: p.x, y: p.y })),
-            };
-          } else {
-            nextMonsters[i] = {
-              id: monster.id,
-              pos: moved.pos,
-              dir: stepDir,
-              kind: 'HUNTER',
-            };
-          }
-          continue;
-        }
-
-        if (remainingTrail.length > 0) {
-          const nextStep = remainingTrail[0];
-          const nextDir = directionBetweenNeighbors(
-            moved.pos,
-            nextStep,
-            stepDir,
-          );
-          if (
-            areOrthogonalNeighbors(moved.pos, nextStep) &&
-            canMonsterStepTo(moved.pos, nextStep, i, postNavCtx)
-          ) {
-            nextMonsters[i] = {
-              id: monster.id,
-              pos: moved.pos,
-              dir: nextDir,
-              kind: 'HUNTER',
-              isAlerted: true,
-              chaseTrail: remainingTrail,
-            };
-          } else {
-            nextMonsters[i] = {
-              id: monster.id,
-              pos: moved.pos,
-              dir: nextDir,
-              kind: 'HUNTER',
-            };
-          }
-        } else {
-          // Охотник дошёл до конца следа (например, до клетки входа игрока в портал).
-          const postDetect = findHunterDetectionPath(
-            moved.pos,
-            stepDir,
-            nextPlayerPos,
-            i,
-            postNavCtx,
-            HUNTER_DETECTION_RANGE,
-          );
-          if (postDetect && postDetect.length >= 2) {
-            nextMonsters[i] = {
-              id: monster.id,
-              pos: moved.pos,
-              dir: stepDir,
-              kind: 'HUNTER',
-              isAlerted: true,
-              chaseTrail: postDetect.slice(1).map((p) => ({ x: p.x, y: p.y })),
-            };
-          } else {
-            nextMonsters[i] = {
-              id: monster.id,
-              pos: moved.pos,
-              dir: stepDir,
-              kind: 'HUNTER',
-            };
-          }
-        }
-        continue;
-      }
-
-      // Обычный патрульный баг (`PATROL`):
-      // - если ранее был заблокирован (`isStalled === true`) и проход вперёд открылся —
-      //   в этот ход только снимает блокировку, а первый шаг делает на следующий ход;
-      // - если впереди свободно и не был заблокирован — шагает вперёд;
-      // - если впереди преграда, но сзади свободно — разворачивается на 180° (шаг со следующего хода);
-      // - если заперт с обеих сторон — замирает (`isStalled: true`) без кружения на месте.
-      const fVec = DIRECTION_VECTORS[monster.dir];
-      const mTarget: GridPos = {
-        x: monster.pos.x + fVec.x,
-        y: monster.pos.y + fVec.y,
-      };
-      const canForward = canMonsterStepTo(monster.pos, mTarget, i, navCtx);
-
-      if (canForward) {
-        if (monster.isStalled) {
-          nextMonsters[i] = {
-            id: monster.id,
-            pos: { x: monster.pos.x, y: monster.pos.y },
-            dir: monster.dir,
-          };
-        } else {
-          const moved = resolveMonsterMoveTarget(
-            i,
-            mTarget,
-            navCtx.blockedExitPos ?? null,
-          );
-          nextMonsters[i] = {
-            id: monster.id,
-            pos: moved.pos,
-            dir: monster.dir,
-          };
-        }
-      } else {
-        const backDir = oppositeDirection(monster.dir);
-        const bVec = DIRECTION_VECTORS[backDir];
-        const backTarget: GridPos = {
-          x: monster.pos.x + bVec.x,
-          y: monster.pos.y + bVec.y,
-        };
-        const canBackward = canMonsterStepTo(
-          monster.pos,
-          backTarget,
-          i,
-          navCtx,
-        );
-
-        if (canBackward) {
-          nextMonsters[i] = {
-            id: monster.id,
-            pos: { x: monster.pos.x, y: monster.pos.y },
-            dir: backDir,
-          };
-        } else if (monster.isStalled) {
-          nextMonsters[i] = {
-            id: monster.id,
-            pos: { x: monster.pos.x, y: monster.pos.y },
-            dir: monster.dir,
-            isStalled: true,
-          };
-        } else {
-          // Если впереди есть мостик с временным препятствием (барьер/ящик/пушка), а сзади
-          // постоянный край/стена — сохраняем направление, чтобы баг не отворачивался в тупик.
-          const forwardHasDynamicPassage =
-            isInBounds(mTarget, state.width, state.height) &&
-            hasTile(state.tiles, mTarget) &&
-            hasEdge(state.edges, monster.pos, mTarget) &&
-            !hasWallAt(state.walls, mTarget);
-          const backwardHasPassage =
-            isInBounds(backTarget, state.width, state.height) &&
-            hasTile(state.tiles, backTarget) &&
-            hasEdge(state.edges, monster.pos, backTarget) &&
-            !hasWallAt(state.walls, backTarget);
-          const stalledDir =
-            forwardHasDynamicPassage && !backwardHasPassage
-              ? monster.dir
-              : backDir;
-          nextMonsters[i] = {
-            id: monster.id,
-            pos: { x: monster.pos.x, y: monster.pos.y },
-            dir: stalledDir,
-            isStalled: true,
-          };
-        }
-      }
-    }
-
-    if (hasMonsterAt(nextMonsters, nextPlayerPos)) {
-      nextStatus = 'DEFEAT';
-      nextDefeatReason = 'MONSTER_CAUGHT';
-    } else {
-      const cableDamaged = nextMonsters.some(
-        (m) =>
-          hasSurfaceCableAt(nextCablePath, m.pos) ||
-          hasCableJackAt(nextCableJacks, m.pos) ||
-          samePos(m.pos, state.spoolPos),
-      );
-
-      if (cableDamaged) {
-        nextStatus = 'DEFEAT';
-        nextDefeatReason = 'CABLE_CUT';
-      }
-    }
+    const phase3 = stepMonstersPhase({
+      state,
+      prevPlayerPos: state.playerPos,
+      phase1PlayerPos,
+      nextPlayerPos,
+      playerTeleported,
+      nextCrates,
+      nextMonsters,
+      nextRepeaters,
+      nextPortals,
+      nextPortalGunPos,
+      nextCablePath,
+      nextCableJacks,
+      getPairedPortalExit,
+      clearUnpairedPortalAt,
+    });
+    nextPortals = phase3.portals;
+    nextStatus = phase3.status;
+    nextDefeatReason = phase3.defeatReason;
   }
 
   // --- Фаза 4: проверка условий завершения монтажа на терминале EXIT ---

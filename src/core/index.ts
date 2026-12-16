@@ -1,5 +1,7 @@
 export * from './grid';
 export * from './rules';
+export * from './gridBounds';
+export * from './monsterEngine';
 export * from './turnEngine';
 export * from './levelEditor';
 export * from './starterLevel';

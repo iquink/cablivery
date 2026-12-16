@@ -134,6 +134,22 @@ export interface SignalWireTrace {
   readonly pointsStr: string;
 }
 
+/**
+ * Единая Z-сортировка изометрических объектов по глубине `depth = x + y`
+ * (при равенстве — слева направо по `x`). Возвращает новый массив, не мутируя исходный.
+ */
+export function sortByIsoDepth<T>(
+  items: readonly T[],
+  getPos: (item: T) => GridPos,
+): T[] {
+  return items.slice().sort((lhs, rhs) => {
+    const a = getPos(lhs);
+    const b = getPos(rhs);
+    const depthDiff = a.x + a.y - (b.x + b.y);
+    return depthDiff !== 0 ? depthDiff : a.x - b.x;
+  });
+}
+
 /** Собирает все ортогонально смежные пары установленных плиток пола (вдоль осей `+X` и `+Y`). */
 export function buildAdjacentTilePairs(
   tiles: readonly GridPos[],

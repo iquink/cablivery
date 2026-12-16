@@ -234,7 +234,6 @@ export type EditorTool =
   | 'PLAYER'
   | 'EXIT'
   | 'REPEATER'
-  | 'SPOOL_STAND'
   | 'BUTTON'
   | 'PORTAL_GUN'
   | 'CRATE'

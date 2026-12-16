@@ -21,6 +21,7 @@ import {
   buildAdjacentTilePairs,
   buildElevatedRenderItems,
   buildGroundRenderItems,
+  sortByIsoDepth,
 } from '../board/sceneGraph';
 
 export interface IsoLevelPreviewCanvasProps {
@@ -77,31 +78,25 @@ export const IsoLevelPreviewCanvas: React.FC<IsoLevelPreviewCanvasProps> = ({
 
   const sortedRepeaters = useMemo<RepeaterNode[]>(
     () =>
-      level.repeaters
-        .filter((pos) => hasTile(level.tiles, pos))
-        .map((pos, idx) => ({
-          id: `prev-rep-${idx}-${pos.x}-${pos.y}`,
-          pos,
-          isConnected: samePos(pos, level.playerStart),
-        }))
-        .sort((a, b) =>
-          a.pos.x + a.pos.y !== b.pos.x + b.pos.y
-            ? a.pos.x + a.pos.y - (b.pos.x + b.pos.y)
-            : a.pos.x - b.pos.x,
-        ),
+      sortByIsoDepth(
+        level.repeaters
+          .filter((pos) => hasTile(level.tiles, pos))
+          .map((pos, idx) => ({
+            id: `prev-rep-${idx}-${pos.x}-${pos.y}`,
+            pos,
+            isConnected: samePos(pos, level.playerStart),
+          })),
+        (r) => r.pos,
+      ),
     [level.repeaters, level.tiles, level.playerStart],
   );
 
   const sortedPressurePlates = useMemo(
     () =>
-      level.pressurePlates
-        .filter((p) => hasTile(level.tiles, p.pos))
-        .slice()
-        .sort((a, b) =>
-          a.pos.x + a.pos.y !== b.pos.x + b.pos.y
-            ? a.pos.x + a.pos.y - (b.pos.x + b.pos.y)
-            : a.pos.x - b.pos.x,
-        ),
+      sortByIsoDepth(
+        level.pressurePlates.filter((p) => hasTile(level.tiles, p.pos)),
+        (p) => p.pos,
+      ),
     [level.pressurePlates, level.tiles],
   );
 

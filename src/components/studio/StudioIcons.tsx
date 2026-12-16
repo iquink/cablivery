@@ -156,35 +156,6 @@ export const ToolIcon: React.FC<{
           <Line x1={9.4} y1={13.5} x2={9.4} y2={15.5} stroke={stroke} strokeWidth={1.3} />
         </Svg>
       );
-    case 'SPOOL_STAND':
-      return (
-        <Svg width={18} height={18} viewBox="0 0 18 18">
-          <Polygon
-            points="9,11 15,13.8 9,16.5 3,13.8"
-            fill={BOARD_COLORS.white}
-            stroke={stroke}
-            strokeWidth={1.5}
-          />
-          <Rect
-            x={7.5}
-            y={3}
-            width={3}
-            height={10.5}
-            fill={BOARD_COLORS.white}
-            stroke={BOARD_COLORS.ink}
-            strokeWidth={1.4}
-          />
-          <Line
-            x1={5}
-            y1={5}
-            x2={13}
-            y2={5}
-            stroke={stroke}
-            strokeWidth={1.8}
-            strokeLinecap="round"
-          />
-        </Svg>
-      );
     case 'BUTTON':
       return (
         <Svg width={18} height={18} viewBox="0 0 18 18">

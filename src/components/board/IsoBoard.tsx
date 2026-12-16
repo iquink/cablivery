@@ -36,6 +36,7 @@ import {
   buildEmptyEditSlots,
   buildGroundRenderItems,
   buildSignalWireTraces,
+  sortByIsoDepth,
 } from './sceneGraph';
 import { useIsoCamera } from './useIsoCamera';
 import { useMechanismAnim } from './useMechanismAnim';
@@ -272,27 +273,19 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
 
   const sortedRepeaters = useMemo(
     () =>
-      repeaters
-        .filter((r) => hasTile(tiles, r.pos))
-        .slice()
-        .sort((a, b) =>
-          a.pos.x + a.pos.y !== b.pos.x + b.pos.y
-            ? a.pos.x + a.pos.y - (b.pos.x + b.pos.y)
-            : a.pos.x - b.pos.x,
-        ),
+      sortByIsoDepth(
+        repeaters.filter((r) => hasTile(tiles, r.pos)),
+        (r) => r.pos,
+      ),
     [repeaters, tiles],
   );
 
   const sortedPressurePlates = useMemo(
     () =>
-      pressurePlates
-        .filter((p) => hasTile(tiles, p.pos))
-        .slice()
-        .sort((a, b) =>
-          a.pos.x + a.pos.y !== b.pos.x + b.pos.y
-            ? a.pos.x + a.pos.y - (b.pos.x + b.pos.y)
-            : a.pos.x - b.pos.x,
-        ),
+      sortByIsoDepth(
+        pressurePlates.filter((p) => hasTile(tiles, p.pos)),
+        (p) => p.pos,
+      ),
     [pressurePlates, tiles],
   );
 
