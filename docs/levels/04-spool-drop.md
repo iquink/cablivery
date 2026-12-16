@@ -1,6 +1,6 @@
-# 03 · Сброс катушки / 03 · Spool Drop
+# 04 · Сброс катушки / 04 · Spool Drop
 
-- **ID:** `campaign-03` (этап 3)
+- **ID:** `campaign-04` (этап 4)
 - **Внутренняя сложность:** `1 — вводная / простая` *(только для левел-дизайна; в UI игрока не отображается)*
 - **Игровая сетка:** `3×3` (`6` плиток, `6` мостиков)
 - **Смета кабеля (`Hardcore`):** нет (`maxCableLength: null`)
@@ -34,5 +34,5 @@ EoR
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMDMgwrcgU3Bvb2wgRHJvcCIsInciOjMsImgiOjMsInQiOltbMSwwXSxbMiwwXSxbMCwxXSxbMSwxXSxbMiwxXSxbMSwyXV0sImUiOlsiMSwwLTIsMCIsIjEsMC0xLDEiLCIyLDAtMiwxIiwiMCwxLTEsMSIsIjEsMS0yLDEiLCIxLDEtMSwyIl0sInAiOlsxLDBdLCJ4IjpbMCwxXSwiYyI6W1sxLDFdXSwiciI6W1syLDFdXSwidXUiOnRydWUsIm11IjozfQ==
+CABLIVERY:eyJ2IjoyLCJuIjoiMDQgwrcgU3Bvb2wgRHJvcCIsInciOjMsImgiOjMsInQiOltbMSwwXSxbMiwwXSxbMCwxXSxbMSwxXSxbMiwxXSxbMSwyXV0sImUiOlsiMSwwLTIsMCIsIjEsMC0xLDEiLCIyLDAtMiwxIiwiMCwxLTEsMSIsIjEsMS0yLDEiLCIxLDEtMSwyIl0sInAiOlsxLDBdLCJ4IjpbMCwxXSwiYyI6W1sxLDFdXSwiciI6W1syLDFdXSwidXUiOnRydWUsIm11IjozfQ==
 ```

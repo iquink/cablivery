@@ -1,6 +1,6 @@
-# 09 · Муфта под полом / 09 · Subfloor Splice
+# 14 · Муфта под полом / 14 · Subfloor Splice
 
-- **ID:** `campaign-09` (этап 9)
+- **ID:** `campaign-14` (этап 14)
 - **Внутренняя сложность:** `2 — средняя` *(только для левел-дизайна; в UI игрока не отображается)*
 - **Игровая сетка:** `4×3` (`8` плиток, `8` мостиков — единый связный пол без пропастей)
 - **Смета кабеля (`Hardcore`):** нет (`maxCableLength: null`)
@@ -35,5 +35,5 @@ SG
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMDkgwrcgU3ViZmxvb3IgU3BsaWNlIiwidyI6NCwiaCI6MywidCI6W1swLDBdLFszLDBdLFswLDFdLFsxLDFdLFsyLDFdLFszLDFdLFswLDJdLFsxLDJdXSwiZSI6WyIwLDAtMCwxIiwiMywwLTMsMSIsIjAsMS0xLDEiLCIwLDEtMCwyIiwiMSwxLTIsMSIsIjEsMS0xLDIiLCIyLDEtMywxIiwiMCwyLTEsMiJdLCJwIjpbMCwyXSwieCI6WzAsMF0sInBnIjpbMSwyXSwiciI6W1szLDFdXSwidXUiOnRydWUsIm11IjozfQ==
+CABLIVERY:eyJ2IjoyLCJuIjoiMTQgwrcgU3ViZmxvb3IgU3BsaWNlIiwidyI6NCwiaCI6MywidCI6W1swLDBdLFszLDBdLFswLDFdLFsxLDFdLFsyLDFdLFszLDFdLFswLDJdLFsxLDJdXSwiZSI6WyIwLDAtMCwxIiwiMywwLTMsMSIsIjAsMS0xLDEiLCIwLDEtMCwyIiwiMSwxLTIsMSIsIjEsMS0xLDIiLCIyLDEtMywxIiwiMCwyLTEsMiJdLCJwIjpbMCwyXSwieCI6WzAsMF0sInBnIjpbMSwyXSwiciI6W1szLDFdXSwidXUiOnRydWUsIm11IjozfQ==
 ```

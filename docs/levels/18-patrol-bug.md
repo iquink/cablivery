@@ -1,6 +1,6 @@
-# 10 · Патрульный баг / 10 · Patrol Bug
+# 18 · Патрульный баг / 18 · Patrol Bug
 
-- **ID:** `campaign-10` (этап 10)
+- **ID:** `campaign-18` (этап 18)
 - **Внутренняя сложность:** `2 — средняя` *(только для левел-дизайна; в UI игрока не отображается)*
 - **Игровая сетка:** `5×3` (`12` плиток, `13` мостиков)
 - **Смета кабеля (`Hardcore`):** нет (`maxCableLength: null`)
@@ -34,5 +34,5 @@ S...R
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMTAgwrcgUGF0cm9sIEJ1ZyIsInciOjUsImgiOjMsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMywwXSxbNCwwXSxbMCwxXSxbMSwxXSxbMywxXSxbNCwxXSxbMCwyXSxbMSwyXSxbMywyXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMSwwLTEsMSIsIjIsMC0zLDAiLCIzLDAtNCwwIiwiMywwLTMsMSIsIjQsMC00LDEiLCIwLDEtMSwxIiwiMCwxLTAsMiIsIjEsMS0xLDIiLCIzLDEtMywyIiwiMCwyLTEsMiJdLCJwIjpbMCwwXSwieCI6WzQsMV0sIm0iOltbMywxLCJETCJdXSwiciI6W1s0LDBdXSwidXUiOnRydWUsIm11IjozfQ=="
+CABLIVERY:eyJ2IjoyLCJuIjoiMTQgwrcgUGF0cm9sIEJ1ZyIsInciOjUsImgiOjMsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMywwXSxbNCwwXSxbMCwxXSxbMSwxXSxbMywxXSxbNCwxXSxbMCwyXSxbMSwyXSxbMywyXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMSwwLTEsMSIsIjIsMC0zLDAiLCIzLDAtNCwwIiwiMywwLTMsMSIsIjQsMC00LDEiLCIwLDEtMSwxIiwiMCwxLTAsMiIsIjEsMS0xLDIiLCIzLDEtMywyIiwiMCwyLTEsMiJdLCJwIjpbMCwwXSwieCI6WzQsMV0sIm0iOltbMywxLCJETCJdXSwiciI6W1s0LDBdXSwidXUiOnRydWUsIm11IjozfQ=="
 ```

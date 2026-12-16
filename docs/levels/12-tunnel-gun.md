@@ -1,6 +1,6 @@
-# 07 · Туннельная пушка / 07 · Tunnel Gun
+# 12 · Туннельная пушка / 12 · Tunnel Gun
 
-- **ID:** `campaign-07` (этап 7)
+- **ID:** `campaign-12` (этап 12)
 - **Внутренняя сложность:** `1 — вводная / простая` *(только для левел-дизайна; в UI игрока не отображается)*
 - **Игровая сетка:** `5×3` (`7` плиток, `5` мостиков)
 - **Смета кабеля (`Hardcore`):** нет (`maxCableLength: null`)
@@ -34,5 +34,5 @@ SG .
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMDcgwrcgVHVubmVsIEd1biIsInciOjUsImgiOjMsInQiOltbMCwwXSxbMSwwXSxbMywwXSxbMSwxXSxbMywxXSxbMywyXSxbNCwyXV0sImUiOlsiMCwwLTEsMCIsIjEsMC0xLDEiLCIzLDAtMywxIiwiMywxLTMsMiIsIjMsMi00LDIiXSwicCI6WzAsMF0sIngiOls0LDJdLCJwZyI6WzEsMF0sInIiOltbMywxXV0sInV1Ijp0cnVlLCJtdSI6M30=
+CABLIVERY:eyJ2IjoyLCJuIjoiMTIgwrcgVHVubmVsIEd1biIsInciOjUsImgiOjMsInQiOltbMCwwXSxbMSwwXSxbMywwXSxbMSwxXSxbMywxXSxbMywyXSxbNCwyXV0sImUiOlsiMCwwLTEsMCIsIjEsMC0xLDEiLCIzLDAtMywxIiwiMywxLTMsMiIsIjMsMi00LDIiXSwicCI6WzAsMF0sIngiOls0LDJdLCJwZyI6WzEsMF0sInIiOltbMywxXV0sInV1Ijp0cnVlLCJtdSI6M30=
 ```

@@ -1,6 +1,6 @@
-# 12 · Тихий обход / 12 · Silent Bypass
+# 19 · Тихий обход / 19 · Silent Bypass
 
-- **ID:** `campaign-12` (этап 12)
+- **ID:** `campaign-19` (этап 19)
 - **Внутренняя сложность:** `2 — средняя` *(только для левел-дизайна; в UI игрока не отображается)*
 - **Игровая сетка:** `5×3` (`9` плиток, `9` мостиков)
 - **Смета кабеля (`Hardcore`):** нет (`maxCableLength: null`)
@@ -35,5 +35,5 @@ S...E
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMTIgwrcgU2lsZW50IEJ5cGFzcyIsInciOjUsImgiOjMsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMywwXSxbNCwwXSxbMCwxXSxbMSwxXSxbMiwxXSxbMiwyXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMSwwLTEsMSIsIjIsMC0zLDAiLCIyLDAtMiwxIiwiMywwLTQsMCIsIjAsMS0xLDEiLCIyLDEtMiwyIl0sInAiOlswLDBdLCJ4IjpbNCwwXSwibSI6W1syLDIsIkRMIl1dLCJyIjpbWzEsMV1dLCJ1dSI6dHJ1ZSwibXUiOjN9
+CABLIVERY:eyJ2IjoyLCJuIjoiMTkgwrcgU2lsZW50IEJ5cGFzcyIsInciOjUsImgiOjMsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMywwXSxbNCwwXSxbMCwxXSxbMSwxXSxbMiwxXSxbMiwyXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMSwwLTEsMSIsIjIsMC0zLDAiLCIyLDAtMiwxIiwiMywwLTQsMCIsIjAsMS0xLDEiLCIyLDEtMiwyIl0sInAiOlswLDBdLCJ4IjpbNCwwXSwibSI6W1syLDIsIkRMIl1dLCJyIjpbWzEsMV1dLCJ1dSI6dHJ1ZSwibXUiOjN9
 ```

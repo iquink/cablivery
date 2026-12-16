@@ -1,6 +1,6 @@
-# 08 · Туннельный пробой / 08 · Tunnel Breach
+# 13 · Туннельный пробой / 13 · Tunnel Breach
 
-- **ID:** `campaign-08` (этап 8 — встроенный стартовый демо-уровень `createStarterLevel`)
+- **ID:** `campaign-13` (этап 13 — встроенный стартовый демо-уровень `createStarterLevel`)
 - **Внутренняя сложность:** `2 — средняя` *(только для левел-дизайна; в UI игрока не отображается)*
 - **Игровая сетка:** `6×5` (`15` плиток, `14` мостиков; рабочая сетка редактора `6×6`)
 - **Смета кабеля (`Hardcore`):** отключена (`hardcoreMode: false`, справочно `maxCableLength: 8`)
@@ -37,5 +37,5 @@ S#.
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMDggwrcgVHVubmVsIEJyZWFjaCIsInciOjYsImgiOjYsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMCwxXSxbMSwxXSxbMiwxXSxbMSwyXSxbMSwzXSxbMSw0XSxbNCwxXSxbNCwyXSxbNCwzXSxbNCw0XSxbNSwzXSxbNSw0XV0sImUiOlsiMCwwLTEsMCIsIjEsMC0yLDAiLCIwLDAtMCwxIiwiMSwwLTEsMSIsIjAsMS0xLDEiLCIxLDEtMiwxIiwiMSwxLTEsMiIsIjEsMi0xLDMiLCIxLDMtMSw0IiwiNCwxLTQsMiIsIjQsMi00LDMiLCI0LDMtNCw0IiwiNCw0LTUsNCIsIjUsMy01LDQiXSwicCI6WzAsMF0sIngiOls1LDRdLCJwZyI6WzEsM10sImMiOltbMSwxXV0sIndsIjpbWzEsMF1dLCJtIjpbWzQsMSwiREwiXV0sInIiOltbMSwyXV0sIm1jIjo4LCJ1dSI6dHJ1ZSwibXUiOjN9
+CABLIVERY:eyJ2IjoyLCJuIjoiMTMgwrcgVHVubmVsIEJyZWFjaCIsInciOjYsImgiOjYsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMCwxXSxbMSwxXSxbMiwxXSxbMSwyXSxbMSwzXSxbMSw0XSxbNCwxXSxbNCwyXSxbNCwzXSxbNCw0XSxbNSwzXSxbNSw0XV0sImUiOlsiMCwwLTEsMCIsIjEsMC0yLDAiLCIwLDAtMCwxIiwiMSwwLTEsMSIsIjAsMS0xLDEiLCIxLDEtMiwxIiwiMSwxLTEsMiIsIjEsMi0xLDMiLCIxLDMtMSw0IiwiNCwxLTQsMiIsIjQsMi00LDMiLCI0LDMtNCw0IiwiNCw0LTUsNCIsIjUsMy01LDQiXSwicCI6WzAsMF0sIngiOls1LDRdLCJwZyI6WzEsM10sImMiOltbMSwxXV0sIndsIjpbWzEsMF1dLCJtIjpbWzQsMSwiREwiXV0sInIiOltbMSwyXV0sIm1jIjo4LCJ1dSI6dHJ1ZSwibXUiOjN9
 ```

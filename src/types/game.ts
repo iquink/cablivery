@@ -36,7 +36,16 @@ export type CampaignStageId =
   | 'campaign-16'
   | 'campaign-17'
   | 'campaign-18'
-  | 'campaign-19';
+  | 'campaign-19'
+  | 'campaign-20'
+  | 'campaign-21'
+  | 'campaign-22'
+  | 'campaign-23'
+  | 'campaign-24'
+  | 'campaign-25'
+  | 'campaign-26'
+  | 'campaign-27'
+  | 'campaign-28';
 
 /**
  * Четыре ортогональных направления на изометрической сетке.

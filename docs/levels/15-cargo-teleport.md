@@ -1,6 +1,6 @@
-# 11 · Грузовой телепорт / 11 · Cargo Teleport
+# 15 · Грузовой телепорт / 15 · Cargo Teleport
 
-- **ID:** `campaign-11` (этап 11)
+- **ID:** `campaign-15` (этап 15)
 - **Внутренняя сложность:** `2 — средняя` *(только для левел-дизайна; в UI игрока не отображается)*
 - **Игровая сетка:** `5×3` (`10` плиток, `9` мостиков)
 - **Смета кабеля (`Hardcore`):** нет (`maxCableLength: null`)
@@ -36,5 +36,5 @@
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMTEgwrcgQ2FyZ28gVGVsZXBvcnQiLCJ3Ijo1LCJoIjozLCJ0IjpbWzAsMF0sWzEsMF0sWzIsMF0sWzQsMF0sWzAsMV0sWzIsMV0sWzAsMl0sWzEsMl0sWzIsMl0sWzMsMl1dLCJlIjpbIjAsMC0xLDAiLCIwLDAtMCwxIiwiMSwwLTIsMCIsIjIsMC0yLDEiLCIwLDEtMCwyIiwiMiwxLTIsMiIsIjAsMi0xLDIiLCIxLDItMiwyIiwiMiwyLTMsMiJdLCJiciI6W1siMiwyLTMsMiIsIkEiXV0sInAiOlsyLDFdLCJ4IjpbMywyXSwieGMiOiJBIiwicGciOlsyLDBdLCJjIjpbWzEsMl1dLCJwcCI6W1s0LDAsIkEiXV0sInV1Ijp0cnVlLCJtdSI6M30=
+CABLIVERY:eyJ2IjoyLCJuIjoiMTUgwrcgQ2FyZ28gVGVsZXBvcnQiLCJ3Ijo1LCJoIjozLCJ0IjpbWzAsMF0sWzEsMF0sWzIsMF0sWzQsMF0sWzAsMV0sWzIsMV0sWzAsMl0sWzEsMl0sWzIsMl0sWzMsMl1dLCJlIjpbIjAsMC0xLDAiLCIwLDAtMCwxIiwiMSwwLTIsMCIsIjIsMC0yLDEiLCIwLDEtMCwyIiwiMiwxLTIsMiIsIjAsMi0xLDIiLCIxLDItMiwyIiwiMiwyLTMsMiJdLCJiciI6W1siMiwyLTMsMiIsIkEiXV0sInAiOlsyLDFdLCJ4IjpbMywyXSwieGMiOiJBIiwicGciOlsyLDBdLCJjIjpbWzEsMl1dLCJwcCI6W1s0LDAsIkEiXV0sInV1Ijp0cnVlLCJtdSI6M30=
 ```

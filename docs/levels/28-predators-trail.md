@@ -1,6 +1,6 @@
-# 19 · По следу хищника / 19 · Predator's Trail
+# 28 · По следу хищника / 28 · Predator's Trail
 
-- **ID:** `campaign-19` (финальный этап 19 — 4-секционный уровень с акцентом на живую погоню и побег от `HUNTER`, уровень 4 из новой серии)
+- **ID:** `campaign-28` (финальный этап 28 — 4-секционный уровень с акцентом на живую погоню и побег от `HUNTER`, уровень 4 из новой серии)
 - **Внутренняя сложность:** `3 — сложная` *(только для левел-дизайна; в UI игрока не отображается)*
 - **Игровая сетка:** `8×4` (`22` плитки, `26` мостиков)
 - **Смета кабеля (`Hardcore`):** `≤ 9 м` (`hardcoreMode: true`, `maxCableLength: 9`)
@@ -67,5 +67,5 @@ S.# c
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMTkgwrcgUHJlZGF0b3IncyBUcmFpbCIsInciOjgsImgiOjQsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbNCwwXSxbMCwxXSxbMSwxXSxbMiwxXSxbMywxXSxbNCwxXSxbNSwxXSxbNiwxXSxbMCwyXSxbMSwyXSxbMiwyXSxbMywyXSxbNCwyXSxbNSwyXSxbNiwyXSxbNywyXSxbNSwzXSxbNiwzXSxbNywzXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMiwwLTIsMSIsIjAsMS0xLDEiLCIwLDEtMCwyIiwiMSwxLTIsMSIsIjIsMS0zLDEiLCIzLDEtNCwxIiwiMywxLTMsMiIsIjQsMS01LDEiLCI0LDEtNCwyIiwiNSwxLTYsMSIsIjUsMS01LDIiLCI2LDEtNiwyIiwiMCwyLTEsMiIsIjEsMi0yLDIiLCIyLDItMywyIiwiMywyLTQsMiIsIjQsMi01LDIiLCI1LDItNiwyIiwiNSwyLTUsMyIsIjYsMi03LDIiLCI3LDItNywzIiwiNSwzLTYsMyIsIjYsMy03LDMiXSwiYnIiOltbIjIsMS0zLDEiLCJCIl0sWyI2LDEtNiwyIiwiQyJdXSwicCI6WzAsMF0sIngiOls2LDNdLCJ4YyI6IkMiLCJwZyI6WzEsMl0sImMiOltbNiwzXV0sIndsIjpbWzIsMF0sWzMsMl0sWzQsMl0sWzUsMl1dLCJtIjpbWzIsMSwiVUwiLCJIIl0sWzYsMSwiVUwiLCJIIl1dLCJyIjpbWzMsMV0sWzYsMl1dLCJwcCI6W1s0LDAsIkMiXSxbMiwyLCJCIl1dLCJtYyI6OSwiaGMiOnRydWUsInV1IjpmYWxzZSwibXUiOjN9
+CABLIVERY:eyJ2IjoyLCJuIjoiMjggwrcgUHJlZGF0b3IncyBUcmFpbCIsInciOjgsImgiOjQsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbNCwwXSxbMCwxXSxbMSwxXSxbMiwxXSxbMywxXSxbNCwxXSxbNSwxXSxbNiwxXSxbMCwyXSxbMSwyXSxbMiwyXSxbMywyXSxbNCwyXSxbNSwyXSxbNiwyXSxbNywyXSxbNSwzXSxbNiwzXSxbNywzXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMiwwLTIsMSIsIjAsMS0xLDEiLCIwLDEtMCwyIiwiMSwxLTIsMSIsIjIsMS0zLDEiLCIzLDEtNCwxIiwiMywxLTMsMiIsIjQsMS01LDEiLCI0LDEtNCwyIiwiNSwxLTYsMSIsIjUsMS01LDIiLCI2LDEtNiwyIiwiMCwyLTEsMiIsIjEsMi0yLDIiLCIyLDItMywyIiwiMywyLTQsMiIsIjQsMi01LDIiLCI1LDItNiwyIiwiNSwyLTUsMyIsIjYsMi03LDIiLCI3LDItNywzIiwiNSwzLTYsMyIsIjYsMy03LDMiXSwiYnIiOltbIjIsMS0zLDEiLCJCIl0sWyI2LDEtNiwyIiwiQyJdXSwicCI6WzAsMF0sIngiOls2LDNdLCJ4YyI6IkMiLCJwZyI6WzEsMl0sImMiOltbNiwzXV0sIndsIjpbWzIsMF0sWzMsMl0sWzQsMl0sWzUsMl1dLCJtIjpbWzIsMSwiVUwiLCJIIl0sWzYsMSwiVUwiLCJIIl1dLCJyIjpbWzMsMV0sWzYsMl1dLCJwcCI6W1s0LDAsIkMiXSxbMiwyLCJCIl1dLCJtYyI6OSwiaGMiOnRydWUsInV1IjpmYWxzZSwibXUiOjN9
 ```

@@ -214,13 +214,16 @@ export function buildLevelFromSpec(spec: CampaignStageSpec): LevelData {
 }
 
 /**
- * Сюжетная кампания Cablivery из 19 этапов:
- * плавно вводит прокладку кабеля и самоблокировку проводом, свободный сброс катушки,
- * деревянные ящики, сигнальные каналы `A/B/C`, `Tunnel Gun` с муфтами под фальшполом,
- * патрульных багов (`PATROL`), багов-охотников (`HUNTER`), ящики поверх `EXIT`,
- * заклинивание барьеров кабелем и 4-секционные мастер-испытания со строгой сметой (`Hardcore`).
+ * Сюжетная кампания Cablivery из 28 этапов (волновой темп `1 → 2 → 1 → 2 → 3`):
+ * Волна 1 (01–11): прокладка кабеля, самоблокировка проводом, петля шпильки, свободный сброс катушки,
+ *   ящики (включая проход сквозь репитер), кнопки/барьеры, заклинивание барьера кабелем, парные противовесы
+ *   и рискованный терминал `EXIT` под ящиком;
+ * Волна 2 (12–16): `Tunnel Gun`, муфты под фальшполом, телепортация ящика и «Портальный кран» (портал + `EXIT` под ящиком);
+ * Волна 3 (17–22): `PATROL` и `CABLE_CUT`, ввод `HUNTER` без порталов и в паре с `Tunnel Gun`, смета `Hardcore` и лимит `Undo`;
+ * Волна 4 (23–28): шесть 4-секционных мастер-испытаний со строгой сметой и конечным лимитом отмен.
  */
 export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
+  // --- Волна 1: топология кабеля, сброс катушки, ящики, кнопки, заклинивание кабелем и EXIT под ящиком ---
   {
     id: 'campaign-01',
     order: 1,
@@ -244,14 +247,20 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       ],
     }),
   },
+  // 03 · Петля шпильки: чистая топология запрета самопересечений — заход в репитер с обратной стороны
   {
     id: 'campaign-03',
     order: 3,
     data: buildLevelFromSpec({
       rows: [
-        ' S.',
-        'EoR',
-        ' . ',
+        ' ..E',
+        'S.R.',
+        '..#.',
+        ' ...',
+      ],
+      missingEdges: [
+        [2, 0, 2, 1],
+        [3, 0, 3, 1],
       ],
     }),
   },
@@ -260,15 +269,10 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
     order: 4,
     data: buildLevelFromSpec({
       rows: [
-        ' .ob',
-        'S..E',
+        ' S.',
+        'EoR',
+        ' . ',
       ],
-      missingEdges: [
-        [2, 0, 2, 1],
-        [3, 0, 3, 1],
-      ],
-      barriers: [[1, 1, 2, 1, 'B']],
-      exitChannel: 'B',
     }),
   },
   {
@@ -295,9 +299,114 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       exitChannel: 'A',
     }),
   },
+  // 07 · Сквозная розетка: проход справа налево — ящик проходит сквозь репитер R на кнопку A (тупик (3,0) наказывает толчок вверх)
   {
     id: 'campaign-07',
     order: 7,
+    data: buildLevelFromSpec({
+      rows: [
+        'E... ',
+        ' aRo.',
+        '   .S',
+      ],
+      missingEdges: [
+        [1, 0, 1, 1],
+        [2, 0, 3, 0],
+      ],
+      barriers: [[0, 0, 1, 0, 'A']],
+      exitChannel: 'A',
+    }),
+  },
+  {
+    id: 'campaign-08',
+    order: 8,
+    data: buildLevelFromSpec({
+      rows: [
+        ' .ob',
+        'S..E',
+      ],
+      missingEdges: [
+        [2, 0, 2, 1],
+        [3, 0, 3, 1],
+      ],
+      barriers: [[1, 1, 2, 1, 'B']],
+      exitChannel: 'B',
+    }),
+  },
+  // 09 · Живой клин: заклинивание барьера A кабелем + двойной возврат поверх своего провода налегке
+  {
+    id: 'campaign-09',
+    order: 9,
+    data: buildLevelFromSpec({
+      rows: [
+        '.o.b  ',
+        '.Sa..E',
+        '  #.oc',
+      ],
+      missingEdges: [
+        [1, 0, 1, 1],
+        [2, 0, 2, 1],
+        [3, 0, 3, 1],
+      ],
+      barriers: [
+        [1, 0, 2, 0, 'C'],
+        [2, 1, 3, 1, 'A'],
+        [4, 1, 5, 1, 'B'],
+      ],
+      exitChannel: 'B',
+    }),
+  },
+  // 10 · Противовес: вертикальная шахта (y: 0 -> 4) — сброс катушки на (3,0), два ящика на A -> B и 7 м кабеля по правой дуге
+  {
+    id: 'campaign-10',
+    order: 10,
+    data: buildLevelFromSpec({
+      rows: [
+        '  S..',
+        'a.o..',
+        '  #o.',
+        '   b.',
+        '   E.',
+      ],
+      missingEdges: [
+        [3, 1, 4, 1],
+        [3, 2, 4, 2],
+        [3, 3, 4, 3],
+        [3, 3, 3, 4],
+      ],
+      barriers: [
+        [3, 1, 3, 2, 'A'],
+        [3, 4, 4, 4, 'B'],
+      ],
+      exitChannel: 'B',
+      maxCableLength: 7,
+      maxUndos: 5,
+    }),
+  },
+  // 11 · Опасный люк: рискованный сервер EXIT под ящиком X(1,1) — ошибочный толчок вверх на R или с кабелем портит финал (8 м)
+  {
+    id: 'campaign-11',
+    order: 11,
+    data: buildLevelFromSpec({
+      rows: [
+        ' R..',
+        '.Xb.',
+        '..#.',
+        ' S..',
+      ],
+      missingEdges: [
+        [2, 0, 2, 1],
+        [2, 1, 3, 1],
+      ],
+      exitChannel: 'B',
+      maxCableLength: 8,
+      maxUndos: 4,
+    }),
+  },
+  // --- Волна 2: Туннельная пушка (Tunnel Gun), муфты под фальшполом, телепортация ящика и кран над EXIT ---
+  {
+    id: 'campaign-12',
+    order: 12,
     data: buildLevelFromSpec({
       rows: [
         'SG . ',
@@ -307,13 +416,13 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
     }),
   },
   {
-    id: 'campaign-08',
-    order: 8,
+    id: 'campaign-13',
+    order: 13,
     data: createStarterLevel(),
   },
   {
-    id: 'campaign-09',
-    order: 9,
+    id: 'campaign-14',
+    order: 14,
     data: buildLevelFromSpec({
       rows: [
         'E  .',
@@ -323,20 +432,8 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
     }),
   },
   {
-    id: 'campaign-10',
-    order: 10,
-    data: buildLevelFromSpec({
-      rows: [
-        'S...R',
-        '.. dE',
-        '.. . ',
-      ],
-      missingEdges: [[3, 1, 4, 1]],
-    }),
-  },
-  {
-    id: 'campaign-11',
-    order: 11,
+    id: 'campaign-15',
+    order: 15,
     data: buildLevelFromSpec({
       rows: [
         '..G a',
@@ -347,9 +444,59 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       exitChannel: 'A',
     }),
   },
+  // 16 · Портальный кран: Tunnel Gun + рискованный EXIT под ящиком — нырок кабеля (3,0)=>(3,2) + телепорт ящика с X(1,1) на a(0,0) (7 м)
   {
-    id: 'campaign-12',
-    order: 12,
+    id: 'campaign-16',
+    order: 16,
+    data: buildLevelFromSpec({
+      rows: [
+        'a  GS',
+        '.X. .',
+        '..R..',
+      ],
+      missingEdges: [
+        [1, 1, 1, 2],
+        [2, 1, 2, 2],
+      ],
+      exitChannel: 'A',
+      maxCableLength: 7,
+      maxUndos: 4,
+    }),
+  },
+  // --- Волна 3: баги PATROL, угроза CABLE_CUT, ввод HUNTER (без порталов и с Tunnel Gun) и смета Hardcore ---
+  // 17 · Заслон от бага: введение CABLE_CUT + сброс катушки и перекрытие коридора PATROL ящиком
+  {
+    id: 'campaign-17',
+    order: 17,
+    data: buildLevelFromSpec({
+      rows: [
+        'S.....',
+        '.o.d .',
+        ' ... E',
+      ],
+      missingEdges: [
+        [1, 0, 1, 1],
+        [2, 0, 2, 1],
+        [1, 1, 1, 2],
+        [2, 1, 2, 2],
+      ],
+    }),
+  },
+  {
+    id: 'campaign-18',
+    order: 18,
+    data: buildLevelFromSpec({
+      rows: [
+        'S...R',
+        '.. dE',
+        '.. . ',
+      ],
+      missingEdges: [[3, 1, 4, 1]],
+    }),
+  },
+  {
+    id: 'campaign-19',
+    order: 19,
     data: buildLevelFromSpec({
       rows: [
         'S...E',
@@ -359,9 +506,54 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       missingEdges: [[1, 1, 2, 1]],
     }),
   },
+  // 20 · След без провода: первый ввод HUNTER (3 шага погони chaseTrail + захлопывание барьера A на ходу)
   {
-    id: 'campaign-13',
-    order: 13,
+    id: 'campaign-20',
+    order: 20,
+    data: buildLevelFromSpec({
+      rows: [
+        'S...  ',
+        '.#...L',
+        '..ab  ',
+        '.....E',
+      ],
+      extraCrates: [[2, 2]],
+      missingEdges: [
+        [2, 0, 2, 1],
+        [0, 2, 1, 2],
+        [1, 2, 1, 3],
+        [3, 2, 3, 3],
+      ],
+      barriers: [
+        [2, 2, 3, 2, 'A'],
+        [4, 3, 5, 3, 'B'],
+      ],
+      exitChannel: 'B',
+    }),
+  },
+  // 21 · Перекрёстный след: живая 5-шаговая погоня HUNTER -> подбор Tunnel Gun -> побег и закрытие портала на a(0,2) -> нырок кабеля (5 м)
+  {
+    id: 'campaign-21',
+    order: 21,
+    data: buildLevelFromSpec({
+      rows: [
+        'E.R..S',
+        ' . #. ',
+        'aG...L',
+      ],
+      missingEdges: [
+        [1, 1, 1, 2],
+        [3, 0, 4, 0],
+      ],
+      barriers: [[0, 0, 1, 0, 'A']],
+      exitChannel: 'A',
+      maxCableLength: 5,
+      maxUndos: 4,
+    }),
+  },
+  {
+    id: 'campaign-22',
+    order: 22,
     data: buildLevelFromSpec({
       rows: [
         'SG.r.',
@@ -373,10 +565,11 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       maxUndos: 5,
     }),
   },
-  // 14 · Четыре шлюза: сброс катушки + ящик на A -> запирание PATROL + R1 -> телепортация HUNTER на B -> кабельный прыжок к EXIT (12 м)
+  // --- Волна 4: шесть 4-секционных мастер-испытаний со строгой сметой Hardcore и лимитом Undo ---
+  // 23 · Четыре шлюза: сброс катушки + ящик на A -> запирание PATROL + R1 -> телепортация HUNTER на B -> кабельный прыжок к EXIT (12 м)
   {
-    id: 'campaign-14',
-    order: 14,
+    id: 'campaign-23',
+    order: 23,
     data: buildLevelFromSpec({
       rows: [
         'ao...#      ',
@@ -399,10 +592,10 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       maxUndos: 4,
     }),
   },
-  // 15 · Карантин и шлюз: шлюз A для HUNTER на B -> телепортация ящика на C + R1 -> кабельный прыжок к R2 -> ящик на EXIT (11 м)
+  // 24 · Карантин и шлюз: шлюз A для HUNTER на B -> телепортация ящика на C + R1 -> кабельный прыжок к R2 -> ящик на EXIT (11 м)
   {
-    id: 'campaign-15',
-    order: 15,
+    id: 'campaign-24',
+    order: 24,
     data: buildLevelFromSpec({
       rows: [
         ' abL#     ',
@@ -427,10 +620,10 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       maxUndos: 4,
     }),
   },
-  // 16 · Обратный клапан: шлюз A + возврат порталом -> телепортация PATROL на B + кабельный срез к R1 -> шлюз A для HUNTER на C -> R2 + финал (8 м)
+  // 25 · Обратный клапан: шлюз A + возврат порталом -> телепортация PATROL на B + кабельный срез к R1 -> шлюз A для HUNTER на C -> R2 + финал (8 м)
   {
-    id: 'campaign-16',
-    order: 16,
+    id: 'campaign-25',
+    order: 25,
     data: buildLevelFromSpec({
       rows: [
         ' b#      ',
@@ -451,10 +644,10 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       maxUndos: 3,
     }),
   },
-  // 17 · Сквозной репитер: ящик сквозь R1 на A -> телепортация второго ящика на B -> R2 + кабельный прыжок к R3 -> ящик на EXIT (10 м)
+  // 26 · Сквозной репитер: ящик сквозь R1 на A -> телепортация второго ящика на B -> R2 + кабельный прыжок к R3 -> ящик на EXIT (10 м)
   {
-    id: 'campaign-17',
-    order: 17,
+    id: 'campaign-26',
+    order: 26,
     data: buildLevelFromSpec({
       rows: [
         '..#     ',
@@ -477,10 +670,10 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       maxUndos: 3,
     }),
   },
-  // 18 · Замкнутый контур: заклинивание барьера A кабелем + возврат налегке -> PATROL на B (двойной барьер B) -> шлюз A для HUNTER на C -> R3 + финал (10 м)
+  // 27 · Замкнутый контур: заклинивание барьера A кабелем + возврат налегке -> PATROL на B (двойной барьер B) -> шлюз A для HUNTER на C -> R3 + финал (10 м)
   {
-    id: 'campaign-18',
-    order: 18,
+    id: 'campaign-27',
+    order: 27,
     data: buildLevelFromSpec({
       rows: [
         'b#G      ',
@@ -502,10 +695,10 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       maxUndos: 3,
     }),
   },
-  // 19 · По следу хищника: парковка катушки -> 5-шаговая погоня от HUNTER #1 + подбор G на бегу и побег в портал на B -> перехват HUNTER #2 на C + R1 -> R2 + ящик на EXIT (9 м)
+  // 28 · По следу хищника: парковка катушки -> 5-шаговая погоня от HUNTER #1 + подбор G на бегу и побег в портал на B -> перехват HUNTER #2 на C + R1 -> R2 + ящик на EXIT (9 м)
   {
-    id: 'campaign-19',
-    order: 19,
+    id: 'campaign-28',
+    order: 28,
     data: buildLevelFromSpec({
       rows: [
         'S.# c   ',

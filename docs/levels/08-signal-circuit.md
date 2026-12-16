@@ -1,6 +1,6 @@
-# 04 · Сигнальный контур / 04 · Signal Circuit
+# 08 · Сигнальный контур / 08 · Signal Circuit
 
-- **ID:** `campaign-04` (этап 4)
+- **ID:** `campaign-08` (этап 8)
 - **Внутренняя сложность:** `2 — средняя` *(только для левел-дизайна; в UI игрока не отображается)*
 - **Игровая сетка:** `4×2` (`7` плиток, `6` мостиков)
 - **Смета кабеля (`Hardcore`):** нет (`maxCableLength: null`)
@@ -36,5 +36,5 @@ S..E
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMDQgwrcgU2lnbmFsIENpcmN1aXQiLCJ3Ijo0LCJoIjoyLCJ0IjpbWzEsMF0sWzIsMF0sWzMsMF0sWzAsMV0sWzEsMV0sWzIsMV0sWzMsMV1dLCJlIjpbIjEsMC0yLDAiLCIxLDAtMSwxIiwiMiwwLTMsMCIsIjAsMS0xLDEiLCIxLDEtMiwxIiwiMiwxLTMsMSJdLCJiciI6W1siMSwxLTIsMSIsIkIiXV0sInAiOlswLDFdLCJ4IjpbMywxXSwieGMiOiJCIiwiYyI6W1syLDBdXSwicHAiOltbMywwLCJCIl1dLCJ1dSI6dHJ1ZSwibXUiOjN9
+CABLIVERY:eyJ2IjoyLCJuIjoiMDggwrcgU2lnbmFsIENpcmN1aXQiLCJ3Ijo0LCJoIjoyLCJ0IjpbWzEsMF0sWzIsMF0sWzMsMF0sWzAsMV0sWzEsMV0sWzIsMV0sWzMsMV1dLCJlIjpbIjEsMC0yLDAiLCIxLDAtMSwxIiwiMiwwLTMsMCIsIjAsMS0xLDEiLCIxLDEtMiwxIiwiMiwxLTMsMSJdLCJiciI6W1siMSwxLTIsMSIsIkIiXV0sInAiOlswLDFdLCJ4IjpbMywxXSwieGMiOiJCIiwiYyI6W1syLDBdXSwicHAiOltbMywwLCJCIl1dLCJ1dSI6dHJ1ZSwibXUiOjN9
 ```

@@ -1,6 +1,6 @@
-# 13 · Точная смета / 13 · Strict Budget
+# 22 · Точная смета / 22 · Strict Budget
 
-- **ID:** `campaign-13` (этап 13)
+- **ID:** `campaign-22` (этап 22)
 - **Внутренняя сложность:** `2 — средняя` *(только для левел-дизайна; в UI игрока не отображается)*
 - **Игровая сетка:** `5×3` (`11` плиток, `12` мостиков)
 - **Смета кабеля (`Hardcore`):** `≤ 6 м` (`hardcoreMode: true`, `maxCableLength: 6`)
@@ -38,5 +38,5 @@ SG.r.
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMTMgwrcgU3RyaWN0IEJ1ZGdldCIsInciOjUsImgiOjMsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMywwXSxbNCwwXSxbMCwxXSxbMSwxXSxbMywxXSxbNCwxXSxbMywyXSxbNCwyXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMSwwLTEsMSIsIjMsMC00LDAiLCIzLDAtMywxIiwiNCwwLTQsMSIsIjAsMS0xLDEiLCIzLDEtNCwxIiwiMywxLTMsMiIsIjQsMS00LDIiLCIzLDItNCwyIl0sInAiOlswLDBdLCJ4IjpbNCwyXSwicGciOlsxLDBdLCJ3bCI6W1s0LDFdXSwibSI6W1szLDAsIkRSIl1dLCJyIjpbWzEsMV1dLCJtYyI6NiwiaGMiOnRydWUsInV1IjpmYWxzZSwibXUiOjV9
+CABLIVERY:eyJ2IjoyLCJuIjoiMjIgwrcgU3RyaWN0IEJ1ZGdldCIsInciOjUsImgiOjMsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMywwXSxbNCwwXSxbMCwxXSxbMSwxXSxbMywxXSxbNCwxXSxbMywyXSxbNCwyXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMSwwLTEsMSIsIjMsMC00LDAiLCIzLDAtMywxIiwiNCwwLTQsMSIsIjAsMS0xLDEiLCIzLDEtNCwxIiwiMywxLTMsMiIsIjQsMS00LDIiLCIzLDItNCwyIl0sInAiOlswLDBdLCJ4IjpbNCwyXSwicGciOlsxLDBdLCJ3bCI6W1s0LDFdXSwibSI6W1szLDAsIkRSIl1dLCJyIjpbWzEsMV1dLCJtYyI6NiwiaGMiOnRydWUsInV1IjpmYWxzZSwibXUiOjV9
 ```

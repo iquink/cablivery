@@ -1,21 +1,22 @@
 /**
- * Программный валидатор 19-уровневой сюжетной кампании Cablivery поверх `src/core` и `levelCodec`.
+ * Программный валидатор 28-уровневой сюжетной кампании Cablivery поверх `src/core` и `levelCodec`.
  *
- * Проверяет для каждого из 19 этапов `CAMPAIGN_LEVELS`:
- *  1. Последовательность `id` (`campaign-01..campaign-19`), `order` (`1..19`) и симметрию `RU/EN` заголовков.
+ * Проверяет для каждого из 28 этапов `CAMPAIGN_LEVELS`:
+ *  1. Последовательность `id` (`campaign-01..campaign-28`), `order` (`1..28`) и симметрию `RU/EN` заголовков.
  *  2. Круговое кодирование `encodeLevel -> decodeLevel -> sanitizeLevelData` без потери объектов
  *     и готовность к игре через `validateLevelForPlay`.
  *  3. Разрешимость через `solveLevel` (`fullExplore: false`, с индивидуальным `maxSolveNodes` без обрезки `truncated`).
  *  4. Независимый прогон найденного маршрута через `replay` с проверкой всех условий `VICTORY`
  *     (позиция на `EXIT`, катушка в руках, запитаны все репитеры, активен `exitChannel`, соблюдена
  *     смета `Hardcore`) и полной обратимости стека `undoGame` до исходного `stateKey`.
- *  5. Необходимость целевой механики каждого этапа (абляции, метрики охотников/порталов и проверка провала маршрута «в лоб»).
+ *  5. Необходимость целевой механики каждого этапа (абляции, ловушки софтлока, метрики охотников/порталов и провал маршрута «в лоб»).
  *
  * Режимы запуска после компиляции `npx tsc -p scripts/tsconfig.json`:
- *  - без аргументов или `--existing-campaign`: проверяет все 19 уровней `CAMPAIGN_LEVELS`;
+ *  - без аргументов или `--existing-campaign`: проверяет все 28 уровней `CAMPAIGN_LEVELS`;
  *  - `"CABLIVERY:..."`: декодирует и проверяет произвольный код уровня из командной строки.
  */
 import {
+  ALL_DIRECTIONS,
   CAMPAIGN_LEVELS,
   CampaignLevelEntry,
   DEFAULT_MAX_UNDOS,
@@ -36,6 +37,7 @@ import {
   findHunterDetectionPath,
   getMonsterKind,
   getRemainingUndos,
+  getValidPortalTargets,
   getVisibleHunterTrail,
   isChannelActive,
   isExitChannelSatisfied,
@@ -79,8 +81,22 @@ export interface LevelAblation {
   readonly allowBoundedUnsolved?: boolean;
 }
 
+/** Проверка ошибочной последовательности действий, ведущей к поражению или необратимому софтлоку. */
+export interface SoftlockTrapCheck {
+  readonly name: string;
+  readonly actions: readonly GameAction[];
+  readonly maxNodes?: number;
+}
+
+const M_LEFT: GameAction = { type: 'MOVE', direction: 'UP_LEFT' };
+const M_RIGHT: GameAction = { type: 'MOVE', direction: 'DOWN_RIGHT' };
+const M_UP: GameAction = { type: 'MOVE', direction: 'UP_RIGHT' };
+const M_DOWN: GameAction = { type: 'MOVE', direction: 'DOWN_LEFT' };
+const M_SPOOL: GameAction = { type: 'TOGGLE_SPOOL' };
+
 interface StageExpectation {
   readonly ablations?: readonly LevelAblation[];
+  readonly softlockTraps?: readonly SoftlockTrapCheck[];
   readonly maxSolveNodes?: number;
   readonly expectedRepeaters?: number;
   readonly requiredEvents?: readonly GameStepEvent[];
@@ -113,20 +129,12 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     naiveRouteMustFail: true,
   },
   'campaign-03': {
-    requiredEvents: ['SPOOL_DROPPED', 'PUSHED_CRATE', 'SPOOL_PICKED'],
-    requiresSpoolDrop: true,
+    expectedRepeaters: 1,
     naiveRouteMustFail: true,
   },
   'campaign-04': {
-    ablations: [
-      {
-        name: 'без нажимной плиты B (pressurePlates = [])',
-        patch: (lvl) => ({ ...lvl, pressurePlates: [] }),
-      },
-    ],
     requiredEvents: ['SPOOL_DROPPED', 'PUSHED_CRATE', 'SPOOL_PICKED'],
     requiresSpoolDrop: true,
-    requiresCableStepOver: true,
     naiveRouteMustFail: true,
   },
   'campaign-05': {
@@ -151,6 +159,148 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     naiveRouteMustFail: true,
   },
   'campaign-07': {
+    expectedRepeaters: 1,
+    ablations: [
+      {
+        name: 'без ящика (crates = [])',
+        patch: (lvl) => ({ ...lvl, crates: [] }),
+      },
+      {
+        name: 'без нажимной плиты A (pressurePlates = [])',
+        patch: (lvl) => ({ ...lvl, pressurePlates: [] }),
+      },
+    ],
+    softlockTraps: [
+      {
+        name: 'толкнуть ящик вверх в тупик (3,0)',
+        actions: [M_LEFT, M_UP],
+      },
+    ],
+    requiredEvents: ['PUSHED_CRATE'],
+  },
+  'campaign-08': {
+    ablations: [
+      {
+        name: 'без нажимной плиты B (pressurePlates = [])',
+        patch: (lvl) => ({ ...lvl, pressurePlates: [] }),
+      },
+    ],
+    requiredEvents: ['SPOOL_DROPPED', 'PUSHED_CRATE', 'SPOOL_PICKED'],
+    requiresSpoolDrop: true,
+    requiresCableStepOver: true,
+    naiveRouteMustFail: true,
+  },
+  'campaign-09': {
+    expectedRepeaters: 0,
+    ablations: [
+      {
+        name: 'без кнопки A (нельзя пройти барьер A и заклинить его кабелем)',
+        patch: (lvl) => ({
+          ...lvl,
+          pressurePlates: lvl.pressurePlates.filter((p) => p.channel !== 'A'),
+        }),
+      },
+      {
+        name: 'без кнопки C (нельзя открыть верхний барьер C для ящика)',
+        patch: (lvl) => ({
+          ...lvl,
+          pressurePlates: lvl.pressurePlates.filter((p) => p.channel !== 'C'),
+        }),
+      },
+      {
+        name: 'без верхнего ящика (crate@(1,0) удалён)',
+        patch: (lvl) => ({
+          ...lvl,
+          crates: lvl.crates.filter((c) => !(c.pos.x === 1 && c.pos.y === 0)),
+        }),
+      },
+      {
+        name: 'без нижнего ящика (crate@(4,2) удалён)',
+        patch: (lvl) => ({
+          ...lvl,
+          crates: lvl.crates.filter((c) => !(c.pos.x === 4 && c.pos.y === 2)),
+        }),
+      },
+    ],
+    requiredEvents: ['SPOOL_DROPPED', 'PUSHED_CRATE', 'SPOOL_PICKED'],
+    requiresSpoolDrop: true,
+    requiresCableStepOver: true,
+    naiveRouteMustFail: true,
+  },
+  'campaign-10': {
+    expectedRepeaters: 0,
+    ablations: [
+      {
+        name: 'без кнопки A (барьер A к второму ящику закрыт)',
+        patch: (lvl) => ({
+          ...lvl,
+          pressurePlates: lvl.pressurePlates.filter((p) => p.channel !== 'A'),
+        }),
+      },
+      {
+        name: 'без кнопки B (выход EXIT и барьер B закрыты)',
+        patch: (lvl) => ({
+          ...lvl,
+          pressurePlates: lvl.pressurePlates.filter((p) => p.channel !== 'B'),
+        }),
+      },
+      {
+        name: 'без ящика #1 (crate@(2,1) удалён)',
+        patch: (lvl) => ({
+          ...lvl,
+          crates: lvl.crates.filter((c) => c.pos.y !== 1),
+        }),
+      },
+      {
+        name: 'без ящика #2 (crate@(3,2) удалён)',
+        patch: (lvl) => ({
+          ...lvl,
+          crates: lvl.crates.filter((c) => c.pos.y !== 2),
+        }),
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 6)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 6, hardcoreMode: true }),
+      },
+    ],
+    softlockTraps: [
+      {
+        name: 'толкнуть ящик #1 влево с катушкой (отрезать себе выход)',
+        actions: [M_RIGHT, M_DOWN, M_LEFT, M_LEFT],
+      },
+    ],
+    requiredEvents: ['SPOOL_DROPPED', 'PUSHED_CRATE', 'SPOOL_PICKED'],
+    requiresSpoolDrop: true,
+    requiresCableStepOver: true,
+    naiveRouteMustFail: true,
+  },
+  'campaign-11': {
+    expectedRepeaters: 1,
+    ablations: [
+      {
+        name: 'без ящика на EXIT (crates = [])',
+        patch: (lvl) => ({ ...lvl, crates: [] }),
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 7)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 7, hardcoreMode: true }),
+      },
+    ],
+    softlockTraps: [
+      {
+        name: 'налегке толкнуть ящик с EXIT вверх на репитер R(1,0)',
+        actions: [M_SPOOL, M_UP, M_UP],
+      },
+      {
+        name: 'протянуть кабель влево к (0,1), сбросить катушку и сдвинуть ящик на B',
+        actions: [M_UP, M_LEFT, M_UP, M_SPOOL, M_RIGHT],
+      },
+    ],
+    requiredEvents: ['SPOOL_DROPPED', 'EXIT_LOCKED_REPEATERS', 'SPOOL_PICKED'],
+    requiresSpoolDrop: true,
+    naiveRouteMustFail: true,
+  },
+  'campaign-12': {
     ablations: [
       {
         name: 'без Туннельной пушки (portalGunPos = null)',
@@ -160,7 +310,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     requiredEvents: ['PORTAL_GUN_PICKED', 'PORTAL_PLACED', 'TELEPORTED_PLAYER'],
     requiresCableJacks: true,
   },
-  'campaign-08': {
+  'campaign-13': {
     ablations: [
       {
         name: 'без Туннельной пушки (portalGunPos = null)',
@@ -170,7 +320,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     requiredEvents: ['PUSHED_CRATE', 'PORTAL_GUN_PICKED', 'TELEPORTED_PLAYER'],
     requiresCableJacks: true,
   },
-  'campaign-09': {
+  'campaign-14': {
     ablations: [
       {
         name: 'без Туннельной пушки на связном полу (portalGunPos = null)',
@@ -181,10 +331,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     requiresCableJacks: true,
     requiresSingleConnectedFloor: true,
   },
-  'campaign-10': {
-    bareWithoutMonstersMustCutCable: true,
-  },
-  'campaign-11': {
+  'campaign-15': {
     ablations: [
       {
         name: 'без Туннельной пушки (portalGunPos = null)',
@@ -202,13 +349,124 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     requiredEvents: ['PORTAL_GUN_PICKED', 'PORTAL_PLACED', 'TELEPORTED_CRATE'],
     naiveRouteMustFail: true,
   },
-  'campaign-12': {
+  'campaign-16': {
+    expectedRepeaters: 1,
+    ablations: [
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'без ящика на EXIT (crates = [])',
+        patch: (lvl) => ({ ...lvl, crates: [] }),
+      },
+    ],
+    softlockTraps: [
+      {
+        name: 'сдвинуть ящик с EXIT в тупик (2,1) без портала',
+        actions: [
+          M_SPOOL,
+          M_DOWN,
+          M_DOWN,
+          M_LEFT,
+          M_LEFT,
+          M_LEFT,
+          M_LEFT,
+          M_UP,
+          M_RIGHT,
+        ],
+        maxNodes: 200_000,
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PORTAL_GUN_PICKED',
+      'SPOOL_PICKED',
+      'TELEPORTED_PLAYER',
+      'TELEPORTED_CRATE',
+    ],
+    requiresSpoolDrop: true,
+    requiresCableJacks: true,
+  },
+  'campaign-17': {
+    expectedRepeaters: 0,
+    ablations: [
+      {
+        name: 'без ящика-заслона (crates = [] — неизбежный CABLE_CUT)',
+        patch: (lvl) => ({ ...lvl, crates: [] }),
+      },
+    ],
+    requiredEvents: ['SPOOL_DROPPED', 'PUSHED_CRATE', 'SPOOL_PICKED'],
+    requiresSpoolDrop: true,
+    bareWithoutMonstersMustCutCable: true,
+  },
+  'campaign-18': {
+    bareWithoutMonstersMustCutCable: true,
+  },
+  'campaign-19': {
     requiredEvents: ['SPOOL_DROPPED', 'SPOOL_PICKED'],
     requiresSpoolDrop: true,
     requiresCableStepOver: true,
     naiveRouteMustFail: true,
   },
-  'campaign-13': {
+  'campaign-20': {
+    expectedRepeaters: 0,
+    ablations: [
+      {
+        name: 'без охотника HUNTER (некем зажать кнопку B)',
+        patch: (lvl) => ({ ...lvl, monsters: [] }),
+      },
+      {
+        name: 'без ящика на кнопке A (барьер A закрыт со старта)',
+        patch: (lvl) => ({ ...lvl, crates: [] }),
+      },
+      {
+        name: 'без кнопки A (нельзя открыть и захлопнуть барьер A)',
+        patch: (lvl) => ({
+          ...lvl,
+          pressurePlates: lvl.pressurePlates.filter((p) => p.channel !== 'A'),
+        }),
+      },
+    ],
+    requiredEvents: ['SPOOL_DROPPED', 'PUSHED_CRATE', 'SPOOL_PICKED'],
+    requiresSpoolDrop: true,
+    requiresMinHunterSteps: 3,
+    naiveRouteMustFail: true,
+  },
+  'campaign-21': {
+    expectedRepeaters: 1,
+    ablations: [
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'без охотника HUNTER (некем зажать кнопку A)',
+        patch: (lvl) => ({ ...lvl, monsters: [] }),
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 4)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 4, hardcoreMode: true }),
+      },
+    ],
+    softlockTraps: [
+      {
+        name: 'спуститься в коридор охотника с катушкой (обрыв/перехват)',
+        actions: [M_LEFT, M_DOWN, M_DOWN, M_LEFT],
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PORTAL_GUN_PICKED',
+      'PORTAL_PLACED',
+      'TELEPORTED_PLAYER',
+      'SPOOL_PICKED',
+    ],
+    requiresSpoolDrop: true,
+    requiresCableJacks: true,
+    requiresMinHunterSteps: 5,
+  },
+  'campaign-22': {
     ablations: [
       {
         name: 'без Туннельной пушки (portalGunPos = null)',
@@ -222,7 +480,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     requiredEvents: ['PORTAL_GUN_PICKED', 'PORTAL_PLACED', 'TELEPORTED_PLAYER'],
     requiresCableJacks: true,
   },
-  'campaign-14': {
+  'campaign-23': {
     maxSolveNodes: 500_000,
     ablations: [
       {
@@ -256,7 +514,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     requiresCableJacks: true,
     requiresMonsterTeleport: true,
   },
-  'campaign-15': {
+  'campaign-24': {
     maxSolveNodes: 520_000,
     ablations: [
       {
@@ -293,7 +551,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     requiresSpoolDrop: true,
     requiresCableJacks: true,
   },
-  'campaign-16': {
+  'campaign-25': {
     maxSolveNodes: 200_000,
     ablations: [
       {
@@ -338,7 +596,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     requiresMinCableJacks: 4,
     requiresMonsterTeleport: true,
   },
-  'campaign-17': {
+  'campaign-26': {
     maxSolveNodes: 250_000,
     ablations: [
       {
@@ -378,7 +636,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     requiresSpoolDrop: true,
     requiresCableJacks: true,
   },
-  'campaign-18': {
+  'campaign-27': {
     maxSolveNodes: 200_000,
     ablations: [
       {
@@ -423,7 +681,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     requiresCableJacks: true,
     requiresMonsterTeleport: true,
   },
-  'campaign-19': {
+  'campaign-28': {
     maxSolveNodes: 450_000,
     ablations: [
       {
@@ -473,7 +731,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
 };
 
 const DEFAULT_SOLVE_LIMIT = 200_000;
-const EXPECTED_CAMPAIGN_COUNT = 19;
+const EXPECTED_CAMPAIGN_COUNT = 28;
 
 function applyStep(state: GameState, action: GameAction): GameState {
   if (action.type === 'MOVE') return movePlayer(state, action.direction);
@@ -896,6 +1154,80 @@ export function verifyCampaignStage(
     } else {
       ok(
         `абляция «${ab.name}»: обход невозможен (solvable=false${ablated.truncated ? `, проверено ${ablated.explored} узлов` : ''})`,
+      );
+    }
+  }
+
+  for (const trap of expectation.softlockTraps ?? []) {
+    let afterTrap = createGameStateFromLevel(decoded);
+    for (const action of trap.actions) {
+      afterTrap = applyStep(afterTrap, action);
+    }
+    if (afterTrap.status === 'DEFEAT') {
+      ok(`ловушка «${trap.name}»: немедленный DEFEAT`);
+      continue;
+    }
+    if (afterTrap.status === 'VICTORY') {
+      fail(`ловушка «${trap.name}»: неожиданно привела к VICTORY`);
+      continue;
+    }
+    // BFS из состояния после ошибки: подтверждаем реальный софтлок без отката Undo.
+    const trapLimit = trap.maxNodes ?? 80_000;
+    const queue: GameState[] = [afterTrap];
+    const visited = new Set<string>([stateKey(afterTrap)]);
+    let solvableFromTrap = false;
+    let trapTruncated = false;
+    for (let head = 0; head < queue.length; head += 1) {
+      if (visited.size >= trapLimit) {
+        trapTruncated = true;
+        break;
+      }
+      const cur = queue[head];
+      if (cur.status !== 'PLAYING') continue;
+      for (const dir of ALL_DIRECTIONS) {
+        const nx = movePlayer(cur, dir);
+        if (nx === cur) continue;
+        if (nx.status === 'VICTORY') {
+          solvableFromTrap = true;
+          break;
+        }
+        if (nx.status !== 'PLAYING') continue;
+        const k = stateKey(nx);
+        if (!visited.has(k)) {
+          visited.add(k);
+          queue.push(nx);
+        }
+      }
+      if (solvableFromTrap) break;
+      const sp = toggleSpool(cur);
+      if (sp !== cur && sp.status === 'PLAYING') {
+        const k = stateKey(sp);
+        if (!visited.has(k)) {
+          visited.add(k);
+          queue.push(sp);
+        }
+      }
+      if (cur.hasPortalGun) {
+        for (const color of ['ORANGE', 'BLUE'] as const) {
+          for (const target of getValidPortalTargets(cur, color)) {
+            const np = placePortal(cur, color, target);
+            if (np === cur || np.status !== 'PLAYING') continue;
+            const k = stateKey(np);
+            if (!visited.has(k)) {
+              visited.add(k);
+              queue.push(np);
+            }
+          }
+        }
+      }
+    }
+    if (solvableFromTrap) {
+      fail(`ловушка «${trap.name}»: уровень остался разрешим после ошибки`);
+    } else if (trapTruncated) {
+      fail(`ловушка «${trap.name}»: превышен лимит узлов (${trapLimit})`);
+    } else {
+      ok(
+        `ловушка «${trap.name}»: подтверждён софтлок без Undo (explored=${visited.size})`,
       );
     }
   }
