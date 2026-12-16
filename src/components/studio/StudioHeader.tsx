@@ -7,6 +7,7 @@ import {
   StudioMode,
 } from '../../types/game';
 import { CHANNEL_COLORS, ShellTheme } from '../../theme/swissTheme';
+import { canUndoGame, getRemainingUndos, isUndoLimitExhausted } from '../../core';
 import { useAppPreferences } from '../../i18n';
 import {
   FolderListIcon,
@@ -100,6 +101,13 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   // а в режиме EDIT — рабочая сетка конструктора.
   const gridWidth = mode === 'PLAY' ? gameState.width : editorLevel.width;
   const gridHeight = mode === 'PLAY' ? gameState.height : editorLevel.height;
+  const canUndo = canUndoGame(gameState);
+  const remainingUndos = getRemainingUndos(gameState);
+  const undoExhausted = isUndoLimitExhausted(gameState);
+  const undoButtonLabel =
+    remainingUndos === null
+      ? t.header.undoWithCount(gameState.history.length)
+      : t.header.undoWithRemaining(remainingUndos, gameState.maxUndos);
 
   return (
     <>
@@ -300,6 +308,9 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               {editorLevel.hardcoreMode && editorLevel.maxCableLength
                 ? ` · ${t.header.editBudget(editorLevel.maxCableLength)}`
                 : ''}
+              {!editorLevel.unlimitedUndos
+                ? ` · ${t.header.editUndoLimit(editorLevel.maxUndos)}`
+                : ''}
               {` · ${saveIndicator === 'SAVING' ? t.header.saving : t.header.autosaved}`}
             </Text>
           )}
@@ -308,22 +319,23 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
         {mode === 'PLAY' ? (
           <View style={styles.playQuickRow}>
             <Pressable
-              disabled={gameState.history.length === 0}
+              disabled={!canUndo}
               onPress={onUndo}
               style={({ pressed }) => [
                 styles.smallActionBtn,
-                gameState.history.length === 0 && styles.smallActionBtnDisabled,
-                pressed && gameState.history.length > 0 && styles.btnPressed,
+                !canUndo && styles.smallActionBtnDisabled,
+                undoExhausted && styles.smallActionBtnExhausted,
+                pressed && canUndo && styles.btnPressed,
               ]}
             >
               <Text
                 style={[
                   styles.smallActionText,
-                  gameState.history.length === 0 &&
-                    styles.smallActionTextDisabled,
+                  !canUndo && styles.smallActionTextDisabled,
+                  undoExhausted && styles.smallActionTextExhausted,
                 ]}
               >
-                {t.header.undoWithCount(gameState.history.length)}
+                {undoButtonLabel}
               </Text>
             </Pressable>
 
@@ -545,6 +557,10 @@ function createStyles(shell: ShellTheme) {
       borderColor: shell.borderDisabled,
       backgroundColor: shell.surfaceDisabled,
     },
+    smallActionBtnExhausted: {
+      borderColor: shell.dangerText,
+      backgroundColor: shell.surfaceDisabled,
+    },
     smallActionText: {
       fontSize: 9.5,
       fontWeight: '800',
@@ -553,6 +569,9 @@ function createStyles(shell: ShellTheme) {
     },
     smallActionTextDisabled: {
       color: shell.textDisabled,
+    },
+    smallActionTextExhausted: {
+      color: shell.dangerText,
     },
     toastAnchor: {
       height: 0,

@@ -1,5 +1,6 @@
 import { GridPos, LevelData } from '../types/game';
 import { MAX_GRID_SIZE, MIN_GRID_SIZE, makeEdgeKey } from './grid';
+import { DEFAULT_MAX_UNDOS } from './rules';
 
 /** Создаёт пустой уровень заданного размера (зажатого в диапазоне `4..20`) для конструктора `EDIT`. */
 export function createBlankLevel(width = 6, height = 6): LevelData {
@@ -23,6 +24,8 @@ export function createBlankLevel(width = 6, height = 6): LevelData {
     pressurePlates: [],
     maxCableLength: null,
     hardcoreMode: false,
+    unlimitedUndos: true,
+    maxUndos: DEFAULT_MAX_UNDOS,
   };
 }
 
@@ -88,6 +91,8 @@ export function createStarterLevel(): LevelData {
     pressurePlates: [],
     maxCableLength: 8,
     hardcoreMode: false,
+    unlimitedUndos: true,
+    maxUndos: DEFAULT_MAX_UNDOS,
   };
 }
 

@@ -3,10 +3,11 @@ import {
   GridDirection,
   GridPos,
   LevelData,
+  MonsterEntity,
   SignalChannel,
 } from '../types/game';
 import { areOrthogonalNeighbors, makeEdgeKey } from './grid';
-import { hasTile } from './rules';
+import { DEFAULT_MAX_UNDOS, hasTile, normalizeMaxUndos } from './rules';
 import { createStarterLevel } from './starterLevel';
 
 /**
@@ -25,9 +26,11 @@ export interface CampaignLevelEntry {
  * Ось `x` направлена вправо по строке (`DOWN_RIGHT`), ось `y` — вниз по строкам (`DOWN_LEFT`).
  * Символы клеток:
  *  - `' '` — пропасть (плитки нет), `'.'` — чистая плитка, `'#'` — плитка со стеной;
- *  - `'S'` — старт игрока, `'E'` — терминал `EXIT`, `'R'` — репитер, `'T'` — монтажная стойка;
+ *  - `'S'` — старт игрока, `'E'` — терминал `EXIT`, `'X'` — терминал `EXIT` под деревянным ящиком,
+ *    `'R'` — репитер, `'T'` — монтажная стойка;
  *  - `'o'` — деревянный ящик, `'G'` — `Tunnel Gun`, `'a' | 'b' | 'c'` — нажимная плита канала;
- *  - `'l' | 'r' | 'u' | 'd'` — патрулирующий баг (`UP_LEFT` / `DOWN_RIGHT` / `UP_RIGHT` / `DOWN_LEFT`).
+ *  - `'l' | 'r' | 'u' | 'd'` — патрульный баг `PATROL` (`UP_LEFT` / `DOWN_RIGHT` / `UP_RIGHT` / `DOWN_LEFT`);
+ *  - `'L' | 'K' | 'U' | 'D'` — баг-охотник `HUNTER` (`UP_LEFT` / `DOWN_RIGHT` / `UP_RIGHT` / `DOWN_LEFT`).
  */
 export interface CampaignStageSpec {
   readonly rows: readonly string[];
@@ -40,6 +43,10 @@ export interface CampaignStageSpec {
   readonly extraStands?: readonly (readonly [number, number])[];
   readonly exitChannel?: SignalChannel | null;
   readonly maxCableLength?: number | null;
+  /** Явное переопределение безлимитного `Undo` (по умолчанию `false`, если задан `maxUndos`, иначе `true`). */
+  readonly unlimitedUndos?: boolean;
+  /** Число отмен ходов за раунд при `unlimitedUndos === false` (по умолчанию `3`). */
+  readonly maxUndos?: number;
 }
 
 const MONSTER_DIRS: Readonly<Record<string, GridDirection>> = {
@@ -47,6 +54,13 @@ const MONSTER_DIRS: Readonly<Record<string, GridDirection>> = {
   r: 'DOWN_RIGHT',
   u: 'UP_RIGHT',
   d: 'DOWN_LEFT',
+};
+
+const HUNTER_DIRS: Readonly<Record<string, GridDirection>> = {
+  L: 'UP_LEFT',
+  K: 'DOWN_RIGHT',
+  U: 'UP_RIGHT',
+  D: 'DOWN_LEFT',
 };
 
 /**
@@ -57,7 +71,7 @@ export function buildLevelFromSpec(spec: CampaignStageSpec): LevelData {
   const tiles: GridPos[] = [];
   const walls: GridPos[] = [];
   const crates: { id: string; pos: GridPos }[] = [];
-  const monsters: { id: string; pos: GridPos; dir: GridDirection }[] = [];
+  const monsters: MonsterEntity[] = [];
   const repeaters: GridPos[] = [];
   const spoolStands: GridPos[] = [];
   const pressurePlates: { pos: GridPos; channel: SignalChannel }[] = [];
@@ -81,6 +95,10 @@ export function buildLevelFromSpec(spec: CampaignStageSpec): LevelData {
       } else if (ch === 'E') {
         if (exitPos) throw new Error('Дублируется выход E');
         exitPos = pos;
+      } else if (ch === 'X') {
+        if (exitPos) throw new Error('Дублируется выход E/X');
+        exitPos = pos;
+        crates.push({ id: `crate-${crates.length}-${x}-${y}`, pos });
       } else if (ch === 'R') repeaters.push(pos);
       else if (ch === 'T') spoolStands.push(pos);
       else if (ch === 'G') {
@@ -98,6 +116,13 @@ export function buildLevelFromSpec(spec: CampaignStageSpec): LevelData {
           id: `mon-${monsters.length}-${x}-${y}`,
           pos,
           dir: MONSTER_DIRS[ch],
+        });
+      } else if (HUNTER_DIRS[ch]) {
+        monsters.push({
+          id: `hunt-${monsters.length}-${x}-${y}`,
+          pos,
+          dir: HUNTER_DIRS[ch],
+          kind: 'HUNTER',
         });
       } else if (ch !== '.') {
         throw new Error(`Неизвестный символ '${ch}' в схеме уровня (${x},${y})`);
@@ -183,14 +208,17 @@ export function buildLevelFromSpec(spec: CampaignStageSpec): LevelData {
     pressurePlates,
     maxCableLength: spec.maxCableLength ?? null,
     hardcoreMode: typeof spec.maxCableLength === 'number',
+    unlimitedUndos: spec.unlimitedUndos ?? typeof spec.maxUndos !== 'number',
+    maxUndos: normalizeMaxUndos(spec.maxUndos, DEFAULT_MAX_UNDOS),
   };
 }
 
 /**
- * Сюжетная кампания Cablivery из 13 этапов:
+ * Сюжетная кампания Cablivery из 19 этапов:
  * плавно вводит прокладку кабеля и самоблокировку проводом, свободный сброс катушки,
- * деревянные ящики, сигнальные каналы `A/B`, `Tunnel Gun` с муфтами под фальшполом,
- * патрулирующих багов, комбинированные задачи и финальный экзамен со строгой сметой (`Hardcore`).
+ * деревянные ящики, сигнальные каналы `A/B/C`, `Tunnel Gun` с муфтами под фальшполом,
+ * патрульных багов (`PATROL`), багов-охотников (`HUNTER`), ящики поверх `EXIT`,
+ * заклинивание барьеров кабелем и 4-секционные мастер-испытания со строгой сметой (`Hardcore`).
  */
 export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
   {
@@ -342,6 +370,163 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       ],
       missingEdges: [[2, 0, 3, 0]],
       maxCableLength: 6,
+      maxUndos: 5,
+    }),
+  },
+  // 14 · Четыре шлюза: сброс катушки + ящик на A -> запирание PATROL + R1 -> телепортация HUNTER на B -> кабельный прыжок к EXIT (12 м)
+  {
+    id: 'campaign-14',
+    order: 14,
+    data: buildLevelFromSpec({
+      rows: [
+        'ao...#      ',
+        ' S..o.#b    ',
+        '   .lRG..L E',
+        '         . .',
+      ],
+      missingEdges: [
+        [1, 0, 1, 1],
+        [2, 0, 3, 0],
+        [3, 1, 3, 2],
+        [7, 1, 7, 2],
+      ],
+      barriers: [
+        [2, 1, 3, 1, 'A'],
+        [9, 2, 9, 3, 'B'],
+      ],
+      exitChannel: 'B',
+      maxCableLength: 12,
+      maxUndos: 4,
+    }),
+  },
+  // 15 · Карантин и шлюз: шлюз A для HUNTER на B -> телепортация ящика на C + R1 -> кабельный прыжок к R2 -> ящик на EXIT (11 м)
+  {
+    id: 'campaign-15',
+    order: 15,
+    data: buildLevelFromSpec({
+      rows: [
+        ' abL#     ',
+        'S..o.R. . ',
+        '  ..G## R.',
+        '       .X.',
+        '    c     ',
+      ],
+      missingEdges: [
+        [2, 0, 2, 1],
+        [3, 0, 3, 1],
+        [4, 1, 4, 2],
+        [8, 2, 8, 3],
+      ],
+      barriers: [
+        [1, 0, 2, 0, 'A'],
+        [1, 1, 2, 1, 'B'],
+        [5, 1, 6, 1, 'C'],
+      ],
+      exitChannel: 'C',
+      maxCableLength: 11,
+      maxUndos: 4,
+    }),
+  },
+  // 16 · Обратный клапан: шлюз A + возврат порталом -> телепортация PATROL на B + кабельный срез к R1 -> шлюз A для HUNTER на C -> R2 + финал (8 м)
+  {
+    id: 'campaign-16',
+    order: 16,
+    data: buildLevelFromSpec({
+      rows: [
+        ' b#      ',
+        'SaG.l    ',
+        '    R.acL',
+        '    #R###',
+        '     . .E',
+      ],
+      missingEdges: [[1, 0, 1, 1]],
+      barriers: [
+        [1, 1, 2, 1, 'A'],
+        [4, 1, 4, 2, 'B'],
+        [6, 2, 7, 2, 'A'],
+        [5, 2, 5, 3, 'C'],
+      ],
+      exitChannel: 'C',
+      maxCableLength: 8,
+      maxUndos: 3,
+    }),
+  },
+  // 17 · Сквозной репитер: ящик сквозь R1 на A -> телепортация второго ящика на B -> R2 + кабельный прыжок к R3 -> ящик на EXIT (10 м)
+  {
+    id: 'campaign-17',
+    order: 17,
+    data: buildLevelFromSpec({
+      rows: [
+        '..#     ',
+        'So.G#   ',
+        '#Ro.R. .',
+        ' a   # R',
+        '   b .X.',
+      ],
+      missingEdges: [
+        [2, 1, 2, 2],
+        [3, 1, 3, 2],
+      ],
+      barriers: [
+        [1, 1, 2, 1, 'A'],
+        [1, 2, 2, 2, 'A'],
+        [3, 2, 4, 2, 'B'],
+      ],
+      exitChannel: 'B',
+      maxCableLength: 10,
+      maxUndos: 3,
+    }),
+  },
+  // 18 · Замкнутый контур: заклинивание барьера A кабелем + возврат налегке -> PATROL на B (двойной барьер B) -> шлюз A для HUNTER на C -> R3 + финал (10 м)
+  {
+    id: 'campaign-18',
+    order: 18,
+    data: buildLevelFromSpec({
+      rows: [
+        'b#G      ',
+        'SaR.r    ',
+        '    R.acL',
+        '    #R###',
+        '     . .E',
+      ],
+      missingEdges: [[0, 0, 0, 1]],
+      barriers: [
+        [1, 1, 2, 1, 'A'],
+        [2, 1, 3, 1, 'B'],
+        [4, 1, 4, 2, 'B'],
+        [6, 2, 7, 2, 'A'],
+        [5, 2, 5, 3, 'C'],
+      ],
+      exitChannel: 'C',
+      maxCableLength: 10,
+      maxUndos: 3,
+    }),
+  },
+  // 19 · По следу хищника: парковка катушки -> 5-шаговая погоня от HUNTER #1 + подбор G на бегу и побег в портал на B -> перехват HUNTER #2 на C + R1 -> R2 + ящик на EXIT (9 м)
+  {
+    id: 'campaign-19',
+    order: 19,
+    data: buildLevelFromSpec({
+      rows: [
+        'S.# c   ',
+        '..LR..L ',
+        '.Gb###R.',
+        '     .X.',
+      ],
+      missingEdges: [
+        [1, 0, 1, 1],
+        [1, 1, 1, 2],
+        [2, 1, 2, 2],
+        [4, 0, 4, 1],
+        [6, 2, 6, 3],
+      ],
+      barriers: [
+        [2, 1, 3, 1, 'B'],
+        [6, 1, 6, 2, 'C'],
+      ],
+      exitChannel: 'C',
+      maxCableLength: 9,
+      maxUndos: 3,
     }),
   },
 ];

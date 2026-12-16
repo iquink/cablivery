@@ -79,6 +79,7 @@ export const CampaignLevelsSection: React.FC<CampaignLevelsSectionProps> = ({
                 item.data.hardcoreMode && item.data.maxCableLength
                   ? item.data.maxCableLength
                   : null,
+                item.data.unlimitedUndos ? null : item.data.maxUndos,
               )}
               accentVariant={
                 isCompleted ? 'completed' : isCurrent ? 'current' : null

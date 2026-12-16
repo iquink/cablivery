@@ -26,6 +26,7 @@ export interface LevelSettingsModalProps {
   readonly visible: boolean;
   readonly editorLevel: LevelData;
   readonly maxCableDraft: string;
+  readonly maxUndosDraft: string;
   readonly onClose: () => void;
   readonly onChangeGridDimension: (
     cols: number,
@@ -36,6 +37,9 @@ export interface LevelSettingsModalProps {
   readonly onToggleHardcoreMode: (enabled: boolean) => void;
   readonly onUpdateMaxCableDraft: (text: string) => void;
   readonly onStepMaxCable: (delta: number) => void;
+  readonly onToggleUnlimitedUndos: (enabled: boolean) => void;
+  readonly onUpdateMaxUndosDraft: (text: string) => void;
+  readonly onStepMaxUndos: (delta: number) => void;
 }
 
 const EXIT_CHANNEL_OPTIONS: readonly (SignalChannel | null)[] = [
@@ -53,12 +57,16 @@ export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({
   visible,
   editorLevel,
   maxCableDraft,
+  maxUndosDraft,
   onClose,
   onChangeGridDimension,
   onChangeExitChannel,
   onToggleHardcoreMode,
   onUpdateMaxCableDraft,
   onStepMaxCable,
+  onToggleUnlimitedUndos,
+  onUpdateMaxUndosDraft,
+  onStepMaxUndos,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
@@ -323,6 +331,97 @@ export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({
           </Pressable>
         </View>
       </View>
+
+      <View style={styles.settingSection}>
+        <View style={styles.hardcoreRow}>
+          <View style={styles.hardcoreLabelCol}>
+            <Text style={styles.settingLabel}>
+              {t.levelSettingsModal.unlimitedUndosLabel}
+            </Text>
+            <Text style={styles.settingHint}>
+              {t.levelSettingsModal.unlimitedUndosHint}
+            </Text>
+          </View>
+
+          <View style={styles.modeSwitch}>
+            <Pressable
+              onPress={() => onToggleUnlimitedUndos(false)}
+              style={[
+                styles.modeBtn,
+                !editorLevel.unlimitedUndos && styles.modeBtnActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.modeBtnText,
+                  !editorLevel.unlimitedUndos && styles.modeBtnTextActive,
+                ]}
+              >
+                {t.levelSettingsModal.toggleOff}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onToggleUnlimitedUndos(true)}
+              style={[
+                styles.modeBtn,
+                editorLevel.unlimitedUndos && styles.modeBtnActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.modeBtnText,
+                  editorLevel.unlimitedUndos && styles.modeBtnTextActive,
+                ]}
+              >
+                {t.levelSettingsModal.toggleOn}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+
+      {!editorLevel.unlimitedUndos && (
+        <View style={styles.settingSection}>
+          <Text style={styles.settingLabel}>
+            {t.levelSettingsModal.maxUndosLabel}
+          </Text>
+          <View style={styles.cableInputRow}>
+            <Pressable
+              onPress={() => onStepMaxUndos(-1)}
+              style={styles.stepBtn}
+            >
+              <Text style={styles.stepBtnText}>−1</Text>
+            </Pressable>
+
+            <TextInput
+              value={maxUndosDraft}
+              onChangeText={onUpdateMaxUndosDraft}
+              keyboardType="number-pad"
+              placeholder="0"
+              placeholderTextColor={shellTheme.placeholder}
+              style={styles.cableTextInput}
+            />
+
+            <Text style={styles.meterUnitText}>
+              {t.levelSettingsModal.undoUnit}
+            </Text>
+
+            <Pressable
+              onPress={() => onStepMaxUndos(1)}
+              style={styles.stepBtn}
+            >
+              <Text style={styles.stepBtnText}>+1</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => onStepMaxUndos(5)}
+              style={styles.stepBtn}
+            >
+              <Text style={styles.stepBtnText}>+5</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
     </ModalShell>
   );
 };

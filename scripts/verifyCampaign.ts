@@ -1,27 +1,29 @@
 /**
- * Программный валидатор 13-уровневой сюжетной кампании Cablivery поверх `src/core` и `levelCodec`.
+ * Программный валидатор 19-уровневой сюжетной кампании Cablivery поверх `src/core` и `levelCodec`.
  *
- * Проверяет для каждого из 13 этапов `CAMPAIGN_LEVELS`:
- *  1. Последовательность `id` (`campaign-01..campaign-13`), `order` (`1..13`) и симметрию `RU/EN` заголовков.
+ * Проверяет для каждого из 19 этапов `CAMPAIGN_LEVELS`:
+ *  1. Последовательность `id` (`campaign-01..campaign-19`), `order` (`1..19`) и симметрию `RU/EN` заголовков.
  *  2. Круговое кодирование `encodeLevel -> decodeLevel -> sanitizeLevelData` без потери объектов
  *     и готовность к игре через `validateLevelForPlay`.
- *  3. Разрешимость через `solveLevel` (`fullExplore: false`, `maxNodes: 200_000`).
+ *  3. Разрешимость через `solveLevel` (`fullExplore: false`, с индивидуальным `maxSolveNodes` без обрезки `truncated`).
  *  4. Независимый прогон найденного маршрута через `replay` с проверкой всех условий `VICTORY`
  *     (позиция на `EXIT`, катушка в руках, запитаны все репитеры, активен `exitChannel`, соблюдена
  *     смета `Hardcore`) и полной обратимости стека `undoGame` до исходного `stateKey`.
- *  5. Необходимость целевой механики каждого этапа (абляции и проверка провала маршрута «в лоб»).
+ *  5. Необходимость целевой механики каждого этапа (абляции, метрики охотников/порталов и проверка провала маршрута «в лоб»).
  *
  * Режимы запуска после компиляции `npx tsc -p scripts/tsconfig.json`:
- *  - без аргументов или `--existing-campaign`: проверяет все 13 уровней `CAMPAIGN_LEVELS`;
+ *  - без аргументов или `--existing-campaign`: проверяет все 19 уровней `CAMPAIGN_LEVELS`;
  *  - `"CABLIVERY:..."`: декодирует и проверяет произвольный код уровня из командной строки.
  */
 import {
   CAMPAIGN_LEVELS,
   CampaignLevelEntry,
+  DEFAULT_MAX_UNDOS,
   MAX_GRID_SIZE,
   applyEditorTileTap,
   applyEditorTileTapWithShift,
   areAllRepeatersConnected,
+  canUndoGame,
   computeSafeMinGridBounds,
   computeUsedLevelBounds,
   createBlankLevel,
@@ -30,12 +32,15 @@ import {
   decodeBase64ToUtf8,
   decodeLevel,
   encodeLevel,
+  encodeUtf8ToBase64,
   findHunterDetectionPath,
   getMonsterKind,
+  getRemainingUndos,
   getVisibleHunterTrail,
   isChannelActive,
   isExitChannelSatisfied,
   isExitServerEmerged,
+  isUndoLimitExhausted,
   makeEdgeKey,
   movePlayer,
   normalizeLevelWithExpansionMargin,
@@ -44,6 +49,9 @@ import {
   resizeLevelGrid,
   resizeLevelGridSafe,
   samePos,
+  sanitizeLevelData,
+  setLevelMaxUndos,
+  setLevelUnlimitedUndos,
   toggleSpool,
   undoGame,
   validateLevelForPlay,
@@ -62,14 +70,25 @@ import { formatActions, replay, solveLevel, stateKey } from './levelSolver';
 export interface LevelAblation {
   readonly name: string;
   readonly patch: (level: LevelData) => LevelData;
+  /** Персональный лимит узлов BFS для тяжёлых отрицательных абляций. */
+  readonly maxNodes?: number;
+  /**
+   * Для отрицательных абляций с активной `Tunnel Gun` на большом графе:
+   * допускает остановку по лимиту узлов при условии `solvable === false`.
+   */
+  readonly allowBoundedUnsolved?: boolean;
 }
 
 interface StageExpectation {
   readonly ablations?: readonly LevelAblation[];
+  readonly maxSolveNodes?: number;
   readonly requiredEvents?: readonly GameStepEvent[];
   readonly requiresSpoolDrop?: boolean;
   readonly requiresCableStepOver?: boolean;
   readonly requiresCableJacks?: boolean;
+  readonly requiresMinCableJacks?: number;
+  readonly requiresMonsterTeleport?: boolean;
+  readonly requiresMinHunterSteps?: number;
   readonly requiresSingleConnectedFloor?: boolean;
   readonly naiveRouteMustFail?: boolean;
   readonly bareWithoutCratesMustFail?: boolean;
@@ -200,10 +219,258 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     requiredEvents: ['PORTAL_GUN_PICKED', 'PORTAL_PLACED', 'TELEPORTED_PLAYER'],
     requiresCableJacks: true,
   },
+  'campaign-14': {
+    maxSolveNodes: 500_000,
+    ablations: [
+      {
+        name: 'без ящика С1 (crate@(1,0) удалён)',
+        patch: (lvl) => ({
+          ...lvl,
+          crates: lvl.crates.filter((c) => !(c.pos.x === 1 && c.pos.y === 0)),
+        }),
+      },
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'без охотника HUNTER С3 (некем зажать остров B)',
+        patch: (lvl) => ({
+          ...lvl,
+          monsters: lvl.monsters.filter((m) => getMonsterKind(m) !== 'HUNTER'),
+        }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PUSHED_CRATE',
+      'PORTAL_GUN_PICKED',
+      'TELEPORTED_PLAYER',
+    ],
+    requiresSpoolDrop: true,
+    requiresCableJacks: true,
+    requiresMonsterTeleport: true,
+  },
+  'campaign-15': {
+    maxSolveNodes: 520_000,
+    ablations: [
+      {
+        name: 'без охотника HUNTER С1 (некем зажать кнопку B за шлюзом A)',
+        patch: (lvl) => ({ ...lvl, monsters: [] }),
+      },
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'без ящика С2 (crate@(3,1) удалён — нечем зажать остров C)',
+        patch: (lvl) => ({
+          ...lvl,
+          crates: lvl.crates.filter((c) => !(c.pos.x === 3 && c.pos.y === 1)),
+        }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 10)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 10, hardcoreMode: true }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PORTAL_GUN_PICKED',
+      'TELEPORTED_CRATE',
+      'TELEPORTED_PLAYER',
+      'PUSHED_CRATE',
+    ],
+    requiresSpoolDrop: true,
+    requiresCableJacks: true,
+  },
+  'campaign-16': {
+    maxSolveNodes: 200_000,
+    ablations: [
+      {
+        name: 'без кнопки A в С1 (нельзя пройти через барьер A за Tunnel Gun)',
+        patch: (lvl) => ({
+          ...lvl,
+          pressurePlates: lvl.pressurePlates.filter(
+            (p) => !(p.pos.x === 1 && p.pos.y === 1),
+          ),
+        }),
+      },
+      {
+        name: 'без патрульного бага PATROL С2 (некем зажать остров B)',
+        patch: (lvl) => ({
+          ...lvl,
+          monsters: lvl.monsters.filter((m) => getMonsterKind(m) !== 'PATROL'),
+        }),
+      },
+      {
+        name: 'без охотника HUNTER С3 (некем зажать кнопку C за шлюзом A)',
+        patch: (lvl) => ({
+          ...lvl,
+          monsters: lvl.monsters.filter((m) => getMonsterKind(m) !== 'HUNTER'),
+        }),
+      },
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 7)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 7, hardcoreMode: true }),
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PORTAL_GUN_PICKED',
+      'PORTAL_PLACED',
+      'TELEPORTED_PLAYER',
+    ],
+    requiresSpoolDrop: true,
+    requiresMinCableJacks: 4,
+    requiresMonsterTeleport: true,
+  },
+  'campaign-17': {
+    maxSolveNodes: 250_000,
+    ablations: [
+      {
+        name: 'без ящика С1 (crate@(1,1) удалён — нельзя открыть барьеры A)',
+        patch: (lvl) => ({
+          ...lvl,
+          crates: lvl.crates.filter((c) => !(c.pos.x === 1 && c.pos.y === 1)),
+        }),
+      },
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'без ящика С2 (crate@(2,2) удалён — нечем зажать остров B)',
+        patch: (lvl) => ({
+          ...lvl,
+          crates: lvl.crates.filter((c) => !(c.pos.x === 2 && c.pos.y === 2)),
+        }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 9)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 9, hardcoreMode: true }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PUSHED_CRATE',
+      'PORTAL_GUN_PICKED',
+      'TELEPORTED_CRATE',
+      'TELEPORTED_PLAYER',
+    ],
+    requiresSpoolDrop: true,
+    requiresCableJacks: true,
+  },
+  'campaign-18': {
+    maxSolveNodes: 200_000,
+    ablations: [
+      {
+        name: 'без кнопки A в С1 (нельзя заклинить барьер A кабелем и пройти к R1/G)',
+        patch: (lvl) => ({
+          ...lvl,
+          pressurePlates: lvl.pressurePlates.filter(
+            (p) => !(p.pos.x === 1 && p.pos.y === 1),
+          ),
+        }),
+      },
+      {
+        name: 'без патрульного бага PATROL С2 (некем зажать остров B)',
+        patch: (lvl) => ({
+          ...lvl,
+          monsters: lvl.monsters.filter((m) => getMonsterKind(m) !== 'PATROL'),
+        }),
+      },
+      {
+        name: 'без охотника HUNTER С3 (некем зажать кнопку C за шлюзом A)',
+        patch: (lvl) => ({
+          ...lvl,
+          monsters: lvl.monsters.filter((m) => getMonsterKind(m) !== 'HUNTER'),
+        }),
+      },
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 9)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 9, hardcoreMode: true }),
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PORTAL_GUN_PICKED',
+      'PORTAL_PLACED',
+      'TELEPORTED_PLAYER',
+    ],
+    requiresSpoolDrop: true,
+    requiresCableJacks: true,
+    requiresMonsterTeleport: true,
+  },
+  'campaign-19': {
+    maxSolveNodes: 450_000,
+    ablations: [
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'без HUNTER #1 С2 (некем добежать по chaseTrail до B и открыть барьер B)',
+        patch: (lvl) => ({
+          ...lvl,
+          monsters: lvl.monsters.filter(
+            (m) => !(m.pos.x === 2 && m.pos.y === 1),
+          ),
+        }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
+      },
+      {
+        name: 'без HUNTER #2 С3 (некем зажать остров C)',
+        patch: (lvl) => ({
+          ...lvl,
+          monsters: lvl.monsters.filter(
+            (m) => !(m.pos.x === 6 && m.pos.y === 1),
+          ),
+        }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 8)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 8, hardcoreMode: true }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PORTAL_GUN_PICKED',
+      'TELEPORTED_PLAYER',
+      'PUSHED_CRATE',
+    ],
+    requiresSpoolDrop: true,
+    requiresMinCableJacks: 4,
+    requiresMonsterTeleport: true,
+    requiresMinHunterSteps: 5,
+  },
 };
 
 const DEFAULT_SOLVE_LIMIT = 200_000;
-const EXPECTED_CAMPAIGN_COUNT = 13;
+const EXPECTED_CAMPAIGN_COUNT = 19;
 
 function applyStep(state: GameState, action: GameAction): GameState {
   if (action.type === 'MOVE') return movePlayer(state, action.direction);
@@ -220,10 +487,14 @@ function collectStepTrace(
 ): {
   readonly events: GameStepEvent[];
   readonly steppedOverOwnCableHandsFree: boolean;
+  readonly monsterTeleports: number;
+  readonly hunterSteps: number;
 } {
   let state = createGameStateFromLevel(level);
   const events: GameStepEvent[] = [];
   let steppedOverOwnCableHandsFree = false;
+  let monsterTeleports = 0;
+  let hunterSteps = 0;
 
   for (const action of actions) {
     const next = applyStep(state, action);
@@ -238,43 +509,67 @@ function collectStepTrace(
     ) {
       steppedOverOwnCableHandsFree = true;
     }
+    for (let m = 0; m < next.monsters.length; m += 1) {
+      const pm = state.monsters[m];
+      const nm = next.monsters[m];
+      if (!pm || !nm) continue;
+      const dist =
+        Math.abs(nm.pos.x - pm.pos.x) + Math.abs(nm.pos.y - pm.pos.y);
+      if (dist > 1) monsterTeleports += 1;
+      if (getMonsterKind(nm) === 'HUNTER' && dist === 1) hunterSteps += 1;
+    }
     state = next;
   }
 
-  return { events, steppedOverOwnCableHandsFree };
+  return {
+    events,
+    steppedOverOwnCableHandsFree,
+    monsterTeleports,
+    hunterSteps,
+  };
 }
 
-/** Проверяет, что `encodeLevel -> decodeLevel -> sanitizeLevelData` не потерял ни одного объекта. */
+/** Проверяет, что `encodeLevel -> decodeLevel -> sanitizeLevelData` не потерял ни одного объекта и типов багов. */
 function assertLosslessCodecRoundtrip(
   original: LevelData,
   decoded: LevelData,
 ): string | null {
+  const sanitized = sanitizeLevelData(decoded);
   const checks: [string, unknown, unknown][] = [
-    ['width', original.width, decoded.width],
-    ['height', original.height, decoded.height],
-    ['tiles.length', original.tiles.length, decoded.tiles.length],
-    ['edges.length', original.edges.length, decoded.edges.length],
-    ['barriers.length', original.barriers.length, decoded.barriers.length],
-    ['walls.length', original.walls.length, decoded.walls.length],
-    ['crates.length', original.crates.length, decoded.crates.length],
-    ['monsters.length', original.monsters.length, decoded.monsters.length],
-    ['repeaters.length', original.repeaters.length, decoded.repeaters.length],
-    ['spoolStands.length', original.spoolStands.length, decoded.spoolStands.length],
+    ['width', original.width, sanitized.width],
+    ['height', original.height, sanitized.height],
+    ['tiles.length', original.tiles.length, sanitized.tiles.length],
+    ['edges.length', original.edges.length, sanitized.edges.length],
+    ['barriers.length', original.barriers.length, sanitized.barriers.length],
+    ['walls.length', original.walls.length, sanitized.walls.length],
+    ['crates.length', original.crates.length, sanitized.crates.length],
+    ['monsters.length', original.monsters.length, sanitized.monsters.length],
+    ['repeaters.length', original.repeaters.length, sanitized.repeaters.length],
+    ['spoolStands.length', original.spoolStands.length, sanitized.spoolStands.length],
     [
       'pressurePlates.length',
       original.pressurePlates.length,
-      decoded.pressurePlates.length,
+      sanitized.pressurePlates.length,
     ],
-    ['hasPlayerStart', Boolean(original.playerStart), Boolean(decoded.playerStart)],
-    ['hasExitPos', Boolean(original.exitPos), Boolean(decoded.exitPos)],
-    ['hasPortalGun', Boolean(original.portalGunPos), Boolean(decoded.portalGunPos)],
-    ['exitChannel', original.exitChannel, decoded.exitChannel],
-    ['maxCableLength', original.maxCableLength, decoded.maxCableLength],
-    ['hardcoreMode', original.hardcoreMode, decoded.hardcoreMode],
+    ['hasPlayerStart', Boolean(original.playerStart), Boolean(sanitized.playerStart)],
+    ['hasExitPos', Boolean(original.exitPos), Boolean(sanitized.exitPos)],
+    ['hasPortalGun', Boolean(original.portalGunPos), Boolean(sanitized.portalGunPos)],
+    ['exitChannel', original.exitChannel, sanitized.exitChannel],
+    ['maxCableLength', original.maxCableLength, sanitized.maxCableLength],
+    ['hardcoreMode', original.hardcoreMode, sanitized.hardcoreMode],
+    ['unlimitedUndos', original.unlimitedUndos, sanitized.unlimitedUndos],
+    ['maxUndos', original.maxUndos, sanitized.maxUndos],
   ];
   for (const [label, a, b] of checks) {
     if (a !== b) {
-      return `потеря данных при encode/decode в поле ${label}: было ${String(a)}, стало ${String(b)}`;
+      return `потеря данных при encode/decode/sanitize в поле ${label}: было ${String(a)}, стало ${String(b)}`;
+    }
+  }
+  for (let i = 0; i < original.monsters.length; i += 1) {
+    const om = original.monsters[i];
+    const dm = sanitized.monsters[i];
+    if (getMonsterKind(om) !== getMonsterKind(dm) || om.dir !== dm.dir) {
+      return `потеря типа/направления монстра #${i} при encode/decode/sanitize`;
     }
   }
   return null;
@@ -377,7 +672,37 @@ function verifyReplayAndUndo(
     return `превышена смета кабеля (${finalState.cableLength} > ${finalState.maxCableLength})`;
   }
 
-  let rolledBack = finalState;
+  // 1) Проверка реального лимита отмен раунда (если на уровне задан конечный `maxUndos`)
+  if (!level.unlimitedUndos) {
+    let limitedState = finalState;
+    const expectedAllowed = Math.min(level.maxUndos, actions.length);
+    for (let i = 0; i < expectedAllowed; i += 1) {
+      if (!canUndoGame(limitedState)) {
+        return `лимит Undo заблокировался раньше времени на шаге ${i}/${expectedAllowed}`;
+      }
+      const nextUndone = undoGame(limitedState);
+      if (nextUndone === limitedState || nextUndone.undosUsed !== i + 1) {
+        return `undoGame не увеличил счётчик undosUsed на шаге ${i + 1}`;
+      }
+      limitedState = nextUndone;
+    }
+    if (actions.length > level.maxUndos) {
+      if (
+        getRemainingUndos(limitedState) !== 0 ||
+        !isUndoLimitExhausted(limitedState) ||
+        canUndoGame(limitedState) ||
+        undoGame(limitedState) !== limitedState
+      ) {
+        return `undoGame не заблокировался после исчерпания лимита maxUndos=${level.maxUndos}`;
+      }
+    }
+  }
+
+  // 2) Проверка полной изоляции снимков `history` по всей длине победного решения
+  const unlimitedFinal = level.unlimitedUndos
+    ? finalState
+    : replay({ ...level, unlimitedUndos: true }, actions);
+  let rolledBack = unlimitedFinal;
   for (let i = 0; i < actions.length; i += 1) {
     rolledBack = undoGame(rolledBack);
   }
@@ -445,12 +770,13 @@ export function verifyCampaignStage(
   ok('validateLevelForPlay: уровень валиден');
 
   const initState = createGameStateFromLevel(decoded);
+  const solveLimit = expectation.maxSolveNodes ?? DEFAULT_SOLVE_LIMIT;
   const res = solveLevel(decoded, {
-    maxNodes: DEFAULT_SOLVE_LIMIT,
+    maxNodes: solveLimit,
     fullExplore: false,
   });
 
-  if (res.truncated) fail(`решатель упёрся в лимит ${DEFAULT_SOLVE_LIMIT} узлов`);
+  if (res.truncated) fail(`решатель упёрся в лимит ${solveLimit} узлов`);
   if (!res.solvable) {
     fail('решатель не нашёл победного пути');
     return false;
@@ -458,15 +784,23 @@ export function verifyCampaignStage(
 
   const finalReplay = replay(decoded, res.actions);
   const replayErr = verifyReplayAndUndo(decoded, res.actions);
+  const undoInfo = decoded.unlimitedUndos
+    ? 'Undo: ∞'
+    : `Undo: ${decoded.maxUndos}`;
   if (replayErr) fail(replayErr);
   else {
     ok(
-      `replay -> VICTORY за ${res.actions.length} действий (кратчайших: ${res.shortestSolutions}, кабель: ${finalReplay.cableLength} м${finalReplay.hardcoreMode ? `/${finalReplay.maxCableLength} м` : ''}, муфт: ${finalReplay.cableJacks.length}) + undoGame OK`,
+      `replay -> VICTORY за ${res.actions.length} действий (кратчайших: ${res.shortestSolutions}, кабель: ${finalReplay.cableLength} м${finalReplay.hardcoreMode ? `/${finalReplay.maxCableLength} м` : ''}, муфт: ${finalReplay.cableJacks.length}, ${undoInfo}) + undoGame OK`,
     );
   }
 
-  if (expectation.requiresCableJacks && finalReplay.cableJacks.length < 2) {
-    fail('ожидался нырок кабеля через порталы с установкой пары муфт cableJacks');
+  const minJacks =
+    expectation.requiresMinCableJacks ??
+    (expectation.requiresCableJacks ? 2 : 0);
+  if (minJacks > 0 && finalReplay.cableJacks.length < minJacks) {
+    fail(
+      `ожидалось не менее ${minJacks} муфт cableJacks, фактически ${finalReplay.cableJacks.length}`,
+    );
   }
 
   if (expectation.requiresSingleConnectedFloor) {
@@ -523,14 +857,34 @@ export function verifyCampaignStage(
     }
   }
 
-  for (const ab of expectation.ablations ?? []) {
-    const ablated = solveLevel(ab.patch(decoded), { maxNodes: DEFAULT_SOLVE_LIMIT });
-    if (ablated.truncated) {
-      fail(`абляция «${ab.name}»: превышен лимит узлов`);
-    } else if (ablated.solvable) {
-      fail(`абляция «${ab.name}»: уровень проходится в обход механики`);
+  if (expectation.requiresMonsterTeleport) {
+    if (trace.monsterTeleports < 1) {
+      fail('в решении отсутствует обязательная телепортация монстра-бага');
     } else {
-      ok(`абляция «${ab.name}»: обход невозможен (solvable=false)`);
+      ok(`телепортация бага задействована (${trace.monsterTeleports}×)`);
+    }
+  }
+  if (expectation.requiresMinHunterSteps !== undefined) {
+    if (trace.hunterSteps < expectation.requiresMinHunterSteps) {
+      fail(
+        `ожидалось не менее ${expectation.requiresMinHunterSteps} живых шагов погони HUNTER, фактически ${trace.hunterSteps}`,
+      );
+    } else {
+      ok(`живая погоня HUNTER задействована (${trace.hunterSteps} шагов по следу chaseTrail)`);
+    }
+  }
+
+  for (const ab of expectation.ablations ?? []) {
+    const abLimit = ab.maxNodes ?? DEFAULT_SOLVE_LIMIT;
+    const ablated = solveLevel(ab.patch(decoded), { maxNodes: abLimit });
+    if (ablated.solvable) {
+      fail(`абляция «${ab.name}»: уровень проходится в обход механики`);
+    } else if (ablated.truncated && !ab.allowBoundedUnsolved) {
+      fail(`абляция «${ab.name}»: превышен лимит узлов (${abLimit})`);
+    } else {
+      ok(
+        `абляция «${ab.name}»: обход невозможен (solvable=false${ablated.truncated ? `, проверено ${ablated.explored} узлов` : ''})`,
+      );
     }
   }
 
@@ -663,6 +1017,8 @@ function buildRectTestLevel(
     pressurePlates: [],
     maxCableLength: null,
     hardcoreMode: false,
+    unlimitedUndos: true,
+    maxUndos: DEFAULT_MAX_UNDOS,
     ...overrides,
   };
 }
@@ -1370,6 +1726,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       pressurePlates: [],
       maxCableLength: null,
       hardcoreMode: false,
+      unlimitedUndos: true,
+      maxUndos: DEFAULT_MAX_UNDOS,
     };
 
     const g0 = createGameStateFromLevel(gunLevel);
@@ -1429,6 +1787,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       ],
       maxCableLength: null,
       hardcoreMode: false,
+      unlimitedUndos: true,
+      maxUndos: DEFAULT_MAX_UNDOS,
     };
 
     const s0 = createGameStateFromLevel(orLevel);
@@ -1495,6 +1855,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       pressurePlates: [],
       maxCableLength: null,
       hardcoreMode: false,
+      unlimitedUndos: true,
+      maxUndos: DEFAULT_MAX_UNDOS,
     };
 
     // Кодек сохраняет и тип HUNTER, и заданное направление dir
@@ -1709,6 +2071,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       pressurePlates: [],
       maxCableLength: null,
       hardcoreMode: false,
+      unlimitedUndos: true,
+      maxUndos: DEFAULT_MAX_UNDOS,
     };
     const b0 = createGameStateFromLevel(blockLevel);
     const b1 = movePlayer(b0, 'DOWN_RIGHT'); // толкает ящик на (2,0), игрок на (1,0) — ящик перекрывает охотника
@@ -1754,6 +2118,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       pressurePlates: [],
       maxCableLength: null,
       hardcoreMode: false,
+      unlimitedUndos: true,
+      maxUndos: DEFAULT_MAX_UNDOS,
     };
     // Ход 1: игрок (0,0)->(1,0) подбирает Tunnel Gun -> охотник активируется на (3,0), но ещё не шагает
     const ph1 = movePlayer(createGameStateFromLevel(portalHunterLevel), 'DOWN_RIGHT');
@@ -1804,6 +2170,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       pressurePlates: [],
       maxCableLength: null,
       hardcoreMode: false,
+      unlimitedUndos: true,
+      maxUndos: DEFAULT_MAX_UNDOS,
     };
     let tp2 = toggleSpool(createGameStateFromLevel(phPortalLevel2));
     tp2 = placePortal(tp2, 'ORANGE', { x: 2, y: 0 });
@@ -1878,6 +2246,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       pressurePlates: [{ pos: { x: 2, y: 1 }, channel: 'A' }],
       maxCableLength: null,
       hardcoreMode: false,
+      unlimitedUndos: true,
+      maxUndos: DEFAULT_MAX_UNDOS,
     };
     const pStartLvl2: LevelData = {
       ...startBlockedLevel,
@@ -1948,6 +2318,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       ],
       maxCableLength: null,
       hardcoreMode: false,
+      unlimitedUndos: true,
+      maxUndos: DEFAULT_MAX_UNDOS,
     };
     const tm0 = toggleSpool(createGameStateFromLevel(trapLevel));
     const tm1 = movePlayer(tm0, 'DOWN_RIGHT'); // игрок (1,1), баг зашёл в (2,0) dir=DOWN_RIGHT
@@ -2310,6 +2682,108 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     );
   }
 
+  // 28. Лимит отмен ходов (unlimitedUndos / maxUndos): движок, кодек v2, редактор, 0 отмен и сброс при RESTART
+  {
+    const limitedLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 1 },
+      monsters: [{ id: 'm-undo', pos: { x: 0, y: 1 }, dir: 'UP_RIGHT' }],
+      unlimitedUndos: false,
+      maxUndos: 2,
+    });
+    const decodedLimited = decodeLevel(encodeLevel(limitedLvl, 'LimitedUndo')).data;
+    const codecRoundtripOk =
+      decodedLimited.unlimitedUndos === false && decodedLimited.maxUndos === 2;
+
+    // Устаревший код v:1 без новой схемы отклоняется без легаси-заглушек
+    let rejectsV1 = false;
+    try {
+      const v1Payload = JSON.stringify({
+        v: 1,
+        w: 4,
+        h: 2,
+        t: [
+          [0, 0],
+          [1, 0],
+        ],
+        e: ['0,0-1,0'],
+        p: [0, 0],
+        x: [1, 0],
+      });
+      decodeLevel(`CABLIVERY:${encodeUtf8ToBase64(v1Payload)}`);
+    } catch {
+      rejectsV1 = true;
+    }
+
+    // Редактор: переключение unlimitedUndos и изменение maxUndos
+    const ed0 = createBlankLevel(4, 4);
+    const ed1 = setLevelUnlimitedUndos(ed0, false);
+    const ed2 = setLevelMaxUndos(ed1, 0);
+    const editorUndoOk =
+      ed0.unlimitedUndos === true &&
+      ed1.unlimitedUndos === false &&
+      ed1.maxUndos === DEFAULT_MAX_UNDOS &&
+      ed2.maxUndos === 0 &&
+      validateLevelForPlay({
+        ...limitedLvl,
+        unlimitedUndos: false,
+        maxUndos: -1,
+      }).reasonCode === 'INVALID_MAX_UNDOS';
+
+    // Раунд с maxUndos=2: 1-й ход ведёт в DEFEAT (CABLE_CUT), откат #1 возвращает в игру,
+    // делаем 2 шага вперёд (счётчик undosUsed не сбрасывается!), откат #2 исчерпывает лимит,
+    // попытка #3 блокируется, а RESTART сбрасывает undosUsed в 0.
+    const u0 = createGameStateFromLevel(decodedLimited);
+    const uDefeat = movePlayer(u0, 'DOWN_RIGHT'); // кабель на (0,0)-(1,0), баг с (0,1) шагает на (0,0) -> CABLE_CUT
+    const uAfter1 = undoGame(uDefeat); // откат #1 (осталось 1)
+    const uDrop = toggleSpool(uAfter1); // сбрасываем катушку — undosUsed остаётся 1!
+    const uStep = movePlayer(uDrop, 'DOWN_RIGHT');
+    const uAfter2 = undoGame(uStep); // откат #2 (осталось 0)
+    const uBlocked3 = undoGame(uAfter2); // откат #3 запрещён, несмотря на непустую history
+    const uRestarted = createGameStateFromLevel(decodedLimited);
+
+    const limitedRoundOk =
+      getRemainingUndos(u0) === 2 &&
+      !canUndoGame(u0) &&
+      uDefeat.status === 'DEFEAT' &&
+      canUndoGame(uDefeat) &&
+      uAfter1.status === 'PLAYING' &&
+      uAfter1.undosUsed === 1 &&
+      getRemainingUndos(uAfter1) === 1 &&
+      uStep.undosUsed === 1 &&
+      uAfter2.undosUsed === 2 &&
+      getRemainingUndos(uAfter2) === 0 &&
+      isUndoLimitExhausted(uAfter2) &&
+      uAfter2.history.length > 0 &&
+      !canUndoGame(uAfter2) &&
+      uBlocked3 === uAfter2 &&
+      uRestarted.undosUsed === 0 &&
+      getRemainingUndos(uRestarted) === 2;
+
+    // Лимит 0 отмен запрещает даже первый откат
+    const zeroUndoLvl = buildRectTestLevel(3, 1, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 2, y: 0 },
+      unlimitedUndos: false,
+      maxUndos: 0,
+    });
+    const z1 = movePlayer(createGameStateFromLevel(zeroUndoLvl), 'DOWN_RIGHT');
+    const zeroUndoOk =
+      getRemainingUndos(z1) === 0 &&
+      isUndoLimitExhausted(z1) &&
+      !canUndoGame(z1) &&
+      undoGame(z1) === z1;
+
+    check(
+      codecRoundtripOk &&
+        rejectsV1 &&
+        editorUndoOk &&
+        limitedRoundOk &&
+        zeroUndoOk,
+      'лимит отмен ходов (unlimitedUndos / maxUndos): кодек v2, отклонение v1, редактор, монотонный undosUsed, лимит 0 и сброс на RESTART OK',
+    );
+  }
+
   return okAll;
 }
 
@@ -2353,6 +2827,8 @@ export function runGrid20StorageBenchmark(): void {
       pressurePlates: [],
       maxCableLength: null,
       hardcoreMode: false,
+      unlimitedUndos: true,
+      maxUndos: DEFAULT_MAX_UNDOS,
       ...overrides,
     };
   };

@@ -3,6 +3,7 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Ellipse } from 'react-native-svg';
 import { GameState, PortalColor } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
+import { canUndoGame, getRemainingUndos } from '../../core';
 import { useAppPreferences } from '../../i18n';
 import { HeartIcon } from './StudioIcons';
 
@@ -49,6 +50,15 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
   const isVictory = gameState.status === 'VICTORY';
+  const canUndo = canUndoGame(gameState);
+  const remainingUndos = getRemainingUndos(gameState);
+  const outcomeUndoLabel =
+    remainingUndos === null
+      ? t.playDeck.undoBtn
+      : t.playDeck.undoBtnWithRemaining(remainingUndos, gameState.maxUndos);
+  const restartIsPrimary =
+    (isVictory && !(isCampaignLevel && hasNextCampaignStage)) ||
+    (!isVictory && !canUndo);
 
   return (
     <View
@@ -87,15 +97,22 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
       <View style={styles.outcomeButtonsRow}>
         {!isVictory && gameState.history.length > 0 && (
           <Pressable
+            disabled={!canUndo}
             onPress={onUndo}
             style={({ pressed }) => [
               styles.outcomeBtn,
-              styles.outcomeBtnPrimary,
-              pressed && styles.btnPressed,
+              canUndo ? styles.outcomeBtnPrimary : styles.outcomeBtnDisabled,
+              pressed && canUndo && styles.btnPressed,
             ]}
           >
-            <Text style={styles.outcomeBtnPrimaryText}>
-              {t.playDeck.undoBtn}
+            <Text
+              style={
+                canUndo
+                  ? styles.outcomeBtnPrimaryText
+                  : styles.outcomeBtnDisabledText
+              }
+            >
+              {outcomeUndoLabel}
             </Text>
           </Pressable>
         )}
@@ -149,15 +166,13 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
           onPress={onRestart}
           style={({ pressed }) => [
             styles.outcomeBtn,
-            isVictory &&
-              !(isCampaignLevel && hasNextCampaignStage) &&
-              styles.outcomeBtnPrimary,
+            restartIsPrimary && styles.outcomeBtnPrimary,
             pressed && styles.btnPressed,
           ]}
         >
           <Text
             style={
-              isVictory && !(isCampaignLevel && hasNextCampaignStage)
+              restartIsPrimary
                 ? styles.outcomeBtnPrimaryText
                 : styles.outcomeBtnText
             }
@@ -524,6 +539,16 @@ function createStyles(shell: ShellTheme) {
       fontSize: 11,
       fontWeight: '800',
       color: shell.accentText,
+      letterSpacing: 0.5,
+    },
+    outcomeBtnDisabled: {
+      borderColor: shell.borderDisabled,
+      backgroundColor: shell.surfaceDisabled,
+    },
+    outcomeBtnDisabledText: {
+      fontSize: 11,
+      fontWeight: '800',
+      color: shell.textDisabled,
       letterSpacing: 0.5,
     },
     outcomeLikeBtnActive: {

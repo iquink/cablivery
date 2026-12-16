@@ -5,7 +5,10 @@ import {
   LevelData,
 } from '../types/game';
 import {
+  LEVEL_CODEC_VERSION,
   MAX_GRID_SIZE,
+  MAX_MAX_UNDOS,
+  MIN_MAX_UNDOS,
   createGameStateFromLevel,
   decodeBase64ToUtf8,
   decodeLevel,
@@ -225,7 +228,16 @@ export function validateCloudLevelCode(
       return { ok: false };
     }
     const obj = parsed as Record<string, unknown>;
-    if (obj.v !== 1 || !isValidGridDim(obj.w) || !isValidGridDim(obj.h)) {
+    if (
+      obj.v !== LEVEL_CODEC_VERSION ||
+      !isValidGridDim(obj.w) ||
+      !isValidGridDim(obj.h) ||
+      typeof obj.uu !== 'boolean' ||
+      typeof obj.mu !== 'number' ||
+      !Number.isInteger(obj.mu) ||
+      obj.mu < MIN_MAX_UNDOS ||
+      obj.mu > MAX_MAX_UNDOS
+    ) {
       return { ok: false };
     }
     const rawW = obj.w;

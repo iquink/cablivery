@@ -21,7 +21,7 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Engine & campaign verification (compiles `scripts/verifyCampaign.ts` + `src/core` and runs all 27 engine/Undo unit assertions + all 13 campaign stages):
+Engine & campaign verification (compiles `scripts/verifyCampaign.ts` + `src/core` and runs all 28 engine/Undo unit assertions + all 19 campaign stages):
 
 ```bash
 ./node_modules/.bin/tsc -p scripts/tsconfig.json --ignoreDeprecations 6.0 --outDir /tmp/cablivery_verify
@@ -53,18 +53,18 @@ Docs: https://docs.expo.dev/eas/index.md
 ## Контекст и архитектура Cablivery
 
 ### Слои приложения
-1. **`src/types/game.ts`** — единая доменная модель без зависимостей от React и UI. Статичные стены (`walls: GridPos[]`) и подвижные деревянные ящики (`crates: CrateEntity[]`) строго разделены; баги различаются по `kind?: 'PATROL' | 'HUNTER'` с полями состояния преследования (`isAlerted`, `chaseTrail`, `isStalled`). `StoredLevel.verifiedForPublish` фиксирует прохождение после последнего сохранения; поле `spoolStands` сохранено для обратной совместимости со старыми кодами.
+1. **`src/types/game.ts`** — единая доменная модель без зависимостей от React и UI. Статичные стены (`walls: GridPos[]`) и подвижные деревянные ящики (`crates: CrateEntity[]`) строго разделены; баги различаются по `kind?: 'PATROL' | 'HUNTER'` с полями состояния преследования (`isAlerted`, `chaseTrail`, `isStalled`). В `LevelData` заданы `unlimitedUndos: boolean` и `maxUndos: number`, а в `GameState` хранится монотонный счётчик раунда `undosUsed` (вне `GameSnapshot`). `StoredLevel.verifiedForPublish` фиксирует прохождение после последнего сохранения.
 2. **`src/theme/swissTheme.ts`** — константы неизменяемой светлой палитры доски (`BOARD_COLORS` / псевдоним `SWISS_COLORS`), цветов сигнальных каналов `A / B / C`, состояний охотника (`hunterCalm*` / `hunterActive*` / `hunterPathLine`) и токенов оболочки `LIGHT_SHELL_THEME` / `DARK_SHELL_THEME`.
 3. **`src/i18n/`** — `AppPreferencesContext` и строго симметричные словари `RU / EN` (`translations.ts`).
 4. **`src/core/`** — чистое детерминированное ядро на TypeScript (нулевая связность с React/RN):
    - `grid.ts` — константы сетки (`MIN_GRID_SIZE = 4`, `MAX_GRID_SIZE = 20`), диагональные векторы направлений, канонические ключи рёбер `makeEdgeKey`.
-   - `rules.ts` — запросы занятости клеток, логика каналов `A/B/C` («ИЛИ» / `some`), проходимость рёбер/барьеров, свободный сброс катушки (`canDropSpool`), проходимость репитеров для ящиков (`isCellBlockedForCrate`), правила багов-охотников (`findHunterDetectionPath`, `getVisibleHunterTrail`), правила сервера `EXIT` (`isExitUnlocked`, `isExitCoveredByEntity`, `isExitServerEmerged`), трассировка лучей `Tunnel Gun` и валидация уровня.
+   - `rules.ts` — запросы занятости клеток, логика каналов `A/B/C` («ИЛИ» / `some`), проходимость рёбер/барьеров, свободный сброс катушки (`canDropSpool`), лимит отмен (`canUndoGame`, `getRemainingUndos`, `isUndoLimitExhausted`, `normalizeMaxUndos`), проходимость репитеров для ящиков (`isCellBlockedForCrate`), правила багов-охотников (`findHunterDetectionPath`, `getVisibleHunterTrail`), правила сервера `EXIT` (`isExitUnlocked`, `isExitCoveredByEntity`, `isExitServerEmerged`), трассировка лучей `Tunnel Gun` и валидация уровня.
    - `monsterEngine.ts` — инициализация багов для раунда (`initializeMonstersForPlay`) и фаза 3 хода (`stepMonstersPhase`): патрульные баги `PATROL` без кружения и с отложенным стартом после освобождения, охотники `HUNTER` с односторонней слежкой, активацией на ход вперёд и преследованием по следу `chaseTrail`, проверки `MONSTER_CAUGHT / CABLE_CUT`.
-   - `turnEngine.ts` — пошаговый движок (`movePlayer`), закрытие непарных порталов (`clearUnpairedPortalAt`), свободный сброс/подбор катушки (`toggleSpool`), выстрелы порталами (`placePortal`) и стек `Undo` (`extractSnapshot` / `undoGame`).
+   - `turnEngine.ts` — пошаговый движок (`movePlayer`), закрытие непарных порталов (`clearUnpairedPortalAt`), свободный сброс/подбор катушки (`toggleSpool`), выстрелы порталами (`placePortal`) и стек `Undo` (`extractSnapshot` / `undoGame` с контролем `canUndoGame` и монотонным `undosUsed`).
    - `gridBounds.ts` — вычисление занятых границ, сдвиг координат (`shiftLevelCoordinates`), обрезка карты (`cropLevelToUsedBounds`), нормализация с буфером `+1` (`normalizeLevelWithExpansionMargin`) и безопасный ресайз сетки (`resizeLevelGridSafe`, `ensureEditorWorkspaceGrid`).
-   - `levelEditor.ts` — чистые операции конструктора `EDIT` (11 инструментов, поворот `PATROL`/`HUNTER` на 90°, постановка ящика поверх `EXIT` без удаления сервера, автосоединение мостиков, авторасширение сетки по краям/углам до `20×20`); реэкспортирует функции из `gridBounds.ts`.
-   - `starterLevel.ts` и `campaignLevels.ts` — фабрики пустого/демо-уровня и 13 этапов сюжетной кампании.
-   - `levelCodec.ts` — компактный кодек шаринга `CABLIVERY:<Base64>` с собственным `UTF-8 <-> Base64` (для совместимости с Hermes без `btoa`/`Buffer`) и `sanitizeLevelData` (включая `HUNTER` и ящик на `EXIT`).
+   - `levelEditor.ts` — чистые операции конструктора `EDIT` (11 инструментов, поворот `PATROL`/`HUNTER` на 90°, постановка ящика поверх `EXIT` без удаления сервера, автосоединение мостиков, авторасширение сетки по краям/углам до `20×20`, настройка политики отмен `setLevelUnlimitedUndos` / `setLevelMaxUndos`); реэкспортирует функции из `gridBounds.ts`.
+   - `starterLevel.ts` и `campaignLevels.ts` — фабрики пустого/демо-уровня и 19 этапов сюжетной кампании (документация по каждому этапу — в [`docs/levels/`](./docs/levels/README.md)).
+   - `levelCodec.ts` — компактный кодек шаринга `CABLIVERY:<Base64>` формата `v: 2` (`LEVEL_CODEC_VERSION = 2`, обязательные поля `uu` / `mu`) с собственным `UTF-8 <-> Base64` (для совместимости с Hermes без `btoa`/`Buffer`) и `sanitizeLevelData` (включая `HUNTER` и ящик на `EXIT`).
 5. **`src/storage/`** — локальные хранилища на `AsyncStorage`:
    - `levelStorage.ts` — библиотека `@cablivery_levels` с последовательной очередью транзакций `storageQueue` и верификацией публикации `markLevelVerifiedForPublish`;
    - `campaignStorage.ts`, `achievementsStorage.ts`, `preferencesStorage.ts` — прогресс кампании (включая повторное прохождение), счётчики достижений и настройки языка/темы.
@@ -79,11 +79,12 @@ Docs: https://docs.expo.dev/eas/index.md
    - `IsoLevelPreviewCanvas.tsx` и `MiniLevelPreview.tsx` — статические изометрические превью карт (включая `20×20`).
 8. **`src/hooks/` + `src/components/studio/*` + `src/screens/GameStudioScreen.tsx`**:
    - `useGameStudio.ts` — оркестрация режимов `EDIT`/`PLAY`, дебаунс-автосохранения, верификации публикации и модальных окон.
-   - `useStudioCampaign.ts` — подсистема прогресса 13 этапов кампании и локальных счётчиков тактических достижений.
+   - `useStudioCampaign.ts` — подсистема прогресса 19 этапов кампании и локальных счётчиков тактических достижений.
    - `useStudioImportShare.ts` — подсистема экспорта `CABLIVERY:...`, публикации в комьюнити, системного шеринга deep-link и импорта кодов.
    - `useCommunityCatalog.ts` — подсистема облачного каталога, вкладок `Новые / Топ / Избранное`, лайков и подписки на deep-link `Linking`.
    - `ModalShell.tsx`, `LevelListCard.tsx`, `SwissIntSlider.tsx`, `LevelRenderErrorBoundary.tsx` — единый каркас модальных окон, унифицированные карточки уровней, тактильный слайдер границ сетки и предохранитель рендера.
-9. **`scripts/`** — `levelSolver.ts` (BFS-решатель поверх `src/core`), `levelBuilder.ts` (генерация/анализ кандидатов), `verifyCampaign.ts` (27 модульных проверок ядра/`Undo`, валидация всех 13 этапов кампании и бенчмарк объёма карт `20×20`).
+9. **`scripts/`** — `levelSolver.ts` (BFS-решатель поверх `src/core`), `levelBuilder.ts` (генерация/анализ кандидатов), `verifyCampaign.ts` (28 модульных проверок ядра/`Undo`, валидация всех 19 этапов кампании и бенчмарк объёма карт `20×20`).
+10. **`docs/levels/`** — подробная MD-документация на каждый из 19 этапов кампании ([`docs/levels/README.md`](./docs/levels/README.md)): геометрия, разбор секций, смета/лимит `Undo`, решения, абляции и коды `CABLIVERY:...` `v: 2`.
 
 ### Ключевые инварианты (не ломать при доработках)
 - **Инвариант барьеров и мостиков (`barriers ⊆ edges`):** любой управляемый барьер из `LevelData.barriers` обязан одновременно присутствовать в `LevelData.edges` (шлагбаум всегда утапливается в мостик между двумя плитками).
@@ -101,7 +102,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - **Единое правило непарных порталов (`clearUnpairedPortalAt`):** если открыта ровно одна половинка портала (`orange` XOR `blue`), заход на её клетку любой сущности или укладка кабеля закрывают непарный портал (`{ orange: null, blue: null }`), не прерывая обработку хода; парные порталы (`orange && blue`) работают штатно.
 - **Свободный сброс катушки и совместимость со старыми кодами:** `canDropSpool` не зависит от `spoolStands` — катушку можно положить тапом по полю на любую подходящую плитку без активного портала и подобрать обратно тем же тапом; `spoolStands` в старых кодах (`ss`) декодируются без падений и не блокируют ящики/порталы.
 - **Ящик на репитере:** `isCellBlockedForCrate` пропускает ящик на/сквозь клетку с репитером (не изменяя `isConnected`), но по-прежнему запрещает толкать ящик на наземный кабель (`hasSurfaceCableAt`) и сброшенную катушку (`spoolPos`). Пока ящик стоит на репитере, розетка скрыта под ящиком без дополнительной серой подсветки клетки.
-- **Изоляция снимков `Undo`:** `extractSnapshot` и `undoGame` обязаны глубоко клонировать все вложенные массивы и координаты (включая `monster.chaseTrail`, `isAlerted`, `isStalled`), чтобы расчёт следующего хода никогда не мутировал прошлые записи в `history`.
+- **Изоляция снимков `Undo` и лимит отмен:** `extractSnapshot` и `undoGame` обязаны глубоко клонировать все вложенные массивы и координаты (включая `monster.chaseTrail`, `isAlerted`, `isStalled`), чтобы расчёт следующего хода никогда не мутировал прошлые записи в `history`. Счётчик `undosUsed` хранится в `GameState` **вне `GameSnapshot`**, растёт монотонно на каждом `undoGame` и сбрасывается только при `RESTART`; при `unlimitedUndos === false` и `undosUsed >= maxUndos` `canUndoGame` возвращает `false`, а кнопка `Undo` блокируется в `StudioHeader` и `OutcomeCard`.
 - **Сетка до `20×20` и обрезка границ:** `MIN_GRID_SIZE = 4`, `MAX_GRID_SIZE = 20`. В `EDIT` сохраняется рабочая сетка редактора, для `PLAY` и предпросмотров применяется `cropLevelToUsedBounds`, а при публикации в комьюнити и импорте — `normalizeLevelWithExpansionMargin` (с буфером `+1` клетка для экспансии).
 - **Верификация перед публикацией в комьюнити:** публикация разрешена только если уровень пройден до `VICTORY` в `PLAY` **после** последнего сохранения/изменения в `EDIT` (`verifiedForPublish === true` и `!dirtyRef.current`). Любая правка в `EDIT` (кроме чистого переименования без несохранённых правок) сбрасывает флаг в `false`.
 - **Z-сортировка изометрии:** глубина элементов растёт по `depth = x + y` (`sortByIsoDepth`). Пешеходные мостики обязаны иметь `depth = a.x + a.y + 0.5` (между дальней плиткой `a` и ближней плиткой `b`), стены разбиваются на полуклеточные субблоки `(iu, iv)` с глубиной `(iu + iv) * 0.5`, а `EXIT_SERVER` (`tie + 0.005`) и `DROPPED_SPOOL` (`tie + 0.006`) рисуются позади куба игрока (`tie + 0.02`).

@@ -15,6 +15,9 @@ import {
 } from '../types/game';
 import {
   CAMPAIGN_LEVELS,
+  DEFAULT_MAX_UNDOS,
+  MAX_MAX_UNDOS,
+  MIN_MAX_UNDOS,
   applyEditorEdgeToggle,
   applyEditorTileTapWithShift,
   cloneLevelData,
@@ -24,11 +27,14 @@ import {
   getActiveChannels,
   getValidPortalTargets,
   isHardcoreBudgetActive,
+  isUndoLimitExhausted,
   movePlayer,
   normalizeLevelWithExpansionMargin,
   placePortal,
   removeEntitiesAt,
   resizeLevelGridSafe,
+  setLevelMaxUndos,
+  setLevelUnlimitedUndos,
   toggleSpool,
   undoGame,
   validateLevelForPlay,
@@ -141,6 +147,9 @@ export function useGameStudio() {
 
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [maxCableDraft, setMaxCableDraft] = useState<string>('12');
+  const [maxUndosDraft, setMaxUndosDraft] = useState<string>(
+    String(DEFAULT_MAX_UNDOS),
+  );
 
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyRef = useRef(false);
@@ -864,8 +873,9 @@ export function useGameStudio() {
         ? String(editorLevel.maxCableLength)
         : '',
     );
+    setMaxUndosDraft(String(editorLevel.maxUndos));
     setSettingsModalOpen(true);
-  }, [closeAllModals, editorLevel.maxCableLength]);
+  }, [closeAllModals, editorLevel.maxCableLength, editorLevel.maxUndos]);
 
   const handleChangeGridDimension = useCallback(
     (nextCols: number, nextRows: number, allowCrop = false) => {
@@ -948,6 +958,53 @@ export function useGameStudio() {
       setMaxCableDraft(String(nextVal));
       if (prev.maxCableLength === nextVal) return;
       const updated: LevelData = { ...prev, maxCableLength: nextVal };
+      setEditorLevel(updated);
+      scheduleAutosave(updated);
+    },
+    [scheduleAutosave],
+  );
+
+  const handleToggleUnlimitedUndos = useCallback(
+    (enabled: boolean) => {
+      const prev = latestDraftRef.current.data;
+      const updated = setLevelUnlimitedUndos(prev, enabled);
+      if (updated === prev) return;
+      setMaxUndosDraft(String(updated.maxUndos));
+      setEditorLevel(updated);
+      scheduleAutosave(updated);
+    },
+    [scheduleAutosave],
+  );
+
+  const handleUpdateMaxUndosDraft = useCallback(
+    (rawText: string) => {
+      const digits = rawText.replace(/[^0-9]/g, '');
+      setMaxUndosDraft(digits);
+      if (digits.length === 0) return;
+      const parsed = Math.max(
+        MIN_MAX_UNDOS,
+        Math.min(MAX_MAX_UNDOS, Math.floor(Number(digits))),
+      );
+      if (!Number.isFinite(parsed)) return;
+      const prev = latestDraftRef.current.data;
+      const updated = setLevelMaxUndos(prev, parsed);
+      if (updated === prev) return;
+      setEditorLevel(updated);
+      scheduleAutosave(updated);
+    },
+    [scheduleAutosave],
+  );
+
+  const handleStepMaxUndos = useCallback(
+    (delta: number) => {
+      const prev = latestDraftRef.current.data;
+      const nextVal = Math.max(
+        MIN_MAX_UNDOS,
+        Math.min(MAX_MAX_UNDOS, prev.maxUndos + delta),
+      );
+      setMaxUndosDraft(String(nextVal));
+      const updated = setLevelMaxUndos(prev, nextVal);
+      if (updated === prev) return;
       setEditorLevel(updated);
       scheduleAutosave(updated);
     },
@@ -1192,19 +1249,18 @@ export function useGameStudio() {
       return t.playHints.exitWithoutSpool;
     }
     if (isAtCableLimit && gameState.hasSpool) {
-      return t.playHints.cableLimitReached;
+      return isUndoLimitExhausted(gameState)
+        ? t.playHints.cableLimitReachedNoUndo
+        : t.playHints.cableLimitReached;
     }
     return t.playHints.defaultControls;
   }, [
     selectedPortalColor,
-    gameState.hasPortalGun,
+    gameState,
     validPortalTargets.length,
-    gameState.lastEvent,
-    gameState.exitChannel,
     connectedRepeaters,
     totalRepeaters,
     isAtCableLimit,
-    gameState.hasSpool,
     t,
   ]);
 
@@ -1259,6 +1315,7 @@ export function useGameStudio() {
     newGridSize,
     settingsModalOpen,
     maxCableDraft,
+    maxUndosDraft,
     importModalOpen: importShare.importModalOpen,
     importCodeText: importShare.importCodeText,
     importError: importShare.importError,
@@ -1329,6 +1386,9 @@ export function useGameStudio() {
     handleToggleHardcoreMode,
     handleUpdateMaxCableDraft,
     handleStepMaxCable,
+    handleToggleUnlimitedUndos,
+    handleUpdateMaxUndosDraft,
+    handleStepMaxUndos,
     handleShareLevel: importShare.handleShareLevel,
     handlePublishStoredLevel: importShare.handlePublishStoredLevel,
     handleCloseShareModal: importShare.handleCloseShareModal,

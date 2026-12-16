@@ -385,6 +385,58 @@ export function areAllRepeatersConnected(
   return repeaters.every((r) => r.isConnected);
 }
 
+/** Значения по умолчанию и границы лимита отмен ходов (`Undo`) в модели уровня. */
+export const DEFAULT_MAX_UNDOS = 3;
+export const MIN_MAX_UNDOS = 0;
+export const MAX_MAX_UNDOS = 999;
+
+/** Приводит произвольное значение лимита отмен к безопасному целому числу в `[0..999]`. */
+export function normalizeMaxUndos(
+  value: unknown,
+  fallback = DEFAULT_MAX_UNDOS,
+): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+  return Math.max(MIN_MAX_UNDOS, Math.min(MAX_MAX_UNDOS, Math.floor(parsed)));
+}
+
+/**
+ * Возвращает оставшееся число отмен ходов в раунде (`null`, если включён безлимитный `Undo`).
+ */
+export function getRemainingUndos(
+  state: Pick<GameState, 'unlimitedUndos' | 'maxUndos' | 'undosUsed'>,
+): number | null {
+  if (state.unlimitedUndos) {
+    return null;
+  }
+  return Math.max(0, state.maxUndos - state.undosUsed);
+}
+
+/** Проверяет, исчерпан ли лимит отмен ходов в текущем раунде. */
+export function isUndoLimitExhausted(
+  state: Pick<GameState, 'unlimitedUndos' | 'maxUndos' | 'undosUsed'>,
+): boolean {
+  return !state.unlimitedUndos && state.undosUsed >= state.maxUndos;
+}
+
+/**
+ * Единая проверка доступности отката хода `Undo`:
+ * требуется непустая история и не исчерпанный лимит попыток (если `unlimitedUndos === false`).
+ */
+export function canUndoGame(
+  state: Pick<GameState, 'history' | 'unlimitedUndos' | 'maxUndos' | 'undosUsed'>,
+): boolean {
+  if (state.history.length === 0) {
+    return false;
+  }
+  if (state.unlimitedUndos) {
+    return true;
+  }
+  return state.undosUsed < state.maxUndos;
+}
+
 export function isHardcoreBudgetActive(
   state: Pick<GameState, 'hardcoreMode' | 'maxCableLength'>,
 ): boolean {
@@ -415,6 +467,18 @@ export function validateLevelForPlay(level: LevelData): LevelValidationResult {
       valid: false,
       reasonCode: 'NO_EXIT',
       reason: 'Установите клетку выхода',
+    };
+  }
+  if (
+    !level.unlimitedUndos &&
+    (!Number.isInteger(level.maxUndos) ||
+      level.maxUndos < MIN_MAX_UNDOS ||
+      level.maxUndos > MAX_MAX_UNDOS)
+  ) {
+    return {
+      valid: false,
+      reasonCode: 'INVALID_MAX_UNDOS',
+      reason: 'Укажите корректный лимит отмен ходов (0..999)',
     };
   }
   return { valid: true };

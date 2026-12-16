@@ -30,7 +30,13 @@ export type CampaignStageId =
   | 'campaign-10'
   | 'campaign-11'
   | 'campaign-12'
-  | 'campaign-13';
+  | 'campaign-13'
+  | 'campaign-14'
+  | 'campaign-15'
+  | 'campaign-16'
+  | 'campaign-17'
+  | 'campaign-18'
+  | 'campaign-19';
 
 /**
  * Четыре ортогональных направления на изометрической сетке.
@@ -154,6 +160,10 @@ export interface LevelData {
   readonly pressurePlates: PressurePlate[];
   readonly maxCableLength: number | null;
   readonly hardcoreMode: boolean;
+  /** Разрешены ли безлимитные отмены ходов (`Undo`) в режиме `PLAY`. */
+  readonly unlimitedUndos: boolean;
+  /** Лимит отмен ходов за раунд, действующий при `unlimitedUndos === false` (`0..999`). */
+  readonly maxUndos: number;
 }
 
 /** Статус текущей игровой сессии в режиме `PLAY`. */
@@ -216,6 +226,13 @@ export interface GameState extends GameSnapshot {
   readonly exitChannel: SignalChannel | null;
   readonly maxCableLength: number | null;
   readonly hardcoreMode: boolean;
+  readonly unlimitedUndos: boolean;
+  readonly maxUndos: number;
+  /**
+   * Счётчик уже израсходованных отмен ходов в текущем раунде.
+   * Хранится вне `GameSnapshot`, чтобы сам откат `Undo` не сбрасывал счётчик попыток.
+   */
+  readonly undosUsed: number;
   readonly history: GameSnapshot[];
 }
 
@@ -256,7 +273,8 @@ export interface StoredLevel {
 export type LevelValidationReasonCode =
   | 'NO_TILES'
   | 'NO_PLAYER_START'
-  | 'NO_EXIT';
+  | 'NO_EXIT'
+  | 'INVALID_MAX_UNDOS';
 
 /** Результат проверки готовности уровня перед запуском режима `PLAY`. */
 export interface LevelValidationResult {

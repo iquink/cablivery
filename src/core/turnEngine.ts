@@ -33,6 +33,7 @@ import {
   MonsterNavContext,
   areAllRepeatersConnected,
   canDropSpool,
+  canUndoGame,
   findCrateAt,
   getMonsterKind,
   getValidPortalTargets,
@@ -47,6 +48,7 @@ import {
   isExitServerEmerged,
   isExitUnlocked,
   isHardcoreBudgetActive,
+  normalizeMaxUndos,
 } from './rules';
 
 /**
@@ -99,6 +101,8 @@ export function cloneLevelData(level: LevelData): LevelData {
         ? Math.floor(level.maxCableLength)
         : null,
     hardcoreMode: level.hardcoreMode,
+    unlimitedUndos: Boolean(level.unlimitedUndos),
+    maxUndos: normalizeMaxUndos(level.maxUndos),
   };
 }
 
@@ -248,6 +252,9 @@ export function createGameStateFromLevel(level: LevelData): GameState {
     exitChannel: cloned.exitChannel,
     maxCableLength: cloned.maxCableLength,
     hardcoreMode: cloned.hardcoreMode,
+    unlimitedUndos: cloned.unlimitedUndos,
+    maxUndos: cloned.maxUndos,
+    undosUsed: 0,
     playerPos: initialPlayer,
     crates: cloned.crates,
     monsters: initialMonsters,
@@ -834,9 +841,11 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
 /**
  * Откатывает последнее действие игрока (`MOVE`, `PLACE_PORTAL`, `TOGGLE_SPOOL`),
  * включая выход из состояния `DEFEAT` или `VICTORY`, восстанавливая верхний снимок из `history`.
+ * При `unlimitedUndos === false` увеличивает монотонный счётчик `undosUsed` и блокирует откат
+ * после исчерпания `maxUndos` (до перезапуска раунда `RESTART`).
  */
 export function undoGame(state: GameState): GameState {
-  if (state.history.length === 0) {
+  if (!canUndoGame(state)) {
     return state;
   }
 
@@ -871,6 +880,7 @@ export function undoGame(state: GameState): GameState {
     defeatReason: previous.defeatReason,
     turnCount: previous.turnCount,
     lastEvent: 'UNDO',
+    undosUsed: state.undosUsed + 1,
     history: nextHistory,
   };
 }

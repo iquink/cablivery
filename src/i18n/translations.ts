@@ -45,9 +45,11 @@ export interface Translations {
     readonly editExitChannel: (channel: SignalChannel) => string;
     readonly editPortalGun: string;
     readonly editBudget: (meters: number) => string;
+    readonly editUndoLimit: (maxUndos: number) => string;
     readonly saving: string;
     readonly autosaved: string;
     readonly undoWithCount: (count: number) => string;
+    readonly undoWithRemaining: (remaining: number, max: number) => string;
     readonly levelParamsBtn: string;
     readonly saveCommunityShort: string;
     readonly campaignStagesShort: string;
@@ -62,6 +64,7 @@ export interface Translations {
     readonly defeatCableCut: string;
     readonly defeatMonsterCaught: string;
     readonly undoBtn: string;
+    readonly undoBtnWithRemaining: (remaining: number, max: number) => string;
     readonly restartBtn: string;
     readonly nextLevelBtn: string;
     readonly campaignStagesBtn: string;
@@ -82,6 +85,7 @@ export interface Translations {
     readonly exitLockedChannel: (channel: SignalChannel) => string;
     readonly exitWithoutSpool: string;
     readonly cableLimitReached: string;
+    readonly cableLimitReachedNoUndo: string;
     readonly defaultControls: string;
   };
 
@@ -124,6 +128,7 @@ export interface Translations {
       rows: number,
       tilesCount: number,
       maxCable: number | null,
+      maxUndos?: number | null,
     ) => string;
     readonly stageTitles: Readonly<Record<CampaignStageId, string>>;
   };
@@ -324,6 +329,10 @@ export interface Translations {
     readonly maxCableLabel: string;
     readonly noLimitPlaceholder: string;
     readonly meterUnit: string;
+    readonly unlimitedUndosLabel: string;
+    readonly unlimitedUndosHint: string;
+    readonly maxUndosLabel: string;
+    readonly undoUnit: string;
     readonly doneBtn: string;
   };
 
@@ -386,9 +395,11 @@ const RU_TRANSLATIONS: Translations = {
     editExitChannel: (channel) => `ВЫХОД:${channel}`,
     editPortalGun: 'ТУНН. ПУШКА',
     editBudget: (meters) => `СМЕТА ${meters} М`,
+    editUndoLimit: (maxUndos) => `ОТМЕНЫ: ${maxUndos}`,
     saving: 'СОХРАНЕНИЕ...',
     autosaved: 'АВТОСОХР.',
     undoWithCount: (count) => `↶ ОТМЕНА (${count})`,
+    undoWithRemaining: (remaining, max) => `↶ ОТМЕНА (${remaining}/${max})`,
     levelParamsBtn: 'ПАРАМ.',
     saveCommunityShort: 'Сохранить',
     campaignStagesShort: 'ЭТАПЫ',
@@ -449,6 +460,7 @@ const RU_TRANSLATIONS: Translations = {
     defeatCableCut: 'КАБЕЛЬ ПОВРЕЖДЁН',
     defeatMonsterCaught: 'Монстр перехватил монтажника',
     undoBtn: '↶ ОТМЕНА',
+    undoBtnWithRemaining: (remaining, max) => `↶ ОТМЕНА (${remaining}/${max})`,
     restartBtn: '↻ ЗАНОВО',
     nextLevelBtn: 'СЛЕДУЮЩИЙ УРОВЕНЬ →',
     campaignStagesBtn: 'ЭТАПЫ',
@@ -474,6 +486,8 @@ const RU_TRANSLATIONS: Translations = {
     exitWithoutSpool: 'ВЕРНИТЕСЬ ЗА КАТУШКОЙ И ПОДКЛЮЧИТЕ КАБЕЛЬ К СЕРВЕРУ',
     cableLimitReached:
       'ЛИМИТ БУХТЫ ИСЧЕРПАН — ПОЛОЖИТЕ КАТУШКУ ТАПОМ ИЛИ ОТМЕНИТЕ ХОД',
+    cableLimitReachedNoUndo:
+      'ЛИМИТ БУХТЫ И ОТМЕНЫ ИСЧЕРПАНЫ — ПОЛОЖИТЕ КАТУШКУ ТАПОМ ИЛИ НАЧНИТЕ ЗАНОВО',
     defaultControls:
       'СВАЙП: ХОД · ТАП: ПОЛОЖИТЬ ИЛИ ПОДОБРАТЬ КАТУШКУ · 2 ПАЛЬЦА: ЗУМ / ОБЗОР',
   },
@@ -516,9 +530,10 @@ const RU_TRANSLATIONS: Translations = {
       'Новые задания появятся в ближайшем обновлении. Пока можно играть в комьюнити или собрать свою карту в редакторе.',
     currentBadge: 'ТЕКУЩИЙ',
     completedBadge: '✓ ПРОЙДЕНО',
-    stageMeta: (cols, rows, tilesCount, maxCable) =>
+    stageMeta: (cols, rows, tilesCount, maxCable, maxUndos = null) =>
       `${cols}×${rows} · ${tilesCount} пл.` +
-      (maxCable !== null ? ` · смета ≤${maxCable} м` : ''),
+      (maxCable !== null ? ` · смета ≤${maxCable} м` : '') +
+      (maxUndos !== null ? ` · отмены: ${maxUndos}` : ''),
     stageTitles: {
       'campaign-01': '01 · Первый контур',
       'campaign-02': '02 · Свой провод',
@@ -533,6 +548,12 @@ const RU_TRANSLATIONS: Translations = {
       'campaign-11': '11 · Грузовой телепорт',
       'campaign-12': '12 · Тихий обход',
       'campaign-13': '13 · Точная смета',
+      'campaign-14': '14 · Четыре шлюза',
+      'campaign-15': '15 · Карантин и шлюз',
+      'campaign-16': '16 · Обратный клапан',
+      'campaign-17': '17 · Сквозной репитер',
+      'campaign-18': '18 · Замкнутый контур',
+      'campaign-19': '19 · По следу хищника',
     },
   },
 
@@ -555,7 +576,7 @@ const RU_TRANSLATIONS: Translations = {
         id: 'ach-first-line',
         title: 'Первый монтаж',
         description: 'Завершите все этапы сюжетной кампании',
-        target: 13,
+        target: 19,
       },
       {
         id: 'ach-no-tunnel-gun',
@@ -810,6 +831,11 @@ const RU_TRANSLATIONS: Translations = {
     maxCableLabel: 'ЛИМИТ МЕТРОВ БУХТЫ:',
     noLimitPlaceholder: 'Без лимита',
     meterUnit: 'М',
+    unlimitedUndosLabel: 'БЕЗЛИМИТНЫЕ ОТМЕНЫ',
+    unlimitedUndosHint:
+      'Если выключено, в раунде действует ограниченное число нажатий «Отмена»',
+    maxUndosLabel: 'ДОСТУПНО ОТМЕН ЗА РАУНД:',
+    undoUnit: 'ШТ',
     doneBtn: 'ГОТОВО',
   },
 
@@ -826,6 +852,7 @@ const RU_TRANSLATIONS: Translations = {
       NO_TILES: 'Добавьте хотя бы одну плитку пола',
       NO_PLAYER_START: 'Установите стартовую позицию монтажника',
       NO_EXIT: 'Установите сервер выхода на поле',
+      INVALID_MAX_UNDOS: 'Укажите корректный лимит отмен ходов (0..999)',
     },
     decodeErrors: {
       EMPTY_CODE: 'Введите код уровня (формат CABLIVERY:...)',
@@ -887,9 +914,11 @@ const EN_TRANSLATIONS: Translations = {
     editExitChannel: (channel) => `EXIT:${channel}`,
     editPortalGun: 'TUNNEL GUN',
     editBudget: (meters) => `BUDGET ${meters} M`,
+    editUndoLimit: (maxUndos) => `UNDOS: ${maxUndos}`,
     saving: 'SAVING...',
     autosaved: 'AUTOSAVED',
     undoWithCount: (count) => `↶ UNDO (${count})`,
+    undoWithRemaining: (remaining, max) => `↶ UNDO (${remaining}/${max})`,
     levelParamsBtn: 'SETUP',
     saveCommunityShort: 'Save',
     campaignStagesShort: 'STAGES',
@@ -950,6 +979,7 @@ const EN_TRANSLATIONS: Translations = {
     defeatCableCut: 'CABLE SEVERED',
     defeatMonsterCaught: 'Monster intercepted the cable installer',
     undoBtn: '↶ UNDO',
+    undoBtnWithRemaining: (remaining, max) => `↶ UNDO (${remaining}/${max})`,
     restartBtn: '↻ RESTART',
     nextLevelBtn: 'NEXT LEVEL →',
     campaignStagesBtn: 'STAGES',
@@ -974,6 +1004,8 @@ const EN_TRANSLATIONS: Translations = {
     exitWithoutSpool: 'RETRIEVE THE SPOOL AND CONNECT CABLE TO SERVER',
     cableLimitReached:
       'CABLE LIMIT REACHED — TAP TO DROP SPOOL OR UNDO',
+    cableLimitReachedNoUndo:
+      'CABLE & UNDO LIMITS REACHED — TAP TO DROP SPOOL OR RESTART',
     defaultControls:
       'SWIPE: MOVE · TAP TO DROP OR PICK UP SPOOL · 2 FINGERS: ZOOM / PAN',
   },
@@ -1014,9 +1046,10 @@ const EN_TRANSLATIONS: Translations = {
       'New campaign stages will arrive in an upcoming update. Explore Community levels or build a map in the Level Editor.',
     currentBadge: 'CURRENT',
     completedBadge: '✓ COMPLETED',
-    stageMeta: (cols, rows, tilesCount, maxCable) =>
+    stageMeta: (cols, rows, tilesCount, maxCable, maxUndos = null) =>
       `${cols}×${rows} · ${tilesCount} tiles` +
-      (maxCable !== null ? ` · budget ≤${maxCable} m` : ''),
+      (maxCable !== null ? ` · budget ≤${maxCable} m` : '') +
+      (maxUndos !== null ? ` · undos: ${maxUndos}` : ''),
     stageTitles: {
       'campaign-01': '01 · First Circuit',
       'campaign-02': '02 · Own Cable',
@@ -1031,6 +1064,12 @@ const EN_TRANSLATIONS: Translations = {
       'campaign-11': '11 · Cargo Teleport',
       'campaign-12': '12 · Silent Bypass',
       'campaign-13': '13 · Strict Budget',
+      'campaign-14': '14 · Four Locks',
+      'campaign-15': '15 · Quarantine Airlock',
+      'campaign-16': '16 · Check Valve',
+      'campaign-17': '17 · Pass-Through Relay',
+      'campaign-18': '18 · Closed Loop',
+      'campaign-19': "19 · Predator's Trail",
     },
   },
 
@@ -1053,7 +1092,7 @@ const EN_TRANSLATIONS: Translations = {
         id: 'ach-first-line',
         title: 'First Installation',
         description: 'Complete all stages of the Campaign',
-        target: 13,
+        target: 19,
       },
       {
         id: 'ach-no-tunnel-gun',
@@ -1308,6 +1347,11 @@ const EN_TRANSLATIONS: Translations = {
     maxCableLabel: 'MAX CABLE LENGTH:',
     noLimitPlaceholder: 'No limit',
     meterUnit: 'M',
+    unlimitedUndosLabel: 'UNLIMITED UNDOS',
+    unlimitedUndosHint:
+      'When off, limits how many times Undo can be used per round',
+    maxUndosLabel: 'AVAILABLE UNDOS PER ROUND:',
+    undoUnit: '×',
     doneBtn: 'DONE',
   },
 
@@ -1324,6 +1368,7 @@ const EN_TRANSLATIONS: Translations = {
       NO_TILES: 'Place at least one floor tile',
       NO_PLAYER_START: 'Set a cable installer start position',
       NO_EXIT: 'Set an exit server tile',
+      INVALID_MAX_UNDOS: 'Set a valid undo limit (0..999)',
     },
     decodeErrors: {
       EMPTY_CODE: 'Enter a level code (CABLIVERY:... format)',

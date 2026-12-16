@@ -218,6 +218,7 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
             stage.data.hardcoreMode && stage.data.maxCableLength
               ? stage.data.maxCableLength
               : null,
+            stage.data.unlimitedUndos ? null : stage.data.maxUndos,
           )}
           badge={
             isCompleted

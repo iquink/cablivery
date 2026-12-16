@@ -20,6 +20,9 @@ import {
   samePos,
 } from './grid';
 import {
+  DEFAULT_MAX_UNDOS,
+  MAX_MAX_UNDOS,
+  MIN_MAX_UNDOS,
   getMonsterKind,
   getPressurePlateAt,
   hasCrateAt,
@@ -27,10 +30,14 @@ import {
   hasRepeaterPosAt,
   hasTile,
   hasWallAt,
+  normalizeMaxUndos,
 } from './rules';
 
 /** Префикс текстового кода для быстрого обмена уровнями в мессенджерах. */
 export const LEVEL_CODE_PREFIX = 'CABLIVERY:';
+
+/** Актуальная версия компактного формата `CABLIVERY:...` (включает `uu` и `mu`). */
+export const LEVEL_CODEC_VERSION = 2 as const;
 
 /**
  * Доменная ошибка разбора кода уровня с машинно-читаемым `code`,
@@ -57,7 +64,7 @@ type ShortMonsterTuple =
  * а пустые коллекции опускаются при сериализации.
  */
 interface CompactLevelPayload {
-  v: 1;
+  v: typeof LEVEL_CODEC_VERSION;
   n?: string;
   w: number;
   h: number;
@@ -76,6 +83,10 @@ interface CompactLevelPayload {
   pp?: [number, number, SignalChannel][];
   mc?: number;
   hc?: boolean;
+  /** Безлимитные отмены ходов (`unlimitedUndos`). */
+  uu: boolean;
+  /** Максимум отмен ходов за раунд при `uu === false` (`maxUndos`). */
+  mu: number;
 }
 
 export interface DecodedLevelResult {
@@ -511,6 +522,10 @@ export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
       ? Math.min(999, Math.floor(parsedMaxCable))
       : null;
 
+  const unlimitedUndos =
+    typeof raw.unlimitedUndos === 'boolean' ? raw.unlimitedUndos : true;
+  const maxUndos = normalizeMaxUndos(raw.maxUndos, DEFAULT_MAX_UNDOS);
+
   return {
     width,
     height,
@@ -529,6 +544,8 @@ export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
     pressurePlates,
     maxCableLength,
     hardcoreMode: Boolean(raw.hardcoreMode),
+    unlimitedUndos,
+    maxUndos,
   };
 }
 
@@ -540,7 +557,7 @@ export function encodeLevel(level: LevelData, title?: string): string {
   }
 
   const payload: CompactLevelPayload = {
-    v: 1,
+    v: LEVEL_CODEC_VERSION,
     ...(title && title.trim() ? { n: title.trim() } : {}),
     w: level.width,
     h: level.height,
@@ -589,6 +606,8 @@ export function encodeLevel(level: LevelData, title?: string): string {
       ? { mc: Math.floor(level.maxCableLength) }
       : {}),
     ...(level.hardcoreMode ? { hc: true } : {}),
+    uu: Boolean(level.unlimitedUndos),
+    mu: normalizeMaxUndos(level.maxUndos),
   };
 
   const json = JSON.stringify(payload);
@@ -630,10 +649,22 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
   }
 
   const obj = parsed as Record<string, unknown>;
-  if (obj.v !== 1 || !Array.isArray(obj.t)) {
+  if (obj.v !== LEVEL_CODEC_VERSION || !Array.isArray(obj.t)) {
     throw new LevelDecodeError(
       'UNSUPPORTED_VERSION',
-      'Неподдерживаемая структура кода уровня CABLIVERY',
+      'Неподдерживаемая версия кода уровня CABLIVERY',
+    );
+  }
+  if (
+    typeof obj.uu !== 'boolean' ||
+    typeof obj.mu !== 'number' ||
+    !Number.isInteger(obj.mu) ||
+    obj.mu < MIN_MAX_UNDOS ||
+    obj.mu > MAX_MAX_UNDOS
+  ) {
+    throw new LevelDecodeError(
+      'INVALID_FORMAT',
+      'В коде уровня отсутствуют или некорректны параметры лимита отмен (uu / mu)',
     );
   }
 
@@ -714,6 +745,8 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
       : [],
     maxCableLength: compact.mc ?? null,
     hardcoreMode: Boolean(compact.hc),
+    unlimitedUndos: compact.uu,
+    maxUndos: compact.mu,
   };
 
   return {

@@ -27,6 +27,7 @@ import {
   hasSpoolStandAt,
   hasTile,
   hasWallAt,
+  normalizeMaxUndos,
 } from './rules';
 import { shiftLevelCoordinates } from './gridBounds';
 
@@ -512,6 +513,39 @@ export function applyEditorEdgeToggle(
     ...level,
     edges: level.edges.filter((k) => k !== key),
     barriers: level.barriers.filter((br) => br.key !== key),
+  };
+}
+
+/**
+ * Переключает режим безлимитных отмен ходов (`unlimitedUndos`) в параметрах уровня конструктора `EDIT`.
+ * Если значение не изменилось, возвращает исходную ссылку `level` (чтобы не запускать лишнее автосохранение).
+ */
+export function setLevelUnlimitedUndos(
+  level: LevelData,
+  unlimitedUndos: boolean,
+): LevelData {
+  if (level.unlimitedUndos === unlimitedUndos) {
+    return level;
+  }
+  return {
+    ...level,
+    unlimitedUndos,
+    maxUndos: normalizeMaxUndos(level.maxUndos),
+  };
+}
+
+/**
+ * Устанавливает число доступных отмен ходов (`maxUndos`, `0..999`), действующее при `unlimitedUndos === false`.
+ * Возвращает исходную ссылку `level`, если нормализованное значение не изменилось.
+ */
+export function setLevelMaxUndos(level: LevelData, rawMaxUndos: number): LevelData {
+  const normalized = normalizeMaxUndos(rawMaxUndos, level.maxUndos);
+  if (level.maxUndos === normalized) {
+    return level;
+  }
+  return {
+    ...level,
+    maxUndos: normalized,
   };
 }
 

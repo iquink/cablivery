@@ -393,12 +393,16 @@ export const GameStudioScreen: React.FC = () => {
         visible={studio.settingsModalOpen}
         editorLevel={studio.editorLevel}
         maxCableDraft={studio.maxCableDraft}
+        maxUndosDraft={studio.maxUndosDraft}
         onClose={() => studio.setSettingsModalOpen(false)}
         onChangeGridDimension={studio.handleChangeGridDimension}
         onChangeExitChannel={studio.handleChangeExitChannel}
         onToggleHardcoreMode={studio.handleToggleHardcoreMode}
         onUpdateMaxCableDraft={studio.handleUpdateMaxCableDraft}
         onStepMaxCable={studio.handleStepMaxCable}
+        onToggleUnlimitedUndos={studio.handleToggleUnlimitedUndos}
+        onUpdateMaxUndosDraft={studio.handleUpdateMaxUndosDraft}
+        onStepMaxUndos={studio.handleStepMaxUndos}
       />
 
       <ImportLevelModal
