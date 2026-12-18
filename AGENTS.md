@@ -21,7 +21,7 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Engine & campaign verification (compiles `scripts/verifyCampaign.ts` + `src/core` and runs all 30 engine/Undo unit assertions + all 28 campaign stages):
+Engine & campaign verification (compiles `scripts/verifyCampaign.ts` + `src/core` and runs all 31 engine/Undo/progression unit assertions + all 28 campaign stages):
 
 ```bash
 ./node_modules/.bin/tsc -p scripts/tsconfig.json --ignoreDeprecations 6.0 --outDir /tmp/cablivery_verify
@@ -59,7 +59,7 @@ Docs: https://docs.expo.dev/eas/index.md
    - `typography.ts` — шкала размеров, весов, межбуквенных интервалов и текстовых пресетов `TYPOGRAPHY`;
    - `spacing.ts` — отступы `SPACING`, `GAP`, единые высоты контролов `CONTROL_HEIGHTS` и горизонтальные паддинги `CONTROL_PADDING_X`;
    - `surfaces.ts` — радиусы `RADII`, толщины рамок `BORDERS`, `INTERACTION` и тени `getShellElevation`.
-3. **`src/components/ui/`** — библиотека переиспользуемых примитивов оболочки (`UiButton`, `UiIconButton`, `UiChip`, `UiBadge`, `UiCard`, `UiTextInput`, `UiSection`), на которой построены `ModalShell`, `StudioHeader`, `PlayDeck`/`OutcomeCard`, `EditPalette`, секции `LevelsHubModal` и модальные окна.
+3. **`src/components/ui/`** — библиотека переиспользуемых примитивов оболочки (`types.ts`, `UiButton`, `UiIconButton`, `UiChip`, `UiBadge`, `UiCard`, `UiTextInput`, `UiSection`), на которой построены `ModalShell`, `StudioHeader` (иконка-кнопки единой толщины `ACTION_ICON_STROKE_WIDTH`), `PlayDeck`/`OutcomeCard`, `EditPalette`, секции `LevelsHubModal` и модальные окна.
 3. **`src/i18n/`** — `AppPreferencesContext` и строго симметричные словари `RU / EN` (`translations.ts`).
 4. **`src/core/`** — чистое детерминированное ядро на TypeScript (нулевая связность с React/RN):
    - `grid.ts` — константы сетки (`MIN_GRID_SIZE = 4`, `MAX_GRID_SIZE = 20`), диагональные векторы направлений, канонические ключи рёбер `makeEdgeKey`.
@@ -68,7 +68,7 @@ Docs: https://docs.expo.dev/eas/index.md
    - `turnEngine.ts` — пошаговый движок (`movePlayer`), закрытие непарных порталов (`clearUnpairedPortalAt`), свободный сброс/подбор катушки (`toggleSpool`), выстрелы порталами (`placePortal`) и стек `Undo` (`extractSnapshot` / `undoGame` с контролем `canUndoGame` и монотонным `undosUsed`).
    - `gridBounds.ts` — вычисление занятых границ, сдвиг координат (`shiftLevelCoordinates`), обрезка карты (`cropLevelToUsedBounds`), нормализация с буфером `+1` (`normalizeLevelWithExpansionMargin`) и безопасный ресайз сетки (`resizeLevelGridSafe`, `ensureEditorWorkspaceGrid`).
    - `levelEditor.ts` — чистые операции конструктора `EDIT` (12 инструментов в сетке 4×3, поворот `PATROL`/`HUNTER`/`SENTRY` на 90°, постановка ящика поверх `EXIT` без удаления сервера, автосоединение мостиков, авторасширение сетки по краям/углам до `20×20`, настройка политики отмен `setLevelUnlimitedUndos` / `setLevelMaxUndos`); реэкспортирует функции из `gridBounds.ts`.
-   - `starterLevel.ts` и `campaignLevels.ts` — фабрики пустого/демо-уровня и 28 этапов сюжетной кампании (документация по каждому этапу — в [`docs/levels/`](./docs/levels/README.md)).
+   - `starterLevel.ts`, `campaignLevels.ts` и `campaignProgression.ts` — фабрики пустого/демо-уровня, 28 этапов сюжетной кампании (документация — в [`docs/levels/`](./docs/levels/README.md)) и чистые правила последовательной GO-прогрессии (`isCampaignStageUnlocked`, `getVisibleCampaignStages`, `resolveTargetCampaignStage`).
    - `levelCodec.ts` — компактный кодек шаринга `CABLIVERY:<Base64>` формата `v: 2` (`LEVEL_CODEC_VERSION = 2`, обязательные поля `uu` / `mu`) с собственным `UTF-8 <-> Base64` (для совместимости с Hermes без `btoa`/`Buffer`) и `sanitizeLevelData` (включая `HUNTER` и ящик на `EXIT`).
 5. **`src/storage/`** — локальные хранилища на `AsyncStorage`:
    - `levelStorage.ts` — библиотека `@cablivery_levels` с последовательной очередью транзакций `storageQueue` и верификацией публикации `markLevelVerifiedForPublish`;

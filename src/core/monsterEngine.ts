@@ -9,6 +9,7 @@ import {
   MonsterEntity,
   PortalPair,
   RepeaterNode,
+  TacticalThreatKind,
   ThreatAttackSource,
 } from '../types/game';
 import {
@@ -61,7 +62,7 @@ export function cloneMonster(m: MonsterEntity): MonsterEntity {
  */
 export function buildAdjacentThreatAlert(
   monster: MonsterEntity,
-  kind: 'HUNTER' | 'SENTRY',
+  kind: TacticalThreatKind,
   targetPos: GridPos,
 ): {
   readonly alertedMonster: MonsterEntity;

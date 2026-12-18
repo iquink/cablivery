@@ -95,7 +95,7 @@ npm install                                      # установка завис
 npx expo start                                   # запуск dev-сервера Expo (iOS / Android / Web)
 ./node_modules/.bin/tsc --noEmit                 # строгая проверка типов TypeScript
 
-# Компиляция и запуск модульных проверок ядра (30 проверок) + валидатора 28 этапов кампании:
+# Компиляция и запуск модульных проверок ядра (31 проверка) + валидатора 28 этапов кампании:
 ./node_modules/.bin/tsc -p scripts/tsconfig.json --ignoreDeprecations 6.0 --outDir /tmp/cablivery_verify
 node /tmp/cablivery_verify/scripts/verifyCampaign.js
 
@@ -124,7 +124,7 @@ node /tmp/cablivery_verify/scripts/verifyCampaign.js --benchmark-20x20
 │   ├── tsconfig.json                         # Конфигурация компиляции CLI-скриптов проверки
 │   ├── levelSolver.ts                        # Детерминированный BFS-решатель уровней поверх src/core
 │   ├── levelBuilder.ts                       # Инструмент генерации/анализа кандидатов уровней
-│   └── verifyCampaign.ts                     # 30 модульных проверок ядра/Undo, валидатор 28 этапов кампании и бенчмарк 20×20
+│   └── verifyCampaign.ts                     # 31 модульная проверка ядра/Undo/прогрессии, валидатор 28 этапов кампании и бенчмарк 20×20
 └── src/
     ├── types/
     │   └── game.ts                           # Доменные типы сетки, уровня, раунда, редактора, хранилища и комьюнити
@@ -150,6 +150,7 @@ node /tmp/cablivery_verify/scripts/verifyCampaign.js --benchmark-20x20
     │   ├── levelEditor.ts                    # Операции конструктора EDIT (12 инструментов), автосоединение мостиков и авторасширение до 20×20
     │   ├── starterLevel.ts                   # Фабрики пустого уровня и встроенного демо-уровня
     │   ├── campaignLevels.ts                 # Сюжетная кампания из 28 этапов
+    │   ├── campaignProgression.ts            # Последовательная GO-прогрессия кампании, проверка допуска и видимого списка
     │   └── levelCodec.ts                     # Кодек CABLIVERY:... (UTF-8 <-> Base64) и санитизация данных
     ├── storage/
     │   ├── levelStorage.ts                   # Локальная библиотека уровней в AsyncStorage с очередью storageQueue и флагом верификации

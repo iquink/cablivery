@@ -145,18 +145,16 @@ export function classifySupabaseError(err: unknown): CommunityServiceError {
     return err;
   }
 
+  const errRecord =
+    err && typeof err === 'object' ? (err as Record<string, unknown>) : null;
   const rawMessage =
-    err && typeof err === 'object' && 'message' in err
-      ? String((err as { message: unknown }).message ?? '')
+    errRecord && 'message' in errRecord
+      ? String(errRecord.message ?? '')
       : String(err ?? '');
   const rawCode =
-    err && typeof err === 'object' && 'code' in err
-      ? String((err as { code: unknown }).code ?? '')
-      : '';
+    errRecord && 'code' in errRecord ? String(errRecord.code ?? '') : '';
   const rawStatus =
-    err && typeof err === 'object' && 'status' in err
-      ? Number((err as { status: unknown }).status)
-      : NaN;
+    errRecord && 'status' in errRecord ? Number(errRecord.status) : NaN;
 
   const combined = `${rawCode} ${rawMessage}`.toLowerCase();
 

@@ -3,6 +3,7 @@ import {
   CampaignStageId,
   CommunityErrorCode,
   EditorTool,
+  LevelCardMetaParams,
   LevelDecodeErrorCode,
   LevelValidationReasonCode,
   PortalColor,
@@ -32,6 +33,8 @@ export interface Translations {
     readonly brandMenuA11y: string;
     readonly modeEdit: string;
     readonly modePlay: string;
+    readonly modeEditA11y: string;
+    readonly modePlayA11y: string;
     readonly levels: string;
     readonly import: string;
     readonly share: string;
@@ -48,9 +51,9 @@ export interface Translations {
     readonly editUndoLimit: (maxUndos: number) => string;
     readonly saving: string;
     readonly autosaved: string;
-    readonly undoWithCount: (count: number) => string;
-    readonly undoWithRemaining: (remaining: number, max: number) => string;
-    readonly levelParamsBtn: string;
+    readonly undoA11y: (remaining: number | null) => string;
+    readonly restartA11y: string;
+    readonly levelParamsA11y: string;
     readonly saveCommunityShort: string;
     readonly campaignStagesShort: string;
   };
@@ -64,7 +67,7 @@ export interface Translations {
     readonly defeatCableCut: string;
     readonly defeatMonsterCaught: string;
     readonly undoBtn: string;
-    readonly undoBtnWithRemaining: (remaining: number, max: number) => string;
+    readonly undoBtnWithRemaining: (remaining: number) => string;
     readonly restartBtn: string;
     readonly nextLevelBtn: string;
     readonly campaignStagesBtn: string;
@@ -123,6 +126,9 @@ export interface Translations {
     readonly emptySubtitle: string;
     readonly currentBadge: string;
     readonly completedBadge: string;
+    readonly lockedBadge: string;
+    readonly lockedStageTitle: (order: number) => string;
+    readonly lockedUnlockHint: string;
     readonly stageMeta: (
       cols: number,
       rows: number,
@@ -243,14 +249,7 @@ export interface Translations {
     readonly renamePlaceholder: string;
     readonly renameConfirmBtn: string;
     readonly currentBadge: string;
-    readonly cardMeta: (params: {
-      readonly width: number;
-      readonly height: number;
-      readonly tilesCount: number;
-      readonly repeatersCount: number;
-      readonly maxCable: number | null;
-      readonly formattedDate: string;
-    }) => string;
+    readonly cardMeta: (params: LevelCardMetaParams) => string;
     readonly playAction: string;
     readonly editAction: string;
     readonly publishAction: string;
@@ -274,14 +273,7 @@ export interface Translations {
     readonly emptyListSubtitle: string;
     readonly emptyFavoritesTitle: string;
     readonly emptyFavoritesSubtitle: string;
-    readonly cardMeta: (params: {
-      readonly width: number;
-      readonly height: number;
-      readonly tilesCount: number;
-      readonly repeatersCount: number;
-      readonly maxCable: number | null;
-      readonly formattedDate: string;
-    }) => string;
+    readonly cardMeta: (params: LevelCardMetaParams) => string;
     readonly completedBadge: string;
     readonly corruptedBadge: string;
     readonly corruptedCardMeta: string;
@@ -380,6 +372,8 @@ const RU_TRANSLATIONS: Translations = {
     brandMenuA11y: 'Открыть меню Cablivery',
     modeEdit: 'РЕД.',
     modePlay: 'ИГРА',
+    modeEditA11y: 'Режим редактора',
+    modePlayA11y: 'Режим игры',
     levels: 'Уровни',
     import: 'Импорт',
     share: 'Экспорт',
@@ -398,11 +392,14 @@ const RU_TRANSLATIONS: Translations = {
     editUndoLimit: (maxUndos) => `ОТМЕНЫ: ${maxUndos}`,
     saving: 'СОХРАНЕНИЕ...',
     autosaved: 'АВТОСОХР.',
-    undoWithCount: (count) => `↶ ОТМЕНА (${count})`,
-    undoWithRemaining: (remaining, max) => `↶ ОТМЕНА (${remaining}/${max})`,
-    levelParamsBtn: 'ПАРАМ.',
-    saveCommunityShort: 'Сохранить',
-    campaignStagesShort: 'ЭТАПЫ',
+    undoA11y: (remaining) =>
+      remaining === null
+        ? 'Отменить ход'
+        : `Отменить ход (осталось: ${remaining})`,
+    restartA11y: 'Начать уровень заново',
+    levelParamsA11y: 'Настройки уровня',
+    saveCommunityShort: 'Сохранить в библиотеку',
+    campaignStagesShort: 'Этапы кампании',
   },
 
   tools: {
@@ -463,9 +460,9 @@ const RU_TRANSLATIONS: Translations = {
       `Линия подключена (${cableLength} м · ${formatRussianTurns(turnCount)})`,
     defeatCableCut: 'КАБЕЛЬ ПОВРЕЖДЁН',
     defeatMonsterCaught: 'Монстр перехватил монтажника',
-    undoBtn: '↶ ОТМЕНА',
-    undoBtnWithRemaining: (remaining, max) => `↶ ОТМЕНА (${remaining}/${max})`,
-    restartBtn: '↻ ЗАНОВО',
+    undoBtn: 'ОТМЕНА',
+    undoBtnWithRemaining: (remaining) => `ОТМЕНА · ${remaining}`,
+    restartBtn: 'ЗАНОВО',
     nextLevelBtn: 'СЛЕДУЮЩИЙ УРОВЕНЬ →',
     campaignStagesBtn: 'ЭТАПЫ',
     editBtn: 'РЕДАКТОР',
@@ -534,6 +531,10 @@ const RU_TRANSLATIONS: Translations = {
       'Новые задания появятся в ближайшем обновлении. Пока можно играть в комьюнити или собрать свою карту в редакторе.',
     currentBadge: 'ТЕКУЩИЙ',
     completedBadge: '✓ ПРОЙДЕНО',
+    lockedBadge: 'ЗАКРЫТО',
+    lockedStageTitle: (order) =>
+      `${String(order).padStart(2, '0')} · СЛЕДУЮЩИЙ ЭТАП`,
+    lockedUnlockHint: 'Откроется после прохождения текущего уровня',
     stageMeta: (cols, rows, tilesCount, maxCable, maxUndos = null) =>
       `${cols}×${rows} · ${tilesCount} пл.` +
       (maxCable !== null ? ` · смета ≤${maxCable} м` : '') +
@@ -912,9 +913,11 @@ const EN_TRANSLATIONS: Translations = {
     brandMenuA11y: 'Open Cablivery menu',
     modeEdit: 'EDIT',
     modePlay: 'PLAY',
+    modeEditA11y: 'Editor mode',
+    modePlayA11y: 'Play mode',
     levels: 'Levels',
     import: 'Import',
-    share: 'Share',
+    share: 'Export',
     turn: (count) => `TURN ${count}`,
     cableMeter: (length, maxLength) =>
       `CABLE: ${length}${maxLength !== null ? ` / ${maxLength}` : ''} M`,
@@ -930,11 +933,12 @@ const EN_TRANSLATIONS: Translations = {
     editUndoLimit: (maxUndos) => `UNDOS: ${maxUndos}`,
     saving: 'SAVING...',
     autosaved: 'AUTOSAVED',
-    undoWithCount: (count) => `↶ UNDO (${count})`,
-    undoWithRemaining: (remaining, max) => `↶ UNDO (${remaining}/${max})`,
-    levelParamsBtn: 'SETUP',
-    saveCommunityShort: 'Save',
-    campaignStagesShort: 'STAGES',
+    undoA11y: (remaining) =>
+      remaining === null ? 'Undo move' : `Undo move (${remaining} left)`,
+    restartA11y: 'Restart level',
+    levelParamsA11y: 'Level settings',
+    saveCommunityShort: 'Save to library',
+    campaignStagesShort: 'Campaign stages',
   },
 
   tools: {
@@ -995,9 +999,9 @@ const EN_TRANSLATIONS: Translations = {
       `Line connected (${cableLength} m · ${turnCount === 1 ? '1 turn' : `${turnCount} turns`})`,
     defeatCableCut: 'CABLE SEVERED',
     defeatMonsterCaught: 'Monster intercepted the cable installer',
-    undoBtn: '↶ UNDO',
-    undoBtnWithRemaining: (remaining, max) => `↶ UNDO (${remaining}/${max})`,
-    restartBtn: '↻ RESTART',
+    undoBtn: 'UNDO',
+    undoBtnWithRemaining: (remaining) => `UNDO · ${remaining}`,
+    restartBtn: 'RESTART',
     nextLevelBtn: 'NEXT LEVEL →',
     campaignStagesBtn: 'STAGES',
     editBtn: 'EDIT',
@@ -1063,6 +1067,10 @@ const EN_TRANSLATIONS: Translations = {
       'New campaign stages will arrive in an upcoming update. Explore Community levels or build a map in the Level Editor.',
     currentBadge: 'CURRENT',
     completedBadge: '✓ COMPLETED',
+    lockedBadge: 'LOCKED',
+    lockedStageTitle: (order) =>
+      `${String(order).padStart(2, '0')} · NEXT STAGE`,
+    lockedUnlockHint: 'Unlocks after completing the current level',
     stageMeta: (cols, rows, tilesCount, maxCable, maxUndos = null) =>
       `${cols}×${rows} · ${tilesCount} tiles` +
       (maxCable !== null ? ` · budget ≤${maxCable} m` : '') +

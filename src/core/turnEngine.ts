@@ -53,6 +53,7 @@ import {
   isExitServerEmerged,
   isExitUnlocked,
   isHardcoreBudgetActive,
+  isTacticalThreatKind,
   normalizeMaxUndos,
 } from './rules';
 
@@ -720,8 +721,11 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
       const targetMonster = nextMonsters[monsterAtNextIdx];
       // Заход сбоку или сзади (вне фронта атаки `dir`) уничтожает часового (`SENTRY`) и охотника (`HUNTER`):
       // игрок занимает их клетку, а UI проигрывает эффект растворения голограммы.
-      if (canEliminateMonsterFromDirection(targetMonster, direction)) {
-        const targetKind = getMonsterKind(targetMonster) as 'HUNTER' | 'SENTRY';
+      const targetKind = getMonsterKind(targetMonster);
+      if (
+        isTacticalThreatKind(targetKind) &&
+        canEliminateMonsterFromDirection(targetMonster, direction)
+      ) {
         nextMonsters.splice(monsterAtNextIdx, 1);
         eliminatedMonster = {
           id: targetMonster.id,

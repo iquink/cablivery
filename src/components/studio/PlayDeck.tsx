@@ -13,7 +13,7 @@ import {
 import { canUndoGame, getRemainingUndos } from '../../core';
 import { useAppPreferences } from '../../i18n';
 import { UiBadge, UiButton, UiCard } from '../ui';
-import { HeartIcon } from './StudioIcons';
+import { HeartIcon, RestartPlayIcon, UndoStepIcon } from './StudioIcons';
 
 export interface OutcomeCardProps {
   readonly gameState: GameState;
@@ -63,7 +63,7 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
   const outcomeUndoLabel =
     remainingUndos === null
       ? t.playDeck.undoBtn
-      : t.playDeck.undoBtnWithRemaining(remainingUndos, gameState.maxUndos);
+      : t.playDeck.undoBtnWithRemaining(remainingUndos);
   const restartIsPrimary =
     (isVictory && !(isCampaignLevel && hasNextCampaignStage)) ||
     (!isVictory && !canUndo);
@@ -104,6 +104,14 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
             disabled={!canUndo}
             onPress={onUndo}
             label={outcomeUndoLabel}
+            iconLeft={
+              <UndoStepIcon
+                color={
+                  canUndo ? shellTheme.accentText : shellTheme.textDisabled
+                }
+                size={14}
+              />
+            }
           />
         )}
 
@@ -149,6 +157,16 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
           variant={restartIsPrimary ? 'primary' : 'secondary'}
           onPress={onRestart}
           label={t.playDeck.restartBtn}
+          iconLeft={
+            <RestartPlayIcon
+              color={
+                restartIsPrimary
+                  ? shellTheme.accentText
+                  : shellTheme.textPrimary
+              }
+              size={14}
+            />
+          }
         />
 
         {isCampaignLevel ? (

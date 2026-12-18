@@ -18,16 +18,11 @@ import {
   TYPOGRAPHY,
 } from '../../theme';
 import { useAppPreferences } from '../../i18n';
+import { UiControlSize, UiControlVariant } from './types';
 
-export type UiButtonVariant =
-  | 'primary'
-  | 'secondary'
-  | 'ghost'
-  | 'danger'
-  | 'accentOrange'
-  | 'accentBlue';
+export type UiButtonVariant = UiControlVariant | 'accentOrange' | 'accentBlue';
 
-export type UiButtonSize = 'sm' | 'md' | 'lg';
+export type UiButtonSize = UiControlSize;
 
 export interface UiButtonProps {
   readonly label: string;
@@ -130,6 +125,7 @@ export const UiButton: React.FC<UiButtonProps> = ({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      aria-label={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.base,

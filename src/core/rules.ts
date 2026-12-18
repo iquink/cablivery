@@ -15,6 +15,7 @@ import {
   PressurePlate,
   RepeaterNode,
   SignalChannel,
+  TacticalThreatKind,
 } from '../types/game';
 import {
   ALL_DIRECTIONS,
@@ -608,6 +609,13 @@ export function getMonsterKind(monster: MonsterEntity): MonsterKind {
   return 'PATROL';
 }
 
+/** Тайпгард для врагов с единой фронтальной атакой и устранением сбоку/сзади (`HUNTER` / `SENTRY`). */
+export function isTacticalThreatKind(
+  kind: MonsterKind,
+): kind is TacticalThreatKind {
+  return kind === 'HUNTER' || kind === 'SENTRY';
+}
+
 /**
  * Проверяет, может ли игрок уничтожить монстра, зайдя на его клетку движением `moveDir`:
  * работает для часового (`SENTRY`) и охотника (`HUNTER`) при подходе сбоку или сзади
@@ -618,7 +626,7 @@ export function canEliminateMonsterFromDirection(
   moveDir: GridDirection,
 ): boolean {
   const kind = getMonsterKind(monster);
-  if (kind !== 'SENTRY' && kind !== 'HUNTER') {
+  if (!isTacticalThreatKind(kind)) {
     return false;
   }
   return oppositeDirection(moveDir) !== monster.dir;

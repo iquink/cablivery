@@ -1,3 +1,4 @@
+export * from './types';
 export * from './UiButton';
 export * from './UiIconButton';
 export * from './UiChip';

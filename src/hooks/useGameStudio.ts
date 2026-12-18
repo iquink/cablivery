@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActiveCommunityMeta,
   CommunityLevel,
   EditorTool,
   GameState,
   GridDirection,
   GridPos,
   LevelData,
+  LevelDraftSnapshot,
+  LevelSource,
   LevelsHubTab,
   PortalColor,
   RepeaterNode,
+  SaveIndicatorState,
   SignalChannel,
   StoredLevel,
   StudioMode,
@@ -54,29 +58,19 @@ import {
   getCommunityVoteState,
   validateCloudLevelForOpen,
 } from '../services/communityService';
-import {
-  ActiveCommunityMeta,
-  useCommunityCatalog,
-} from './useCommunityCatalog';
+import { useCommunityCatalog } from './useCommunityCatalog';
 import {
   CAMPAIGN_SESSION_PREFIX,
   useStudioCampaign,
 } from './useStudioCampaign';
-import {
-  LatestDraftSnapshot,
-  useStudioImportShare,
-} from './useStudioImportShare';
+import { useStudioImportShare } from './useStudioImportShare';
 import { LegalDocKind } from '../components/studio/LegalDocumentModal';
+import { ALL_LEVELS_HUB_TABS } from '../components/studio/LevelsHubModal';
 import { useAppPreferences } from '../i18n';
 
 export type { ActiveCommunityMeta };
 
 const COMMUNITY_SESSION_PREFIX = 'community:';
-const ALL_LEVELS_HUB_TABS: readonly LevelsHubTab[] = [
-  'CAMPAIGN',
-  'MY_LEVELS',
-  'COMMUNITY',
-];
 
 export type ActiveAppScreen = 'START' | 'GAME';
 
@@ -105,9 +99,7 @@ export function useGameStudio() {
   );
 
   // Источник активной сессии: локальная мастерская, комьюнити или сюжетная кампания
-  const [levelSource, setLevelSource] = useState<
-    'local' | 'community' | 'campaign'
-  >('local');
+  const [levelSource, setLevelSource] = useState<LevelSource>('local');
   const [isCommunitySavedLocally, setIsCommunitySavedLocally] = useState(true);
   const [activeCommunityMeta, setActiveCommunityMeta] =
     useState<ActiveCommunityMeta | null>(null);
@@ -122,9 +114,8 @@ export function useGameStudio() {
   const [selectedPortalColor, setSelectedPortalColor] =
     useState<PortalColor | null>(null);
   const [playRoundSeq, setPlayRoundSeq] = useState<number>(1);
-  const [saveIndicator, setSaveIndicator] = useState<
-    'IDLE' | 'SAVING' | 'SAVED'
-  >('SAVED');
+  const [saveIndicator, setSaveIndicator] =
+    useState<SaveIndicatorState>('SAVED');
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [bannerDurationMs, setBannerDurationMs] = useState<number>(3200);
 
@@ -157,7 +148,7 @@ export function useGameStudio() {
   const playRoundSeqRef = useRef(1);
   const roundVictoryRecordedRef = useRef(false);
   const recordedTeleportStepsRef = useRef<Set<string>>(new Set());
-  const latestDraftRef = useRef<LatestDraftSnapshot>({
+  const latestDraftRef = useRef<LevelDraftSnapshot>({
     id: 'starter-level-1',
     title: 'Cablivery #1',
     data: initialStarter,

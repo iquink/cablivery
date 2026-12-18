@@ -77,26 +77,34 @@ async function readRawLevels(): Promise<StoredLevel[] | null> {
       return [];
     }
 
-    return parsed
-      .filter(
-        (item): item is StoredLevel =>
-          Boolean(
-            item &&
-              typeof item === 'object' &&
-              typeof (item as StoredLevel).id === 'string' &&
-              typeof (item as StoredLevel).title === 'string' &&
-              typeof (item as StoredLevel).data === 'object' &&
-              (item as StoredLevel).data !== null,
-          ),
-      )
-      .map((item) => ({
-        id: item.id,
-        title: item.title,
-        createdAt: Number(item.createdAt) || Date.now(),
-        updatedAt: Number(item.updatedAt) || Date.now(),
-        verifiedForPublish: Boolean(item.verifiedForPublish),
-        data: sanitizeLevelData(item.data),
-      }));
+    const isRawStoredLevel = (
+      item: unknown,
+    ): item is {
+      readonly id: string;
+      readonly title: string;
+      readonly createdAt?: unknown;
+      readonly updatedAt?: unknown;
+      readonly verifiedForPublish?: unknown;
+      readonly data: Partial<LevelData>;
+    } => {
+      if (!item || typeof item !== 'object') return false;
+      const rec = item as Record<string, unknown>;
+      return (
+        typeof rec.id === 'string' &&
+        typeof rec.title === 'string' &&
+        typeof rec.data === 'object' &&
+        rec.data !== null
+      );
+    };
+
+    return parsed.filter(isRawStoredLevel).map((item) => ({
+      id: item.id,
+      title: item.title,
+      createdAt: Number(item.createdAt) || Date.now(),
+      updatedAt: Number(item.updatedAt) || Date.now(),
+      verifiedForPublish: Boolean(item.verifiedForPublish),
+      data: sanitizeLevelData(item.data),
+    }));
   } catch {
     return [];
   }

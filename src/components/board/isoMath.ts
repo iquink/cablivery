@@ -18,6 +18,15 @@ export const MECHANISM_ANIM_DURATION_MS = 165;
 export const CAMERA_SAFE_PAD_X = 18;
 export const CAMERA_SAFE_PAD_Y = 22;
 
+/** Пара экранных/мировых 2D-координат `[x, y]` для векторных многоугольников и линий SVG. */
+export type IsoPoint2D = readonly [number, number];
+
+/** Мировые изометрические координаты точки на плоскости доски (`gridToWorld`). */
+export interface WorldPoint {
+  readonly wx: number;
+  readonly wy: number;
+}
+
 /** Ограничивающий прямоугольник сцены в мировых изометрических координатах (до применения `zoom`). */
 export interface DioramaBounds {
   readonly minX: number;
@@ -38,17 +47,17 @@ export interface CubeGeometry {
   readonly ch: number;
   readonly wallH: number;
   readonly topMidY: number;
-  readonly topFace: [number, number][];
-  readonly leftFace: [number, number][];
-  readonly rightFace: [number, number][];
+  readonly topFace: IsoPoint2D[];
+  readonly leftFace: IsoPoint2D[];
+  readonly rightFace: IsoPoint2D[];
 }
 
 /** Угловые точки посадочного паза и стенки управляемого барьера на мостике. */
 export interface BarrierBaseCorners {
-  readonly c0: [number, number];
-  readonly c1: [number, number];
-  readonly c2: [number, number];
-  readonly c3: [number, number];
+  readonly c0: IsoPoint2D;
+  readonly c1: IsoPoint2D;
+  readonly c2: IsoPoint2D;
+  readonly c3: IsoPoint2D;
 }
 
 export function clamp(val: number, min: number, max: number): number {
@@ -63,7 +72,7 @@ export function gridToWorld(
   fx: number,
   fy: number,
   stepX: number,
-): { wx: number; wy: number } {
+): WorldPoint {
   const stepY = stepX * 0.5;
   return {
     wx: (fx - fy) * stepX,
@@ -117,7 +126,7 @@ export function screenPointToIsoGrid(
 }
 
 /** Форматирует список точек `[[x, y], ...]` в строку атрибута `points` для SVG `<Polygon>` / `<Polyline>`. */
-export function pointsAttr(pts: readonly [number, number][]): string {
+export function pointsAttr(pts: readonly IsoPoint2D[]): string {
   return pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
 }
 
@@ -127,7 +136,7 @@ export function diamondPoints(
   cy: number,
   hw: number,
   hh: number,
-): [number, number][] {
+): IsoPoint2D[] {
   return [
     [cx, cy - hh],
     [cx + hw, cy],
@@ -141,13 +150,13 @@ export function diamondPoints(
  * Позволяет строить перспективно-корректные внутренние рамки и укосины на гранях деревянного ящика.
  */
 export function bilerpQuad(
-  p00: [number, number],
-  p10: [number, number],
-  p11: [number, number],
-  p01: [number, number],
+  p00: IsoPoint2D,
+  p10: IsoPoint2D,
+  p11: IsoPoint2D,
+  p01: IsoPoint2D,
   u: number,
   v: number,
-): [number, number] {
+): IsoPoint2D {
   return [
     (1 - u) * (1 - v) * p00[0] +
       u * (1 - v) * p10[0] +

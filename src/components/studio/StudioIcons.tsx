@@ -15,6 +15,21 @@ import {
   ShellTheme,
 } from '../../theme/swissTheme';
 
+/** Единая толщина штриха для всех иконок шапки, игровой панели, настроек и карточек. */
+export const ACTION_ICON_STROKE_WIDTH = 1.7;
+
+/** Общий контракт геометрических SVG-иконок интерфейса Cablivery. */
+export interface StudioIconProps {
+  readonly color?: string;
+  readonly size?: number;
+  readonly strokeWidth?: number;
+}
+
+/** Контракт переключаемых иконок состояния (лайк, отметка прохождения). */
+export interface ToggleableIconProps extends StudioIconProps {
+  readonly filled?: boolean;
+}
+
 /** Фиксированный порядок 12 инструментов конструктора `EDIT` в нижней палитре (сетка 4×3). */
 export const EDITOR_TOOL_ORDER: readonly EditorTool[] = [
   'TILE',
@@ -317,10 +332,11 @@ export const ToolIcon: React.FC<{
   }
 };
 
-export const MenuBurgerIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.white, size = 12 }) => (
+export const MenuBurgerIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.white,
+  size = 12,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 14 14">
     <Line
       x1={1.5}
@@ -328,7 +344,7 @@ export const MenuBurgerIcon: React.FC<{
       x2={12.5}
       y2={3}
       stroke={color}
-      strokeWidth={2}
+      strokeWidth={strokeWidth}
       strokeLinecap="square"
     />
     <Line
@@ -337,7 +353,7 @@ export const MenuBurgerIcon: React.FC<{
       x2={12.5}
       y2={7}
       stroke={color}
-      strokeWidth={2}
+      strokeWidth={strokeWidth}
       strokeLinecap="square"
     />
     <Line
@@ -346,22 +362,23 @@ export const MenuBurgerIcon: React.FC<{
       x2={12.5}
       y2={11}
       stroke={color}
-      strokeWidth={2}
+      strokeWidth={strokeWidth}
       strokeLinecap="square"
     />
   </Svg>
 );
 
-export const FolderListIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 15 }) => (
+export const FolderListIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Path
       d="M1.5 3.5 H6 L7.5 5 H14.5 V13 H1.5 Z"
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
       strokeLinejoin="miter"
     />
     <Line
@@ -370,7 +387,7 @@ export const FolderListIcon: React.FC<{
       x2={11.5}
       y2={8}
       stroke={color}
-      strokeWidth={1.4}
+      strokeWidth={strokeWidth}
     />
     <Line
       x1={4.5}
@@ -378,36 +395,229 @@ export const FolderListIcon: React.FC<{
       x2={9.5}
       y2={10.5}
       stroke={color}
-      strokeWidth={1.4}
+      strokeWidth={strokeWidth}
     />
   </Svg>
 );
 
-export const GearIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 15 }) => (
+/** Иконка «Уровни / Этапы» — чёткая швейцарская сетка плиток `2×2`. */
+export const TileGridIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Rect
+      x={2}
+      y={2}
+      width={4.8}
+      height={4.8}
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+    />
+    <Rect
+      x={9.2}
+      y={2}
+      width={4.8}
+      height={4.8}
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+    />
+    <Rect
+      x={2}
+      y={9.2}
+      width={4.8}
+      height={4.8}
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+    />
+    <Rect
+      x={9.2}
+      y={9.2}
+      width={4.8}
+      height={4.8}
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+    />
+  </Svg>
+);
+
+/** Иконка «Редактирование» — строгий геометрический карандаш под углом 45°. */
+export const EditPencilIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M 2.6 13.4 L 3.4 9.8 L 10.6 2.6 L 13.4 5.4 L 6.2 12.6 Z"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinejoin="miter"
+    />
+    <Line
+      x1={9}
+      y1={4.2}
+      x2={11.8}
+      y2={7}
+      stroke={color}
+      strokeWidth={strokeWidth}
+    />
+  </Svg>
+);
+
+/** Иконка «Отмена (Undo)» — угловатая стрелка шага назад в духе Deus Ex. */
+export const UndoStepIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M 6.2 2.8 L 2.7 6 L 6.2 9.2"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    />
+    <Path
+      d="M 3.2 6 H 10.4 L 13.3 8.9 V 11.1 L 11.2 13.2 H 5.2"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    />
+  </Svg>
+);
+
+/** Иконка «Заново (Restart)» — круговая стрелка с треугольником Play внутри. */
+export const RestartPlayIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M 13.2 10.5 A 5.8 5.8 0 1 1 12.1 3.9"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+    />
+    <Path
+      d="M 9.6 4.4 L 12.6 4.4 L 12.6 1.4"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    />
+    <Polygon
+      points="6.7,5.7 10.6,8 6.7,10.3"
+      fill={color}
+    />
+  </Svg>
+);
+
+/** Иконка сохранения копии уровня сообщества в локальную библиотеку. */
+export const SaveCopyIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M 2.4 2.4 H 11.4 L 13.6 4.6 V 13.6 H 2.4 Z"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinejoin="miter"
+    />
+    <Path
+      d="M 5 2.4 V 6 H 10.2 V 2.4"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinejoin="miter"
+    />
+    <Path
+      d="M 4.8 13.6 V 9.4 H 11.2 V 13.6"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinejoin="miter"
+    />
+  </Svg>
+);
+
+/** Иконка замка для заблокированного следующего этапа кампании. */
+export const LockIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M 5.2 7.2 V 5 A 2.8 2.8 0 0 1 10.8 5 V 7.2"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+    />
+    <Rect
+      x={3.2}
+      y={7.2}
+      width={9.6}
+      height={6.6}
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+    />
+    <Line
+      x1={8}
+      y1={9.4}
+      x2={8}
+      y2={11.6}
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+    />
+  </Svg>
+);
+
+export const GearIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Circle
       cx={8}
       cy={8}
-      r={4.2}
+      r={4}
       fill="none"
       stroke={color}
-      strokeWidth={1.8}
+      strokeWidth={strokeWidth}
     />
-    <Circle cx={8} cy={8} r={1.5} fill={color} />
-    <Line x1={8} y1={1} x2={8} y2={3.1} stroke={color} strokeWidth={1.8} />
-    <Line x1={8} y1={12.9} x2={8} y2={15} stroke={color} strokeWidth={1.8} />
-    <Line x1={1} y1={8} x2={3.1} y2={8} stroke={color} strokeWidth={1.8} />
-    <Line x1={12.9} y1={8} x2={15} y2={8} stroke={color} strokeWidth={1.8} />
+    <Circle cx={8} cy={8} r={1.4} fill={color} />
+    <Line x1={8} y1={1.1} x2={8} y2={3.2} stroke={color} strokeWidth={strokeWidth} />
+    <Line x1={8} y1={12.8} x2={8} y2={14.9} stroke={color} strokeWidth={strokeWidth} />
+    <Line x1={1.1} y1={8} x2={3.2} y2={8} stroke={color} strokeWidth={strokeWidth} />
+    <Line x1={12.8} y1={8} x2={14.9} y2={8} stroke={color} strokeWidth={strokeWidth} />
     <Line
       x1={3.1}
       y1={3.1}
       x2={4.6}
       y2={4.6}
       stroke={color}
-      strokeWidth={1.6}
+      strokeWidth={strokeWidth}
     />
     <Line
       x1={11.4}
@@ -415,7 +625,7 @@ export const GearIcon: React.FC<{
       x2={12.9}
       y2={12.9}
       stroke={color}
-      strokeWidth={1.6}
+      strokeWidth={strokeWidth}
     />
     <Line
       x1={12.9}
@@ -423,7 +633,7 @@ export const GearIcon: React.FC<{
       x2={11.4}
       y2={4.6}
       stroke={color}
-      strokeWidth={1.6}
+      strokeWidth={strokeWidth}
     />
     <Line
       x1={4.6}
@@ -431,61 +641,84 @@ export const GearIcon: React.FC<{
       x2={3.1}
       y2={12.9}
       stroke={color}
-      strokeWidth={1.6}
+      strokeWidth={strokeWidth}
     />
   </Svg>
 );
 
-export const ImportBoxIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 16 }) => (
+export const ImportBoxIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Path
-      d="M2 10 V13.5 H14 V10"
+      d="M2.2 10.2 V13.6 H13.8 V10.2"
       fill="none"
       stroke={color}
-      strokeWidth={1.8}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
       strokeLinejoin="miter"
     />
-    <Line x1={8} y1={2} x2={8} y2={10} stroke={color} strokeWidth={1.8} />
+    <Line
+      x1={8}
+      y1={2}
+      x2={8}
+      y2={9.8}
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+    />
     <Path
-      d="M5 7.2 L8 10.3 L11 7.2"
+      d="M5.1 7.1 L8 10 L10.9 7.1"
       fill="none"
       stroke={color}
-      strokeWidth={1.8}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
       strokeLinejoin="miter"
     />
   </Svg>
 );
 
-export const ShareBoxIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 16 }) => (
+export const ShareBoxIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Path
-      d="M2 10 V13.5 H14 V10"
+      d="M2.2 10.2 V13.6 H13.8 V10.2"
       fill="none"
       stroke={color}
-      strokeWidth={1.8}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
       strokeLinejoin="miter"
     />
-    <Line x1={8} y1={10} x2={8} y2={2.2} stroke={color} strokeWidth={1.8} />
+    <Line
+      x1={8}
+      y1={10.2}
+      x2={8}
+      y2={2.4}
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+    />
     <Path
-      d="M5 5.2 L8 2.1 L11 5.2"
+      d="M5.1 5.1 L8 2.2 L10.9 5.1"
       fill="none"
       stroke={color}
-      strokeWidth={1.8}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
       strokeLinejoin="miter"
     />
   </Svg>
 );
 
-export const SunIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 15 }) => (
+export const SunIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Circle
       cx={8}
@@ -493,19 +726,19 @@ export const SunIcon: React.FC<{
       r={3.2}
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
     />
-    <Line x1={8} y1={1.2} x2={8} y2={3.2} stroke={color} strokeWidth={1.6} />
-    <Line x1={8} y1={12.8} x2={8} y2={14.8} stroke={color} strokeWidth={1.6} />
-    <Line x1={1.2} y1={8} x2={3.2} y2={8} stroke={color} strokeWidth={1.6} />
-    <Line x1={12.8} y1={8} x2={14.8} y2={8} stroke={color} strokeWidth={1.6} />
+    <Line x1={8} y1={1.2} x2={8} y2={3.2} stroke={color} strokeWidth={strokeWidth} />
+    <Line x1={8} y1={12.8} x2={8} y2={14.8} stroke={color} strokeWidth={strokeWidth} />
+    <Line x1={1.2} y1={8} x2={3.2} y2={8} stroke={color} strokeWidth={strokeWidth} />
+    <Line x1={12.8} y1={8} x2={14.8} y2={8} stroke={color} strokeWidth={strokeWidth} />
     <Line
       x1={3.2}
       y1={3.2}
       x2={4.6}
       y2={4.6}
       stroke={color}
-      strokeWidth={1.5}
+      strokeWidth={strokeWidth}
     />
     <Line
       x1={11.4}
@@ -513,7 +746,7 @@ export const SunIcon: React.FC<{
       x2={12.8}
       y2={12.8}
       stroke={color}
-      strokeWidth={1.5}
+      strokeWidth={strokeWidth}
     />
     <Line
       x1={12.8}
@@ -521,7 +754,7 @@ export const SunIcon: React.FC<{
       x2={11.4}
       y2={4.6}
       stroke={color}
-      strokeWidth={1.5}
+      strokeWidth={strokeWidth}
     />
     <Line
       x1={4.6}
@@ -529,30 +762,32 @@ export const SunIcon: React.FC<{
       x2={3.2}
       y2={12.8}
       stroke={color}
-      strokeWidth={1.5}
+      strokeWidth={strokeWidth}
     />
   </Svg>
 );
 
-export const MoonIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 15 }) => (
+export const MoonIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Path
       d="M10.8 2.4 A5.6 5.6 0 1 0 13.6 11.2 A4.6 4.6 0 0 1 10.8 2.4 Z"
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
       strokeLinejoin="round"
     />
   </Svg>
 );
 
-export const CommunityGlobeIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 16 }) => (
+export const CommunityGlobeIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 16,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Circle
       cx={8}
@@ -560,7 +795,7 @@ export const CommunityGlobeIcon: React.FC<{
       r={6.2}
       fill="none"
       stroke={color}
-      strokeWidth={1.6}
+      strokeWidth={strokeWidth}
     />
     <Ellipse
       cx={8}
@@ -569,34 +804,36 @@ export const CommunityGlobeIcon: React.FC<{
       ry={6.2}
       fill="none"
       stroke={color}
-      strokeWidth={1.4}
+      strokeWidth={strokeWidth * 0.85}
     />
-    <Line x1={2} y1={8} x2={14} y2={8} stroke={color} strokeWidth={1.4} />
+    <Line x1={2} y1={8} x2={14} y2={8} stroke={color} strokeWidth={strokeWidth * 0.85} />
   </Svg>
 );
 
-export const HeartIcon: React.FC<{
-  readonly color?: string;
-  readonly filled?: boolean;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, filled = false, size = 13 }) => (
+export const HeartIcon: React.FC<ToggleableIconProps> = ({
+  color = BOARD_COLORS.ink,
+  filled = false,
+  size = 13,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Path
       d="M8 13.8 L2.6 8.5 A3.3 3.3 0 0 1 7.3 3.9 L8 4.6 L8.7 3.9 A3.3 3.3 0 0 1 13.4 8.5 Z"
       fill={filled ? color : 'none'}
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
       strokeLinejoin="miter"
     />
   </Svg>
 );
 
 /** Геометрическая иконка галочки в квадрате в стиле Swiss для счётчика уникальных прохождений. */
-export const CompletionsIcon: React.FC<{
-  readonly color?: string;
-  readonly filled?: boolean;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, filled = false, size = 13 }) => (
+export const CompletionsIcon: React.FC<ToggleableIconProps> = ({
+  color = BOARD_COLORS.ink,
+  filled = false,
+  size = 13,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Rect
       x={2}
@@ -605,13 +842,13 @@ export const CompletionsIcon: React.FC<{
       height={12}
       fill={filled ? color : 'none'}
       stroke={color}
-      strokeWidth={1.6}
+      strokeWidth={strokeWidth}
     />
     <Path
       d="M4.8 8.3 L7.1 10.6 L11.4 5.6"
       fill="none"
       stroke={filled ? BOARD_COLORS.white : color}
-      strokeWidth={1.8}
+      strokeWidth={strokeWidth}
       strokeLinecap="square"
       strokeLinejoin="miter"
     />
@@ -619,50 +856,53 @@ export const CompletionsIcon: React.FC<{
 );
 
 /** Иконка предупреждения в стиле Swiss для повреждённых или недоступных облачных карт. */
-export const AlertTriangleIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 14 }) => (
+export const AlertTriangleIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 14,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Polygon
       points="8,2 14.5,13.5 1.5,13.5"
       fill="none"
       stroke={color}
-      strokeWidth={1.6}
+      strokeWidth={strokeWidth}
       strokeLinejoin="miter"
     />
-    <Line x1={8} y1={6.2} x2={8} y2={9.8} stroke={color} strokeWidth={1.7} />
+    <Line x1={8} y1={6.2} x2={8} y2={9.8} stroke={color} strokeWidth={strokeWidth} />
     <Circle cx={8} cy={11.7} r={0.95} fill={color} />
   </Svg>
 );
 
-export const CampaignRouteIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 18 }) => (
+export const CampaignRouteIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 18,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 18 18">
     <Polygon
       points="9,2 16,6 9,10 2,6"
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
       strokeLinejoin="miter"
     />
     <Path
       d="M2 10 L9 14 L16 10"
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
       strokeLinejoin="miter"
     />
     <Circle cx={9} cy={6} r={1.8} fill={BOARD_COLORS.orangePortal} />
   </Svg>
 );
 
-export const WorkshopGridIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 18 }) => (
+export const WorkshopGridIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 18,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 18 18">
     <Rect
       x={2.2}
@@ -671,7 +911,7 @@ export const WorkshopGridIcon: React.FC<{
       height={6}
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
     />
     <Rect
       x={9.8}
@@ -680,7 +920,7 @@ export const WorkshopGridIcon: React.FC<{
       height={6}
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
     />
     <Rect
       x={2.2}
@@ -689,7 +929,7 @@ export const WorkshopGridIcon: React.FC<{
       height={6}
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
     />
     <Rect
       x={9.8}
@@ -698,101 +938,105 @@ export const WorkshopGridIcon: React.FC<{
       height={6}
       fill={BOARD_COLORS.orangePortal}
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
     />
   </Svg>
 );
 
-export const TrophyIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 16 }) => (
+export const TrophyIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 16,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Path
       d="M4.5 2.5 H11.5 V6.8 A3.5 3.5 0 0 1 4.5 6.8 Z"
       fill="none"
       stroke={color}
-      strokeWidth={1.6}
+      strokeWidth={strokeWidth}
     />
     <Path
       d="M4.5 4 H2.2 V6.2 A2 2 0 0 0 4.5 8"
       fill="none"
       stroke={color}
-      strokeWidth={1.4}
+      strokeWidth={strokeWidth * 0.85}
     />
     <Path
       d="M11.5 4 H13.8 V6.2 A2 2 0 0 1 11.5 8"
       fill="none"
       stroke={color}
-      strokeWidth={1.4}
+      strokeWidth={strokeWidth * 0.85}
     />
-    <Line x1={8} y1={10.3} x2={8} y2={13.5} stroke={color} strokeWidth={1.6} />
+    <Line x1={8} y1={10.3} x2={8} y2={13.5} stroke={color} strokeWidth={strokeWidth} />
     <Line
       x1={5}
       y1={13.5}
       x2={11}
       y2={13.5}
       stroke={color}
-      strokeWidth={1.8}
+      strokeWidth={strokeWidth}
     />
   </Svg>
 );
 
-export const LinkShareIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 14 }) => (
+export const LinkShareIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 14,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Path
       d="M6.5 9.5 L9.5 6.5"
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
     />
     <Path
       d="M8.8 4.4 L10.6 2.6 A2.4 2.4 0 0 1 14 6 L12.2 7.8"
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
     />
     <Path
       d="M7.2 11.6 L5.4 13.4 A2.4 2.4 0 0 1 2 10 L3.8 8.2"
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
     />
   </Svg>
 );
 
-export const PlayTriangleIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 15 }) => (
+export const PlayTriangleIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Polygon
-      points="4,2.5 13.5,8 4,13.5"
-      fill={color}
+      points="4.2,2.8 13.2,8 4.2,13.2"
+      fill="none"
       stroke={color}
-      strokeWidth={1.2}
+      strokeWidth={strokeWidth}
       strokeLinejoin="miter"
     />
   </Svg>
 );
 
 /** Геометрическая иконка домика в стиле Swiss для кнопки «Домой» в шапке бургер-меню. */
-export const HomeIcon: React.FC<{
-  readonly color?: string;
-  readonly size?: number;
-}> = ({ color = BOARD_COLORS.ink, size = 14 }) => (
+export const HomeIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 14,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">
     <Path
       d="M 2.2 7.6 L 8 2.6 L 13.8 7.6"
       fill="none"
       stroke={color}
-      strokeWidth={1.8}
+      strokeWidth={strokeWidth}
       strokeLinecap="square"
       strokeLinejoin="miter"
     />
@@ -800,7 +1044,7 @@ export const HomeIcon: React.FC<{
       d="M 4 6.6 L 4 13.4 L 12 13.4 L 12 6.6"
       fill="none"
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
       strokeLinecap="square"
       strokeLinejoin="miter"
     />
@@ -810,7 +1054,7 @@ export const HomeIcon: React.FC<{
       x2={8}
       y2={9.4}
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={strokeWidth}
       strokeLinecap="square"
     />
   </Svg>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
+  CampaignLevelEntry,
   CommunityErrorCode,
   CommunityLevel,
   CommunitySortMode,
@@ -9,7 +10,7 @@ import {
   StudioMode,
 } from '../../types/game';
 import { BORDERS, ShellTheme, SPACING } from '../../theme';
-import { CampaignLevelEntry, getUsedLevelDimensions } from '../../core';
+import { getUsedLevelDimensions, isCampaignStageUnlocked } from '../../core';
 import { useAppPreferences } from '../../i18n';
 import { UiChip } from '../ui';
 import {
@@ -25,7 +26,7 @@ import { LevelPreviewOverlay } from './LevelPreviewOverlay';
 import { ModalShell } from './ModalShell';
 import { MyLevelsSection, formatStoredLevelDate } from './MyLevelsSection';
 
-const ALL_HUB_TABS: readonly LevelsHubTab[] = [
+export const ALL_LEVELS_HUB_TABS: readonly LevelsHubTab[] = [
   'CAMPAIGN',
   'MY_LEVELS',
   'COMMUNITY',
@@ -88,7 +89,7 @@ export interface LevelsHubModalProps {
 export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
   visible,
   activeTab,
-  visibleTabs = ALL_HUB_TABS,
+  visibleTabs = ALL_LEVELS_HUB_TABS,
   onBack,
   onClose,
   onChangeTab,
@@ -136,7 +137,8 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
     setPreviewTarget(null);
   }, [activeTab]);
 
-  const effectiveTabs = visibleTabs.length > 0 ? visibleTabs : ALL_HUB_TABS;
+  const effectiveTabs =
+    visibleTabs.length > 0 ? visibleTabs : ALL_LEVELS_HUB_TABS;
   const showTabBar = effectiveTabs.length > 1;
   const resolvedTab: LevelsHubTab = effectiveTabs.includes(activeTab)
     ? activeTab
@@ -202,6 +204,11 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
 
     if (previewTarget.kind === 'CAMPAIGN') {
       const stage = previewTarget.stage;
+      if (
+        !isCampaignStageUnlocked(campaignStages, stage.id, completedCampaignIds)
+      ) {
+        return null;
+      }
       const usedDims = getUsedLevelDimensions(stage.data);
       const isCompleted = completedCampaignIds.has(stage.id);
       const isCurrent = stage.id === currentCampaignStageId;
@@ -411,9 +418,18 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
           stages={campaignStages}
           completedStageIds={completedCampaignIds}
           currentStageId={currentCampaignStageId}
-          onSelectPreview={(stage) =>
-            setPreviewTarget({ kind: 'CAMPAIGN', stage })
-          }
+          onSelectPreview={(stage) => {
+            if (
+              !isCampaignStageUnlocked(
+                campaignStages,
+                stage.id,
+                completedCampaignIds,
+              )
+            ) {
+              return;
+            }
+            setPreviewTarget({ kind: 'CAMPAIGN', stage });
+          }}
         />
       )}
 

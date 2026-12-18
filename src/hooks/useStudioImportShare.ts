@@ -3,8 +3,9 @@ import { Share } from 'react-native';
 import {
   CommunityErrorCode,
   CommunityLevel,
+  ImportDecodeErrorCode,
   LevelData,
-  LevelDecodeErrorCode,
+  LevelDraftSnapshot,
   StoredLevel,
   StudioMode,
 } from '../types/game';
@@ -23,16 +24,12 @@ import {
 import { resolveCommunityErrorCode } from './useCommunityCatalog';
 import { Translations } from '../i18n';
 
-export interface LatestDraftSnapshot {
-  readonly id: string;
-  readonly title: string;
-  readonly data: LevelData;
-}
+export type { LevelDraftSnapshot as LatestDraftSnapshot };
 
 export interface UseStudioImportShareParams {
   readonly initialStarter: LevelData;
   readonly dirtyRef: MutableRefObject<boolean>;
-  readonly latestDraftRef: MutableRefObject<LatestDraftSnapshot>;
+  readonly latestDraftRef: MutableRefObject<LevelDraftSnapshot>;
   readonly isCurrentLevelVerified: boolean;
   readonly flushPendingSave: () => Promise<void>;
   readonly closeAllModals: () => void;
@@ -68,9 +65,8 @@ export function useStudioImportShare({
 }: UseStudioImportShareParams) {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importCodeText, setImportCodeText] = useState('');
-  const [importErrorCode, setImportErrorCode] = useState<
-    LevelDecodeErrorCode | 'UNKNOWN' | null
-  >(null);
+  const [importErrorCode, setImportErrorCode] =
+    useState<ImportDecodeErrorCode | null>(null);
 
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareOpenedFromLevelsHub, setShareOpenedFromLevelsHub] =

@@ -35,10 +35,14 @@ import {
   encodeLevel,
   encodeUtf8ToBase64,
   findHunterDetectionPath,
+  getCampaignStageAccess,
+  getCampaignUnlockSummary,
   getMonsterKind,
   getRemainingUndos,
   getValidPortalTargets,
+  getVisibleCampaignStages,
   getVisibleHunterTrail,
+  isCampaignStageUnlocked,
   isChannelActive,
   isExitChannelSatisfied,
   isExitServerEmerged,
@@ -50,6 +54,7 @@ import {
   removeEntitiesAt,
   resizeLevelGrid,
   resizeLevelGridSafe,
+  resolveTargetCampaignStage,
   samePos,
   sanitizeLevelData,
   setLevelMaxUndos,
@@ -59,6 +64,7 @@ import {
   validateLevelForPlay,
 } from '../src/core';
 import {
+  CampaignStageId,
   EdgeKey,
   GameAction,
   GameState,
@@ -113,7 +119,7 @@ interface StageExpectation {
   readonly expectedCode?: string;
 }
 
-const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
+const STAGE_EXPECTATIONS: Readonly<Record<CampaignStageId, StageExpectation>> = {
   'campaign-01': {
     ablations: [
       {
@@ -3290,6 +3296,75 @@ export function verifyEngineMechanicsAndUndo(): boolean {
         hunterFlankElimOk &&
         hunterFlankUndoOk,
       'охотник (HUNTER): единая атака ALERT -> ATTACK на dist=1, активация без шага на dist=2, уничтожение сбоку/сзади и Undo OK',
+    );
+  }
+
+  // 31) Последовательная прогрессия кампании (в стиле GO): доступ строго к пройденным + текущему,
+  //     ровно одна следующая закрытая блюр-карточка в списке и защита от обхода через currentLevelId.
+  {
+    const emptyCompleted = new Set<string>();
+    const s0 = getCampaignUnlockSummary(CAMPAIGN_LEVELS, emptyCompleted);
+    const vis0 = getVisibleCampaignStages(CAMPAIGN_LEVELS, emptyCompleted);
+    const freshOk =
+      s0.frontierIndex === 0 &&
+      s0.frontierStage?.id === 'campaign-01' &&
+      s0.nextLockedStage?.id === 'campaign-02' &&
+      isCampaignStageUnlocked(CAMPAIGN_LEVELS, 'campaign-01', emptyCompleted) &&
+      !isCampaignStageUnlocked(CAMPAIGN_LEVELS, 'campaign-02', emptyCompleted) &&
+      !isCampaignStageUnlocked(CAMPAIGN_LEVELS, 'campaign-10', emptyCompleted) &&
+      vis0.length === 2 &&
+      vis0[0].stage.id === 'campaign-01' &&
+      vis0[0].access === 'CURRENT' &&
+      vis0[1].stage.id === 'campaign-02' &&
+      vis0[1].access === 'LOCKED_NEXT' &&
+      resolveTargetCampaignStage(CAMPAIGN_LEVELS, {
+        completedLevelIds: [],
+        currentLevelId: 'campaign-10',
+      })?.id === 'campaign-01';
+
+    const midCompleted = new Set<string>([
+      'campaign-01',
+      'campaign-02',
+      'campaign-03',
+    ]);
+    const visMid = getVisibleCampaignStages(CAMPAIGN_LEVELS, midCompleted);
+    const lockedCountMid = visMid.filter(
+      (v) => v.access === 'LOCKED_NEXT',
+    ).length;
+    const midOk =
+      isCampaignStageUnlocked(CAMPAIGN_LEVELS, 'campaign-01', midCompleted) &&
+      isCampaignStageUnlocked(CAMPAIGN_LEVELS, 'campaign-04', midCompleted) &&
+      !isCampaignStageUnlocked(CAMPAIGN_LEVELS, 'campaign-05', midCompleted) &&
+      getCampaignStageAccess(CAMPAIGN_LEVELS, 'campaign-05', midCompleted) ===
+        'LOCKED_NEXT' &&
+      getCampaignStageAccess(CAMPAIGN_LEVELS, 'campaign-06', midCompleted) ===
+        'LOCKED' &&
+      visMid.length === 5 &&
+      lockedCountMid === 1 &&
+      visMid[4].stage.id === 'campaign-05' &&
+      visMid[4].access === 'LOCKED_NEXT';
+
+    const lastOneLeft = new Set<string>(
+      CAMPAIGN_LEVELS.slice(0, -1).map((s) => s.id),
+    );
+    const visLast = getVisibleCampaignStages(CAMPAIGN_LEVELS, lastOneLeft);
+    const allCompleted = new Set<string>(CAMPAIGN_LEVELS.map((s) => s.id));
+    const visAll = getVisibleCampaignStages(CAMPAIGN_LEVELS, allCompleted);
+    const tailOk =
+      visLast.length === CAMPAIGN_LEVELS.length &&
+      visLast[visLast.length - 1].access === 'CURRENT' &&
+      visLast.every((v) => v.access !== 'LOCKED_NEXT') &&
+      visAll.length === CAMPAIGN_LEVELS.length &&
+      visAll.every((v) => v.access === 'COMPLETED') &&
+      resolveTargetCampaignStage(CAMPAIGN_LEVELS, {
+        completedLevelIds: Array.from(allCompleted),
+        currentLevelId: 'campaign-05',
+        replayInProgress: true,
+      })?.id === 'campaign-05';
+
+    check(
+      freshOk && midOk && tailOk,
+      'прогрессия кампании (GO): последовательная разблокировка, ровно одна блюр-карточка следующего этапа и защита от обхода OK',
     );
   }
 

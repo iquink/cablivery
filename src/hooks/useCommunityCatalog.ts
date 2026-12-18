@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { Linking } from 'react-native';
 import {
+  ActiveCommunityMeta,
   CommunityErrorCode,
   CommunityLevel,
   CommunitySortMode,
@@ -32,12 +33,7 @@ import {
 } from '../services/communityService';
 import { Translations } from '../i18n';
 
-export interface ActiveCommunityMeta {
-  readonly id: string;
-  readonly rpcId: string | number;
-  readonly likesCount: number;
-  readonly completionsCount: number;
-}
+export type { ActiveCommunityMeta };
 
 /**
  * Приводит любую сетевую/клиентскую ошибку комьюнити к доменному коду `CommunityErrorCode`,

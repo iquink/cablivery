@@ -1,19 +1,21 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CAMPAIGN_LEVELS, CampaignLevelEntry } from '../core';
+import { CampaignProgress } from '../types/game';
+import {
+  CAMPAIGN_LEVELS,
+  getNextCampaignStage,
+  isCampaignStageUnlocked,
+  resolveTargetCampaignStage,
+} from '../core';
+
+export type { CampaignProgress };
+export {
+  getNextCampaignStage,
+  isCampaignStageUnlocked,
+  resolveTargetCampaignStage,
+};
 
 /** Ключ хранения прогресса сюжетной кампании в `AsyncStorage`. */
 export const CAMPAIGN_PROGRESS_STORAGE_KEY = '@cablivery_campaign_progress';
-
-export interface CampaignProgress {
-  readonly completedLevelIds: readonly string[];
-  readonly currentLevelId: string | null;
-  /**
-   * Флаг активного повторного прохождения после 100% завершения кампании («Пройти заново»):
-   * пока он `true`, стартовый экран показывает актуальный этап повторного прохождения
-   * (`01 → 02 → ... → 28`) и кнопку «Продолжить», пока финальный этап не будет пройден вновь.
-   */
-  readonly replayInProgress?: boolean;
-}
 
 let campaignQueue: Promise<unknown> = Promise.resolve();
 
@@ -79,6 +81,11 @@ export async function saveCurrentCampaignLevel(
 ): Promise<CampaignProgress> {
   return runCampaignSerialized(async () => {
     const current = await readRawProgress();
+    const completedSet = new Set(current.completedLevelIds);
+    // Защита прогрессии на уровне хранилища: нельзя перевести указатель на закрытый этап
+    if (!isCampaignStageUnlocked(CAMPAIGN_LEVELS, levelId, completedSet)) {
+      return current;
+    }
     const updated: CampaignProgress = {
       ...current,
       currentLevelId: levelId,
@@ -131,59 +138,4 @@ export async function markCampaignStageCompleted(
     await writeRawProgress(updated);
     return updated;
   });
-}
-
-/**
- * Определяет этап кампании для кнопки «Продолжить / Начать» на стартовом экране.
- * Возвращает `null`, если массив уровней кампании пуст.
- */
-export function resolveTargetCampaignStage(
-  levels: readonly CampaignLevelEntry[],
-  progress: CampaignProgress,
-): CampaignLevelEntry | null {
-  if (levels.length === 0) {
-    return null;
-  }
-
-  const completedSet = new Set(progress.completedLevelIds);
-
-  if (progress.currentLevelId) {
-    const matchingCurrent = levels.find(
-      (item) => item.id === progress.currentLevelId,
-    );
-    if (matchingCurrent && !completedSet.has(matchingCurrent.id)) {
-      return matchingCurrent;
-    }
-  }
-
-  const firstUncompleted = levels.find((item) => !completedSet.has(item.id));
-  if (firstUncompleted) {
-    return firstUncompleted;
-  }
-
-  if (progress.currentLevelId) {
-    const matchingLast = levels.find(
-      (item) => item.id === progress.currentLevelId,
-    );
-    if (matchingLast) {
-      return matchingLast;
-    }
-  }
-
-  return levels[0];
-}
-
-/** Возвращает следующий по порядку этап кампании после `currentId` или `null` на финальном этапе. */
-export function getNextCampaignStage(
-  levels: readonly CampaignLevelEntry[],
-  currentId: string | null,
-): CampaignLevelEntry | null {
-  if (!currentId || levels.length === 0) {
-    return null;
-  }
-  const idx = levels.findIndex((item) => item.id === currentId);
-  if (idx < 0 || idx + 1 >= levels.length) {
-    return null;
-  }
-  return levels[idx + 1];
 }

@@ -1,11 +1,21 @@
 import { MutableRefObject, useCallback, useEffect, useMemo, useState } from 'react';
-import { GameState, LevelData, StudioMode } from '../types/game';
-import { CAMPAIGN_LEVELS, CampaignLevelEntry, cloneLevelData } from '../core';
 import {
+  CampaignLevelEntry,
   CampaignProgress,
+  GameState,
+  LevelData,
+  LevelSource,
+  StudioMode,
+} from '../types/game';
+import {
+  CAMPAIGN_LEVELS,
+  cloneLevelData,
   getNextCampaignStage,
-  markCampaignStageCompleted,
+  isCampaignStageUnlocked,
   resolveTargetCampaignStage,
+} from '../core';
+import {
+  markCampaignStageCompleted,
   saveCurrentCampaignLevel,
   startCampaignReplay,
 } from '../storage/campaignStorage';
@@ -24,7 +34,7 @@ export const CAMPAIGN_SESSION_PREFIX = 'campaign:';
 export interface UseStudioCampaignParams {
   readonly mode: StudioMode;
   readonly gameState: GameState;
-  readonly levelSource: 'local' | 'community' | 'campaign';
+  readonly levelSource: LevelSource;
   readonly playRoundSeqRef: MutableRefObject<number>;
   readonly roundVictoryRecordedRef: MutableRefObject<boolean>;
   readonly recordedTeleportStepsRef: MutableRefObject<Set<string>>;
@@ -81,6 +91,27 @@ export function useStudioCampaign({
     () => new Set(campaignProgress.completedLevelIds),
     [campaignProgress.completedLevelIds],
   );
+
+  // Множество пройденных этапов с учётом только что завершённой победы текущего раунда
+  // (нужно для мгновенного перехода по кнопке «Следующий уровень» до завершения асинхронной записи).
+  const effectiveCompletedCampaignIds = useMemo(() => {
+    const merged = new Set(campaignProgress.completedLevelIds);
+    if (
+      mode === 'PLAY' &&
+      gameState.status === 'VICTORY' &&
+      levelSource === 'campaign' &&
+      activeCampaignStageId
+    ) {
+      merged.add(activeCampaignStageId);
+    }
+    return merged;
+  }, [
+    campaignProgress.completedLevelIds,
+    mode,
+    gameState.status,
+    levelSource,
+    activeCampaignStageId,
+  ]);
 
   const nextCampaignStage = useMemo(
     () =>
@@ -195,7 +226,19 @@ export function useStudioCampaign({
     async (
       stage: CampaignLevelEntry,
       options?: { readonly startReplay?: boolean },
-    ) => {
+    ): Promise<boolean> => {
+      // Серверная/логическая защита последовательной прогрессии:
+      // открыть можно только уже пройденный этап или текущий активный этап границы.
+      if (
+        !isCampaignStageUnlocked(
+          CAMPAIGN_LEVELS,
+          stage.id,
+          effectiveCompletedCampaignIds,
+        )
+      ) {
+        return false;
+      }
+
       await flushPendingSave();
       const cloned = cloneLevelData(stage.data);
       const stageTitle = tRef.current.campaignModal.stageTitles[stage.id];
@@ -221,8 +264,14 @@ export function useStudioCampaign({
         }));
         void saveCurrentCampaignLevel(stage.id);
       }
+      return true;
     },
-    [flushPendingSave, onActivateCampaignStage, tRef],
+    [
+      effectiveCompletedCampaignIds,
+      flushPendingSave,
+      onActivateCampaignStage,
+      tRef,
+    ],
   );
 
   const handleContinueCampaign = useCallback(() => {
@@ -252,9 +301,18 @@ export function useStudioCampaign({
   }, [launchCampaignStage, onOpenCampaignModal]);
 
   const handleNextCampaignStage = useCallback(() => {
-    if (!nextCampaignStage) return;
+    if (
+      !nextCampaignStage ||
+      !isCampaignStageUnlocked(
+        CAMPAIGN_LEVELS,
+        nextCampaignStage.id,
+        effectiveCompletedCampaignIds,
+      )
+    ) {
+      return;
+    }
     void launchCampaignStage(nextCampaignStage);
-  }, [nextCampaignStage, launchCampaignStage]);
+  }, [nextCampaignStage, effectiveCompletedCampaignIds, launchCampaignStage]);
 
   const campaignStagesCount = CAMPAIGN_LEVELS.length;
   const campaignCompletedCount = useMemo(

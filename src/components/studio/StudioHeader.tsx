@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   GameState,
   LevelData,
+  SaveIndicatorState,
   SignalChannel,
   StudioMode,
 } from '../../types/game';
@@ -18,11 +19,18 @@ import {
 } from '../../theme';
 import { canUndoGame, getRemainingUndos, isUndoLimitExhausted } from '../../core';
 import { useAppPreferences } from '../../i18n';
-import { UiButton, UiChip, UiIconButton } from '../ui';
+import { UiIconButton } from '../ui';
 import {
-  FolderListIcon,
+  EditPencilIcon,
   GearIcon,
+  ImportBoxIcon,
   MenuBurgerIcon,
+  PlayTriangleIcon,
+  RestartPlayIcon,
+  SaveCopyIcon,
+  ShareBoxIcon,
+  TileGridIcon,
+  UndoStepIcon,
 } from './StudioIcons';
 
 /** Маркер карты из комьюнити в названии уровня шапки (вместо отдельного блока над полем). */
@@ -30,15 +38,15 @@ const COMMUNITY_TITLE_MARKER = '🌐';
 
 /**
  * Единые размеры верхней полосы шапки между стартовым экраном и игровой студией:
- * гарантируют одинаковую высоту, отступы, рамку и масштаб бейджа бренда без рывков при переходе.
+ * гарантируют одинаковую высоту, отступы, рамку и ровную базовую линию всех контролов.
  */
 export const APP_HEADER_METRICS = {
   minHeight: 46,
   paddingHorizontal: 10,
   paddingVertical: 7,
   borderBottomWidth: 2,
-  brandPaddingVertical: 5,
-  brandPaddingHorizontal: 7,
+  controlHeight: CONTROL_HEIGHTS.iconSm,
+  brandPaddingHorizontal: 8,
   brandFontSize: 10,
   brandLetterSpacing: 0.7,
 } as const;
@@ -53,7 +61,7 @@ export interface StudioHeaderProps {
   readonly hardcoreLimitActive: boolean;
   readonly isAtCableLimit: boolean;
   readonly activePlayChannels: Readonly<Record<SignalChannel, boolean>>;
-  readonly saveIndicator: 'IDLE' | 'SAVING' | 'SAVED';
+  readonly saveIndicator: SaveIndicatorState;
   readonly bannerMessage: string | null;
   readonly isCampaignLevel: boolean;
   readonly isCommunityLevel: boolean;
@@ -71,12 +79,12 @@ export interface StudioHeaderProps {
 }
 
 /**
- * Верхняя шапка студии Cablivery:
- * - в режиме кампании оставляет только меню `☰ CABLIVERY` и кнопку `ЭТАПЫ / STAGES`;
- * - при игре в уровень из комьюнити оставляет только `☰ CABLIVERY`, «Сохранить» и «Уровни»
- *   (без кнопок «Игра», «Импорт» и «Экспорт»);
- * - в редакторе/локальной библиотеке показывает переключатель `EDIT / PLAY`, «Уровни», «Импорт», «Экспорт»
- *   и строку телеметрии.
+ * Верхняя шапка студии Cablivery с компактными иконками единой толщины штриха:
+ * - все экшены шапки и подшапки (`EDIT / PLAY`, уровни, импорт, экспорт, сохранение,
+ *   отмена, рестарт, настройки уровня) выполнены без текстовых подписей с `aria-label` на `RU / EN`,
+ *   поэтому панель гарантированно умещается на любом экране без обрезки;
+ * - кнопка `CABLIVERY`, переключатель режимов и все иконка-кнопки выровнены по единой высоте `30px`;
+ * - при ограниченном числе отмен в углу иконки `Undo` выводится только одно число остатка (`4`).
  */
 export const StudioHeader: React.FC<StudioHeaderProps> = ({
   mode,
@@ -114,10 +122,6 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   const canUndo = canUndoGame(gameState);
   const remainingUndos = getRemainingUndos(gameState);
   const undoExhausted = isUndoLimitExhausted(gameState);
-  const undoButtonLabel =
-    remainingUndos === null
-      ? t.header.undoWithCount(gameState.history.length)
-      : t.header.undoWithRemaining(remainingUndos, gameState.maxUndos);
 
   return (
     <>
@@ -127,6 +131,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             onPress={onOpenAppMenu}
             accessibilityRole="button"
             accessibilityLabel={t.header.brandMenuA11y}
+            aria-label={t.header.brandMenuA11y}
             style={({ pressed }) => [
               styles.brandBadge,
               pressed && styles.btnPressed,
@@ -138,88 +143,101 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
           {!isCampaignLevel && !isCommunityUnsaved && (
             <View style={styles.modeSwitch}>
-              <UiChip
-                size="sm"
-                label={t.header.modeEdit}
-                active={mode === 'EDIT'}
+              <Pressable
                 onPress={() => onSwitchMode('EDIT')}
-                style={styles.modeChip}
-              />
-              <UiChip
-                size="sm"
-                label={t.header.modePlay}
-                active={mode === 'PLAY'}
+                accessibilityRole="button"
+                accessibilityLabel={t.header.modeEditA11y}
+                aria-label={t.header.modeEditA11y}
+                accessibilityState={{ selected: mode === 'EDIT' }}
+                style={({ pressed }) => [
+                  styles.modeSegment,
+                  mode === 'EDIT' && styles.modeSegmentActive,
+                  pressed && styles.btnPressed,
+                ]}
+              >
+                <EditPencilIcon
+                  color={
+                    mode === 'EDIT'
+                      ? shellTheme.accentText
+                      : shellTheme.textPrimary
+                  }
+                  size={14}
+                />
+              </Pressable>
+              <Pressable
                 onPress={() => onSwitchMode('PLAY')}
-                style={styles.modeChip}
-              />
+                accessibilityRole="button"
+                accessibilityLabel={t.header.modePlayA11y}
+                aria-label={t.header.modePlayA11y}
+                accessibilityState={{ selected: mode === 'PLAY' }}
+                style={({ pressed }) => [
+                  styles.modeSegment,
+                  mode === 'PLAY' && styles.modeSegmentActive,
+                  pressed && styles.btnPressed,
+                ]}
+              >
+                <PlayTriangleIcon
+                  color={
+                    mode === 'PLAY'
+                      ? shellTheme.accentText
+                      : shellTheme.textPrimary
+                  }
+                  size={14}
+                />
+              </Pressable>
             </View>
           )}
         </View>
 
         {isCampaignLevel ? (
           <View style={styles.topActions}>
-            <UiButton
+            <UiIconButton
               size="sm"
               variant="secondary"
               onPress={onOpenCampaignStages}
-              label={t.header.campaignStagesShort}
-              iconLeft={
-                <FolderListIcon color={shellTheme.textPrimary} size={13} />
-              }
-              style={styles.headerActionBtn}
-              textStyle={styles.headerActionText}
+              accessibilityLabel={t.header.campaignStagesShort}
+              icon={<TileGridIcon color={shellTheme.textPrimary} size={14} />}
             />
           </View>
         ) : isCommunityUnsaved ? (
           <View style={styles.topActions}>
-            <UiButton
+            <UiIconButton
               size="sm"
-              variant="primary"
+              variant="secondary"
               onPress={onSaveCommunityCopy}
-              label={t.header.saveCommunityShort}
-              style={styles.headerActionBtn}
-              textStyle={styles.headerActionText}
+              accessibilityLabel={t.header.saveCommunityShort}
+              icon={<SaveCopyIcon color={shellTheme.textPrimary} size={14} />}
             />
-            <UiButton
+            <UiIconButton
               size="sm"
               variant="secondary"
               onPress={onOpenLevelsModal}
-              label={t.header.levels}
-              iconLeft={
-                <FolderListIcon color={shellTheme.textPrimary} size={13} />
-              }
-              style={styles.headerActionBtn}
-              textStyle={styles.headerActionText}
+              accessibilityLabel={t.header.levels}
+              icon={<TileGridIcon color={shellTheme.textPrimary} size={14} />}
             />
           </View>
         ) : (
           <View style={styles.topActions}>
-            <UiButton
+            <UiIconButton
               size="sm"
               variant="secondary"
               onPress={onOpenLevelsModal}
-              label={t.header.levels}
-              iconLeft={
-                <FolderListIcon color={shellTheme.textPrimary} size={13} />
-              }
-              style={styles.headerActionBtn}
-              textStyle={styles.headerActionText}
+              accessibilityLabel={t.header.levels}
+              icon={<TileGridIcon color={shellTheme.textPrimary} size={14} />}
             />
-            <UiButton
+            <UiIconButton
               size="sm"
               variant="secondary"
               onPress={onOpenImportModal}
-              label={t.header.import}
-              style={styles.headerActionBtn}
-              textStyle={styles.headerActionText}
+              accessibilityLabel={t.header.import}
+              icon={<ImportBoxIcon color={shellTheme.textPrimary} size={14} />}
             />
-            <UiButton
+            <UiIconButton
               size="sm"
-              variant="primary"
+              variant="secondary"
               onPress={onShareLevel}
-              label={t.header.share}
-              style={styles.headerActionBtn}
-              textStyle={styles.headerActionText}
+              accessibilityLabel={t.header.share}
+              icon={<ShareBoxIcon color={shellTheme.textPrimary} size={14} />}
             />
           </View>
         )}
@@ -306,31 +324,58 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
         {mode === 'PLAY' ? (
           <View style={styles.playQuickRow}>
-            <UiButton
+            <UiIconButton
               size="sm"
-              variant={undoExhausted ? 'danger' : 'secondary'}
+              variant="secondary"
               disabled={!canUndo}
               onPress={onUndo}
-              label={undoButtonLabel}
-              style={undoExhausted ? styles.undoExhaustedBtn : undefined}
-              textStyle={undoExhausted ? styles.undoExhaustedText : undefined}
+              accessibilityLabel={t.header.undoA11y(remainingUndos)}
+              icon={
+                <UndoStepIcon
+                  color={
+                    canUndo ? shellTheme.textPrimary : shellTheme.textDisabled
+                  }
+                  size={15}
+                />
+              }
+              badge={
+                remainingUndos !== null ? (
+                  <View
+                    style={[
+                      styles.undoCornerBadge,
+                      undoExhausted && styles.undoCornerBadgeExhausted,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.undoCornerBadgeText,
+                        undoExhausted && styles.undoCornerBadgeTextExhausted,
+                      ]}
+                    >
+                      {remainingUndos}
+                    </Text>
+                  </View>
+                ) : null
+              }
             />
             <UiIconButton
               size="sm"
               variant="secondary"
               onPress={onRestart}
-              accessibilityLabel={t.playDeck.restartBtn}
-              icon={<Text style={styles.restartGlyph}>↻</Text>}
+              accessibilityLabel={t.header.restartA11y}
+              icon={
+                <RestartPlayIcon color={shellTheme.textPrimary} size={15} />
+              }
             />
           </View>
         ) : (
           <View style={styles.editSubActions}>
-            <UiButton
+            <UiIconButton
               size="sm"
               variant="secondary"
               onPress={onOpenSettingsModal}
-              label={t.header.levelParamsBtn}
-              iconLeft={<GearIcon color={shellTheme.textPrimary} size={14} />}
+              accessibilityLabel={t.header.levelParamsA11y}
+              icon={<GearIcon color={shellTheme.textPrimary} size={15} />}
             />
           </View>
         )}
@@ -363,21 +408,22 @@ function createStyles(shell: ShellTheme) {
       borderBottomWidth: APP_HEADER_METRICS.borderBottomWidth,
       borderBottomColor: shell.borderStrong,
       backgroundColor: shell.bg,
-      gap: 5,
+      gap: GAP.sm,
     },
     brandAndModeRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 5,
+      gap: GAP.sm,
     },
     brandBadge: {
+      height: APP_HEADER_METRICS.controlHeight,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
-      paddingVertical: APP_HEADER_METRICS.brandPaddingVertical,
+      justifyContent: 'center',
+      gap: GAP.tight + 1,
       paddingHorizontal: APP_HEADER_METRICS.brandPaddingHorizontal,
       backgroundColor: shell.brandBadgeBg,
-      borderWidth: 2,
+      borderWidth: BORDERS.strong,
       borderColor: shell.brandBadgeBorder,
     },
     brandBadgeText: {
@@ -385,28 +431,29 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '900',
       letterSpacing: APP_HEADER_METRICS.brandLetterSpacing,
       color: shell.brandBadgeText,
+      includeFontPadding: false,
     },
     modeSwitch: {
+      height: APP_HEADER_METRICS.controlHeight,
       flexDirection: 'row',
+      alignItems: 'stretch',
       borderWidth: BORDERS.strong,
       borderColor: shell.borderStrong,
       backgroundColor: shell.surface,
     },
-    modeChip: {
-      borderWidth: 0,
-      minHeight: CONTROL_HEIGHTS.chipSm - 2,
-      paddingHorizontal: SPACING.md,
+    modeSegment: {
+      width: APP_HEADER_METRICS.controlHeight,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: shell.surface,
+    },
+    modeSegmentActive: {
+      backgroundColor: shell.accentFill,
     },
     topActions: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: GAP.tight,
-    },
-    headerActionBtn: {
-      paddingHorizontal: SPACING.sm + 1,
-    },
-    headerActionText: {
-      textTransform: 'uppercase',
+      gap: GAP.sm,
     },
     btnPressed: {
       opacity: INTERACTION.pressedOpacity,
@@ -424,6 +471,7 @@ function createStyles(shell: ShellTheme) {
     },
     levelMetaBlock: {
       flex: 1,
+      minWidth: 0,
     },
     levelTitleText: {
       ...TYPOGRAPHY.cardTitle,
@@ -458,22 +506,36 @@ function createStyles(shell: ShellTheme) {
     playQuickRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: GAP.sm,
+      gap: GAP.md,
     },
     editSubActions: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: GAP.sm,
     },
-    undoExhaustedBtn: {
-      borderColor: shell.dangerText,
+    undoCornerBadge: {
+      minWidth: 14,
+      height: 14,
+      paddingHorizontal: 3,
+      backgroundColor: shell.accentFill,
+      borderWidth: 1,
+      borderColor: shell.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
-    undoExhaustedText: {
-      color: shell.dangerText,
+    undoCornerBadgeExhausted: {
+      backgroundColor: shell.surfaceDisabled,
+      borderColor: shell.borderDisabled,
     },
-    restartGlyph: {
-      ...TYPOGRAPHY.buttonMd,
-      color: shell.textPrimary,
+    undoCornerBadgeText: {
+      fontSize: 8.5,
+      fontWeight: '900',
+      lineHeight: 10,
+      color: shell.accentText,
+      includeFontPadding: false,
+    },
+    undoCornerBadgeTextExhausted: {
+      color: shell.textDisabled,
     },
     toastAnchor: {
       height: 0,

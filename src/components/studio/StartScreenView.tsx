@@ -15,7 +15,8 @@ import Svg, {
   Rect,
   Stop,
 } from 'react-native-svg';
-import { CampaignLevelEntry } from '../../core';
+import { CampaignLevelEntry } from '../../types/game';
+import { isCampaignStageUnlocked } from '../../core';
 import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
 import { useAppPreferences } from '../../i18n';
 import { MenuBurgerIcon } from './StudioIcons';
@@ -861,7 +862,13 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
               }
 
               const handleNodePress = () => {
-                if (isCompletedNode || node.isCompleted) {
+                if (
+                  isCampaignStageUnlocked(
+                    campaignStages,
+                    node.stage.id,
+                    completedCampaignIds,
+                  )
+                ) {
                   onPlayCampaignStage(node.stage);
                 } else {
                   onOpenCampaignStages();

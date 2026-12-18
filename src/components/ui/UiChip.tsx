@@ -18,8 +18,9 @@ import {
   TYPOGRAPHY,
 } from '../../theme';
 import { useAppPreferences } from '../../i18n';
+import { UiCompactControlSize } from './types';
 
-export type UiChipSize = 'sm' | 'md';
+export type UiChipSize = UiCompactControlSize;
 
 export interface UiChipProps {
   readonly label: string;
@@ -77,6 +78,7 @@ export const UiChip: React.FC<UiChipProps> = ({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      aria-label={accessibilityLabel ?? label}
       accessibilityState={{ disabled, selected: active }}
       style={({ pressed }) => [
         styles.base,

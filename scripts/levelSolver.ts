@@ -283,11 +283,16 @@ export function solveLevel(
       idx = states.length;
       seen.set(key, idx);
       const storedAction: GameAction =
-        action ?? {
-          type: 'PLACE_PORTAL',
-          color: portalColor as PortalColor,
-          target: { x: portalX as number, y: portalY as number },
-        };
+        action ??
+        (portalColor !== undefined &&
+        portalX !== undefined &&
+        portalY !== undefined
+          ? {
+              type: 'PLACE_PORTAL',
+              color: portalColor,
+              target: { x: portalX, y: portalY },
+            }
+          : STATIC_BASE_ACTIONS[0]);
       states.push(next);
       parents.push(head);
       nodeActions.push(storedAction);
@@ -352,7 +357,8 @@ export function solveLevel(
       stack.push(w);
     }
     while (stack.length > 0) {
-      const cur = stack.pop() as number;
+      const cur = stack.pop();
+      if (cur === undefined) break;
       for (let e = predHead[cur]; e !== -1; e = predNext[e]) {
         const p = predFrom[e];
         if (alive[p] === 0) {
@@ -388,7 +394,8 @@ export function solveLevel(
   const actions: GameAction[] = [];
   if (firstWin >= 0) {
     for (let cur = firstWin; cur > 0; cur = parents[cur]) {
-      actions.push(nodeActions[cur] as GameAction);
+      const act = nodeActions[cur];
+      if (act) actions.push(act);
     }
     actions.reverse();
   }

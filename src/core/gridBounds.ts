@@ -1,4 +1,4 @@
-import { EdgeKey, GridPos, LevelData } from '../types/game';
+import { EdgeKey, GridDimensions, GridPos, LevelData } from '../types/game';
 import {
   MAX_GRID_SIZE,
   MIN_GRID_SIZE,
@@ -9,13 +9,11 @@ import {
 import { hasTile } from './rules';
 
 /** Ограничивающий прямоугольник фактически застроенной части уровня. */
-export interface UsedLevelBounds {
+export interface UsedLevelBounds extends GridDimensions {
   readonly minX: number;
   readonly maxX: number;
   readonly minY: number;
   readonly maxY: number;
-  readonly cols: number;
-  readonly rows: number;
 }
 
 /** Запас в 1 свободную клетку для экспансии у краёв сетки при безопасной обрезке и нормализации. */
@@ -242,10 +240,7 @@ export function computeUsedLevelBounds(
  * Возвращает реальные габариты застроенной части уровня (`cols × rows`) без пустых внешних полей.
  * Для полностью пустого черновика возвращает текущий размер сетки редактора.
  */
-export function getUsedLevelDimensions(level: LevelData): {
-  readonly cols: number;
-  readonly rows: number;
-} {
+export function getUsedLevelDimensions(level: LevelData): GridDimensions {
   const bounds = computeUsedLevelBounds(level);
   if (!bounds) {
     return { cols: level.width, rows: level.height };

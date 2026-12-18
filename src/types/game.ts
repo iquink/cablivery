@@ -10,6 +10,12 @@
 /** Режим работы студии: конструктор уровня (`EDIT`) или прохождение (`PLAY`). */
 export type StudioMode = 'EDIT' | 'PLAY';
 
+/** Источник текущей загруженной сессии уровня. */
+export type LevelSource = 'local' | 'community' | 'campaign';
+
+/** Статус фонового автосохранения черновика в локальную библиотеку. */
+export type SaveIndicatorState = 'IDLE' | 'SAVING' | 'SAVED';
+
 /** Поддерживаемые языки локализации интерфейса. */
 export type AppLanguage = 'ru' | 'en';
 
@@ -63,6 +69,12 @@ export interface GridPos {
   readonly y: number;
 }
 
+/** Размеры прямоугольной сетки в клетках (`cols × rows`). */
+export interface GridDimensions {
+  readonly cols: number;
+  readonly rows: number;
+}
+
 /**
  * Канонический строковый ключ ребра между двумя соседними клетками вида `"x1,y1-x2,y2"`,
  * где первая точка лексикографически меньше либо равна второй (`makeEdgeKey`).
@@ -98,6 +110,9 @@ export interface CrateEntity {
 
 /** Тип поведения монстра-бага: патрульный (`PATROL`), охотник (`HUNTER`) или стационарный часовой (`SENTRY`). */
 export type MonsterKind = 'PATROL' | 'HUNTER' | 'SENTRY';
+
+/** Подмножество врагов с единой фронтальной атакой `ALERT → ATTACK` и устранением сбоку/сзади. */
+export type TacticalThreatKind = Exclude<MonsterKind, 'PATROL'>;
 
 /**
  * Монстр-баг:
@@ -187,7 +202,7 @@ export type DefeatReason = 'MONSTER_CAUGHT' | 'CABLE_CUT';
 /** Источник единой реакции `ALERT → ATTACK` (часовой `SENTRY` или охотник `HUNTER` на контролируемой соседней клетке). */
 export interface ThreatAttackSource {
   readonly monsterId: string;
-  readonly monsterKind: 'HUNTER' | 'SENTRY';
+  readonly monsterKind: TacticalThreatKind;
   readonly from: GridPos;
   readonly target: GridPos;
 }
@@ -197,7 +212,7 @@ export interface EliminatedMonsterInfo {
   readonly id: string;
   readonly pos: GridPos;
   readonly dir: GridDirection;
-  readonly kind: 'HUNTER' | 'SENTRY';
+  readonly kind: TacticalThreatKind;
   readonly turn: number;
 }
 
@@ -304,6 +319,28 @@ export interface StoredLevel {
   readonly data: LevelData;
 }
 
+/** Снимок текущего редактируемого черновика для отложенного автосохранения и экспорта. */
+export type LevelDraftSnapshot = Pick<StoredLevel, 'id' | 'title' | 'data'>;
+
+/** Запись одного этапа сюжетной кампании Cablivery (геометрия + локализуемый ключ). */
+export interface CampaignLevelEntry {
+  readonly id: CampaignStageId;
+  readonly order: number;
+  readonly data: LevelData;
+}
+
+/** Сохранённый прогресс последовательного прохождения сюжетной кампании. */
+export interface CampaignProgress {
+  readonly completedLevelIds: readonly string[];
+  readonly currentLevelId: string | null;
+  /**
+   * Флаг активного повторного прохождения после 100% завершения кампании («Пройти заново»):
+   * пока он `true`, стартовый экран показывает актуальный этап повторного прохождения
+   * (`01 → 02 → ... → 28`) и кнопку «Продолжить», пока финальный этап не будет пройден вновь.
+   */
+  readonly replayInProgress?: boolean;
+}
+
 /** Коды причин, по которым черновик уровня ещё нельзя запустить в режиме `PLAY`. */
 export type LevelValidationReasonCode =
   | 'NO_TILES'
@@ -327,6 +364,19 @@ export type LevelDecodeErrorCode =
   | 'INVALID_JSON'
   | 'INVALID_FORMAT'
   | 'UNSUPPORTED_VERSION';
+
+/** Код ошибки формы импорта уровня (известный код кодека либо непредвиденный сбой). */
+export type ImportDecodeErrorCode = LevelDecodeErrorCode | 'UNKNOWN';
+
+/** Общие параметры форматирования строки метаданных карточки уровня (библиотека / сообщество). */
+export interface LevelCardMetaParams {
+  readonly width: number;
+  readonly height: number;
+  readonly tilesCount: number;
+  readonly repeatersCount: number;
+  readonly maxCable: number | null;
+  readonly formattedDate: string;
+}
 
 /** Режим сортировки и фильтрации каталога уровней сообщества: «Новые», «Топ» или «Избранное». */
 export type CommunitySortMode = 'NEW' | 'TOP' | 'FAVORITES';
@@ -368,3 +418,9 @@ export interface CommunityLevel {
   readonly score: number;
   readonly createdAt: string;
 }
+
+/** Срез метаданных активного открытого уровня сообщества для обновления лайков и прохождений. */
+export type ActiveCommunityMeta = Pick<
+  CommunityLevel,
+  'id' | 'rpcId' | 'likesCount' | 'completionsCount'
+>;

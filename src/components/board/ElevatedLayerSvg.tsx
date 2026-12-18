@@ -15,6 +15,7 @@ import {
   SWISS_COLORS,
 } from '../../theme/swissTheme';
 import {
+  IsoPoint2D,
   bilerpQuad,
   clamp,
   diamondPoints,
@@ -438,9 +439,7 @@ export const ElevatedLayerSvg: React.FC<ElevatedLayerSvgProps> = ({
     const g = getCubeGeometry(crate.pos, baseStepX, hw, hh);
     const m = 0.2;
 
-    const insetQuad = (
-      quad: readonly [number, number][],
-    ): [number, number][] => {
+    const insetQuad = (quad: readonly IsoPoint2D[]): IsoPoint2D[] => {
       const [p00, p10, p11, p01] = quad;
       return [
         bilerpQuad(p00, p10, p11, p01, m, m),

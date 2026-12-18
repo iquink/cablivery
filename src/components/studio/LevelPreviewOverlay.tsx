@@ -4,7 +4,13 @@ import { LevelData } from '../../types/game';
 import { BOARD_COLORS, ShellTheme } from '../../theme';
 import { useAppPreferences } from '../../i18n';
 import { IsoLevelPreviewCanvas } from '../preview/IsoLevelPreviewCanvas';
-import { UiBadge, UiButton, UiTextInput } from '../ui';
+import {
+  CommunityLevelStats,
+  LevelCardBadge,
+  UiBadge,
+  UiButton,
+  UiTextInput,
+} from '../ui';
 import { LevelRenderErrorBoundary } from './LevelRenderErrorBoundary';
 import { ModalFrame } from './ModalShell';
 import {
@@ -13,18 +19,6 @@ import {
   HeartIcon,
   LinkShareIcon,
 } from './StudioIcons';
-
-export interface LevelPreviewBadge {
-  readonly label: string;
-  readonly variant: 'completed' | 'current' | 'error';
-}
-
-export interface LevelPreviewStats {
-  readonly likesCount: number;
-  readonly isLiked: boolean;
-  readonly completionsCount: number;
-  readonly isCompleted: boolean;
-}
 
 export interface LibraryPreviewActions {
   readonly onEdit: () => void;
@@ -40,8 +34,8 @@ export interface LevelPreviewOverlayProps {
   readonly level: LevelData | null;
   readonly levelTitle: string;
   readonly metaText: string;
-  readonly badge?: LevelPreviewBadge | null;
-  readonly communityStats?: LevelPreviewStats | null;
+  readonly badge?: LevelCardBadge | null;
+  readonly communityStats?: CommunityLevelStats | null;
   /** Полный набор действий для карты из «Моей библиотеки» (перенесены из карточки списка в превью). */
   readonly libraryActions?: LibraryPreviewActions | null;
   /** Локализованный текст ошибки, если облачный уровень не прошёл валидацию. */
@@ -313,9 +307,6 @@ export const LevelPreviewOverlay: React.FC<LevelPreviewOverlayProps> = ({
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
-    btnPressed: {
-      opacity: 0.74,
-    },
     corruptedCard: {
       padding: 14,
       borderWidth: 2,
@@ -361,25 +352,6 @@ function createStyles(shell: ShellTheme) {
       color: shell.textPrimary,
       letterSpacing: 0.3,
     },
-    badge: {
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-    },
-    badgeCompleted: {
-      backgroundColor: shell.successBadgeBg,
-    },
-    badgeCurrent: {
-      backgroundColor: BOARD_COLORS.orangePortal,
-    },
-    badgeError: {
-      backgroundColor: shell.dangerBadgeBg,
-    },
-    badgeText: {
-      fontSize: 9,
-      fontWeight: '900',
-      color: BOARD_COLORS.white,
-      letterSpacing: 0.5,
-    },
     renameRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -387,24 +359,6 @@ function createStyles(shell: ShellTheme) {
     },
     renameInput: {
       flex: 1,
-      borderWidth: 1.8,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.inputBg,
-      paddingHorizontal: 9,
-      paddingVertical: 5,
-      fontSize: 14,
-      fontWeight: '700',
-      color: shell.textPrimary,
-    },
-    renameSaveBtn: {
-      paddingHorizontal: 11,
-      paddingVertical: 7,
-      backgroundColor: shell.accentFill,
-    },
-    renameSaveText: {
-      color: shell.accentText,
-      fontSize: 11,
-      fontWeight: '900',
     },
     metaText: {
       fontSize: 11,
@@ -442,70 +396,9 @@ function createStyles(shell: ShellTheme) {
       flexDirection: 'row',
       gap: 8,
     },
-    flexAction: {
-      flex: 1,
-    },
-    playBtn: {
-      paddingVertical: 11,
-      paddingHorizontal: 10,
-      borderWidth: 2,
-      borderColor: shell.accentFill,
-      backgroundColor: shell.accentFill,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    playBtnText: {
-      fontSize: 11.5,
-      fontWeight: '900',
-      color: shell.accentText,
-      letterSpacing: 0.7,
-    },
-    secondaryBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 7,
-      paddingVertical: 10,
-      paddingHorizontal: 10,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-    },
-    secondaryBtnText: {
-      fontSize: 11,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.6,
-    },
     utilityRow: {
       flexDirection: 'row',
       gap: 7,
-    },
-    utilityBtn: {
-      flex: 1,
-      paddingVertical: 8,
-      paddingHorizontal: 6,
-      borderWidth: 1.8,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surfaceSubtle,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    utilityBtnDanger: {
-      borderColor: shell.dangerText,
-      backgroundColor: shell.dangerSurface,
-    },
-    utilityBtnText: {
-      fontSize: 10,
-      fontWeight: '800',
-      color: shell.textPrimary,
-      letterSpacing: 0.4,
-    },
-    utilityBtnDangerText: {
-      fontSize: 10,
-      fontWeight: '900',
-      color: shell.dangerText,
-      letterSpacing: 0.4,
     },
   });
 }

@@ -1,5 +1,5 @@
 import {
-  CampaignStageId,
+  CampaignLevelEntry,
   GridDirection,
   GridPos,
   LevelData,
@@ -10,15 +10,13 @@ import { areOrthogonalNeighbors, makeEdgeKey } from './grid';
 import { DEFAULT_MAX_UNDOS, hasTile, normalizeMaxUndos } from './rules';
 import { createStarterLevel } from './starterLevel';
 
-/**
- * Описание этапа сюжетной кампании (чистые доменные данные уровня).
- * Локализованные заголовки этапов хранятся централизованно в `src/i18n/translations.ts`.
- */
-export interface CampaignLevelEntry {
-  readonly id: CampaignStageId;
-  readonly order: number;
-  readonly data: LevelData;
-}
+export type { CampaignLevelEntry };
+
+const PLATE_CHAR_TO_CHANNEL: Readonly<Record<'a' | 'b' | 'c', SignalChannel>> = {
+  a: 'A',
+  b: 'B',
+  c: 'C',
+};
 
 /**
  * Компактная декларативная схема уровня кампании.
@@ -116,7 +114,7 @@ export function buildLevelFromSpec(spec: CampaignStageSpec): LevelData {
       } else if (ch === 'a' || ch === 'b' || ch === 'c') {
         pressurePlates.push({
           pos,
-          channel: ch.toUpperCase() as SignalChannel,
+          channel: PLATE_CHAR_TO_CHANNEL[ch],
         });
       } else if (MONSTER_DIRS[ch]) {
         monsters.push({

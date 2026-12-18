@@ -10,15 +10,15 @@ import {
 } from '../../theme';
 import { useAppPreferences } from '../../i18n';
 import { MiniLevelPreview } from '../preview/MiniLevelPreview';
-import { UiBadge, UiCard } from '../ui';
+import {
+  LevelCardAccentVariant,
+  LevelCardBadge,
+  UiBadge,
+  UiCard,
+} from '../ui';
 import { AlertTriangleIcon } from './StudioIcons';
 
-export type LevelCardAccentVariant = 'completed' | 'current' | 'error';
-
-export interface LevelCardBadge {
-  readonly label: string;
-  readonly variant: LevelCardAccentVariant;
-}
+export type { LevelCardAccentVariant, LevelCardBadge };
 
 export interface LevelListCardProps {
   /** Геометрия карты для миниатюры; при `null` рисуется безопасная заглушка повреждённой карты. */

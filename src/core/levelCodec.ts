@@ -682,51 +682,60 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
     }
   }
 
-  const compact = obj as unknown as CompactLevelPayload;
   const asCoordPairs = (arr: unknown): [number, number][] =>
     Array.isArray(arr)
       ? arr.filter(
           (item): item is [number, number] =>
-            Array.isArray(item) && item.length >= 2,
+            Array.isArray(item) &&
+            item.length >= 2 &&
+            typeof item[0] === 'number' &&
+            typeof item[1] === 'number',
         )
       : [];
 
+  const asSingleCoord = (val: unknown): GridPos | null =>
+    Array.isArray(val) &&
+    val.length >= 2 &&
+    typeof val[0] === 'number' &&
+    typeof val[1] === 'number'
+      ? { x: val[0], y: val[1] }
+      : null;
+
   const rawLevel: Partial<LevelData> = {
-    width: compact.w,
-    height: compact.h,
-    tiles: asCoordPairs(compact.t).map(([x, y]) => ({ x, y })),
-    edges: Array.isArray(compact.e) ? compact.e : [],
-    barriers: Array.isArray(compact.br)
-      ? compact.br
+    width: typeof obj.w === 'number' ? obj.w : undefined,
+    height: typeof obj.h === 'number' ? obj.h : undefined,
+    tiles: asCoordPairs(obj.t).map(([x, y]) => ({ x, y })),
+    edges: Array.isArray(obj.e)
+      ? obj.e.filter((item): item is string => typeof item === 'string')
+      : [],
+    barriers: Array.isArray(obj.br)
+      ? obj.br
           .filter(
             (item): item is [string, SignalChannel] =>
-              Array.isArray(item) && item.length >= 2,
+              Array.isArray(item) &&
+              item.length >= 2 &&
+              typeof item[0] === 'string' &&
+              isValidSignalChannel(item[1]),
           )
           .map(([key, channel]) => ({ key, channel }))
       : [],
-    playerStart:
-      Array.isArray(compact.p) && compact.p.length >= 2
-        ? { x: compact.p[0], y: compact.p[1] }
-        : null,
-    exitPos:
-      Array.isArray(compact.x) && compact.x.length >= 2
-        ? { x: compact.x[0], y: compact.x[1] }
-        : null,
-    exitChannel: isValidSignalChannel(compact.xc) ? compact.xc : null,
-    portalGunPos:
-      Array.isArray(compact.pg) && compact.pg.length >= 2
-        ? { x: compact.pg[0], y: compact.pg[1] }
-        : null,
-    crates: asCoordPairs(compact.c).map(([x, y], idx) => ({
+    playerStart: asSingleCoord(obj.p),
+    exitPos: asSingleCoord(obj.x),
+    exitChannel: isValidSignalChannel(obj.xc) ? obj.xc : null,
+    portalGunPos: asSingleCoord(obj.pg),
+    crates: asCoordPairs(obj.c).map(([x, y], idx) => ({
       id: `crate-${idx}-${x}-${y}`,
       pos: { x, y },
     })),
-    walls: asCoordPairs(compact.wl).map(([x, y]) => ({ x, y })),
-    monsters: Array.isArray(compact.m)
-      ? compact.m
+    walls: asCoordPairs(obj.wl).map(([x, y]) => ({ x, y })),
+    monsters: Array.isArray(obj.m)
+      ? obj.m
           .filter(
             (item): item is ShortMonsterTuple =>
-              Array.isArray(item) && item.length >= 2,
+              Array.isArray(item) &&
+              item.length >= 2 &&
+              typeof item[0] === 'number' &&
+              typeof item[1] === 'number',
           )
           .map((item, idx) => {
             const [x, y, d, k] = item;
@@ -742,27 +751,29 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
             };
           })
       : [],
-    repeaters: asCoordPairs(compact.r).map(([x, y]) => ({ x, y })),
-    spoolStands: asCoordPairs(compact.ss).map(([x, y]) => ({ x, y })),
-    pressurePlates: Array.isArray(compact.pp)
-      ? compact.pp
+    repeaters: asCoordPairs(obj.r).map(([x, y]) => ({ x, y })),
+    spoolStands: asCoordPairs(obj.ss).map(([x, y]) => ({ x, y })),
+    pressurePlates: Array.isArray(obj.pp)
+      ? obj.pp
           .filter(
             (item): item is [number, number, SignalChannel] =>
-              Array.isArray(item) && item.length >= 3,
+              Array.isArray(item) &&
+              item.length >= 3 &&
+              typeof item[0] === 'number' &&
+              typeof item[1] === 'number' &&
+              isValidSignalChannel(item[2]),
           )
           .map(([x, y, channel]) => ({ pos: { x, y }, channel }))
       : [],
-    maxCableLength: compact.mc ?? null,
-    hardcoreMode: Boolean(compact.hc),
-    unlimitedUndos: compact.uu,
-    maxUndos: compact.mu,
+    maxCableLength: typeof obj.mc === 'number' ? obj.mc : null,
+    hardcoreMode: Boolean(obj.hc),
+    unlimitedUndos: obj.uu,
+    maxUndos: obj.mu,
   };
 
   return {
     title:
-      typeof compact.n === 'string' && compact.n.trim()
-        ? compact.n.trim()
-        : undefined,
+      typeof obj.n === 'string' && obj.n.trim() ? obj.n.trim() : undefined,
     data: sanitizeLevelData(rawLevel),
   };
 }

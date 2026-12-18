@@ -1,5 +1,11 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleProp, StyleSheet, ViewStyle } from 'react-native';
+import {
+  Pressable,
+  StyleProp,
+  StyleSheet,
+  View,
+  ViewStyle,
+} from 'react-native';
 import {
   BORDERS,
   CONTROL_HEIGHTS,
@@ -8,9 +14,10 @@ import {
   ShellTheme,
 } from '../../theme';
 import { useAppPreferences } from '../../i18n';
+import { UiCompactControlSize, UiControlVariant } from './types';
 
-export type UiIconButtonVariant = 'secondary' | 'primary' | 'danger' | 'ghost';
-export type UiIconButtonSize = 'sm' | 'md';
+export type UiIconButtonVariant = UiControlVariant;
+export type UiIconButtonSize = UiCompactControlSize;
 
 export interface UiIconButtonProps {
   readonly icon: React.ReactNode;
@@ -19,11 +26,14 @@ export interface UiIconButtonProps {
   readonly variant?: UiIconButtonVariant;
   readonly size?: UiIconButtonSize;
   readonly disabled?: boolean;
+  /** Компактный угловой индикатор поверх иконки (например, остаток отмен `Undo`). */
+  readonly badge?: React.ReactNode;
   readonly style?: StyleProp<ViewStyle>;
 }
 
 /**
- * Единая квадратная иконка-кнопка (`✕`, `↻`, `⚙` и др.) с фиксированным размером и контрастной рамкой.
+ * Единая квадратная иконка-кнопка (`✕`, `Undo`, `Restart`, `⚙`, `Уровни`, `Импорт/Экспорт`)
+ * с фиксированным размером, `2px`-рамкой, общим контрактом ролей `UiButton` и поддержкой `aria-label`.
  */
 export const UiIconButton: React.FC<UiIconButtonProps> = ({
   icon,
@@ -32,6 +42,7 @@ export const UiIconButton: React.FC<UiIconButtonProps> = ({
   variant = 'secondary',
   size = 'sm',
   disabled = false,
+  badge = null,
   style,
 }) => {
   const { shellTheme } = useAppPreferences();
@@ -55,6 +66,7 @@ export const UiIconButton: React.FC<UiIconButtonProps> = ({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      aria-label={accessibilityLabel}
       accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.base,
@@ -65,6 +77,11 @@ export const UiIconButton: React.FC<UiIconButtonProps> = ({
       ]}
     >
       {icon}
+      {badge ? (
+        <View pointerEvents="none" style={styles.badgeAnchor}>
+          {badge}
+        </View>
+      ) : null}
     </Pressable>
   );
 };
@@ -72,10 +89,17 @@ export const UiIconButton: React.FC<UiIconButtonProps> = ({
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
     base: {
+      position: 'relative',
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: BORDERS.medium,
+      borderWidth: BORDERS.strong,
       borderRadius: RADII.none,
+      overflow: 'visible',
+    },
+    badgeAnchor: {
+      position: 'absolute',
+      top: -5,
+      right: -5,
     },
     pressed: {
       opacity: INTERACTION.pressedOpacity,

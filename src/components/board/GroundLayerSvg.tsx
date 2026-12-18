@@ -588,10 +588,12 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
         <G>
           {hunterChasePaths.map((path, pIdx) => {
             if (path.length < 2) return null;
-            const worldPts = path.map((pt) => {
-              const { wx, wy } = gridToWorld(pt.x, pt.y, baseStepX);
-              return [wx, wy] as [number, number];
-            });
+            const worldPts: readonly (readonly [number, number])[] = path.map(
+              (pt) => {
+                const { wx, wy } = gridToWorld(pt.x, pt.y, baseStepX);
+                return [wx, wy] as const;
+              },
+            );
             const polyStr = pointsAttr(worldPts);
             const targetPt = worldPts[worldPts.length - 1];
             return (
