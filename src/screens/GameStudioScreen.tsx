@@ -89,7 +89,7 @@ export const GameStudioScreen: React.FC = () => {
     mode: studio.mode,
     isDefeat: studio.gameState.status === 'DEFEAT',
     threatAttackSource: studio.gameState.threatAttackSource,
-    resetKey: `${studio.currentLevelId}:${studio.playRoundSeq}:${studio.gameState.turnCount}:${studio.gameState.undosUsed}`,
+    resetKey: `${studio.currentLevelId}:${studio.playRoundSeq}:${studio.gameState.turnCount}:${studio.gameState.undosUsed}:${studio.gameState.history.length}`,
   });
 
   const showOutcomeCard =

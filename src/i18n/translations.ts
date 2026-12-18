@@ -440,7 +440,7 @@ const RU_TRANSLATIONS: Translations = {
       hint: 'ТАП: ПОСТАВИТЬ / УБРАТЬ СТЕНУ (АВТОСОЕДИНЕНИЕ)',
     },
     MONSTER: {
-      label: 'Монстр',
+      label: 'Патруль',
       hint: 'ТАП: ПОСТАВИТЬ / ПОВЕРНУТЬ НА 90° · УДЕРЖАНИЕ: УБРАТЬ',
     },
     HUNTER: {
@@ -448,7 +448,7 @@ const RU_TRANSLATIONS: Translations = {
       hint: 'ТАП: ПОСТАВИТЬ / ПОВЕРНУТЬ НА 90° · УДЕРЖАНИЕ: УБРАТЬ',
     },
     SENTRY: {
-      label: 'Часовой',
+      label: 'Сторож',
       hint: 'ТАП: ПОСТАВИТЬ / ПОВЕРНУТЬ НА 90° · УДЕРЖАНИЕ: УБРАТЬ',
     },
   },
@@ -459,7 +459,7 @@ const RU_TRANSLATIONS: Translations = {
     victorySummary: (cableLength, turnCount) =>
       `Линия подключена (${cableLength} м · ${formatRussianTurns(turnCount)})`,
     defeatCableCut: 'КАБЕЛЬ ПОВРЕЖДЁН',
-    defeatMonsterCaught: 'Монстр перехватил монтажника',
+    defeatMonsterCaught: 'Патруль перехватил монтажника',
     undoBtn: 'ОТМЕНА',
     undoBtnWithRemaining: (remaining) => `ОТМЕНА · ${remaining}`,
     restartBtn: 'ЗАНОВО',
@@ -610,7 +610,7 @@ const RU_TRANSLATIONS: Translations = {
         id: 'ach-portal-logistics',
         title: 'Грузовой туннель',
         description:
-          'Переместите деревянные ящики или монстров-багов через порталы три раза',
+          'Переместите деревянные ящики или патрульных багов через порталы три раза',
         target: 3,
       },
       {
@@ -979,7 +979,7 @@ const EN_TRANSLATIONS: Translations = {
       hint: 'TAP: PLACE / REMOVE WALL (AUTO-JOINING)',
     },
     MONSTER: {
-      label: 'Monster',
+      label: 'Patrol',
       hint: 'TAP: PLACE / ROTATE 90° · LONG PRESS: REMOVE',
     },
     HUNTER: {
@@ -998,7 +998,7 @@ const EN_TRANSLATIONS: Translations = {
     victorySummary: (cableLength, turnCount) =>
       `Line connected (${cableLength} m · ${turnCount === 1 ? '1 turn' : `${turnCount} turns`})`,
     defeatCableCut: 'CABLE SEVERED',
-    defeatMonsterCaught: 'Monster intercepted the cable installer',
+    defeatMonsterCaught: 'Patrol intercepted the cable installer',
     undoBtn: 'UNDO',
     undoBtnWithRemaining: (remaining) => `UNDO · ${remaining}`,
     restartBtn: 'RESTART',

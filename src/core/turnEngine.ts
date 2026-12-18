@@ -303,8 +303,10 @@ export function createGameStateFromLevel(level: LevelData): GameState {
 /**
  * Кладёт катушку на текущую подходящую плитку поля (без требования стойки) или забирает её
  * обратно в руки при возврате на клетку с катушкой.
- * Операция не тратит ход монстров (`turnCount` не увеличивается), но записывается в `history`,
- * чтобы игрок мог полностью откатить сброс/подбор кнопкой `Undo`.
+ * Операция не тратит ход (`turnCount` не увеличивается) и не добавляет отдельных записей в `history`:
+ * - до первого движения (`turnCount === 0`) `history` остаётся пустым (кнопка `Undo` неактивна);
+ * - после движения (`turnCount > 0`) сброс/подбор привязаны к текущему ходу-движению (`MOVE`)
+ *   и откатываются вместе с ним за 1 заряд `maxUndos`.
  */
 export function toggleSpool(state: GameState): GameState {
   if (state.status !== 'PLAYING') {
@@ -316,15 +318,16 @@ export function toggleSpool(state: GameState): GameState {
       return state;
     }
 
-    const snapshot = extractSnapshot(state);
     return {
       ...state,
       hasSpool: false,
-      spoolPos: { x: state.playerPos.x, y: state.playerPos.y },
+      spoolPos: {
+        x: state.playerPos.x,
+        y: state.playerPos.y,
+      },
       threatAttackSource: null,
       lastEliminatedMonster: null,
       lastEvent: 'SPOOL_DROPPED',
-      history: [...state.history, snapshot],
     };
   }
 
@@ -332,7 +335,6 @@ export function toggleSpool(state: GameState): GameState {
     return state;
   }
 
-  const snapshot = extractSnapshot(state);
   const nextRepeaters = state.repeaters.map((r) =>
     samePos(r.pos, state.playerPos) ? { ...r, isConnected: true } : r,
   );
@@ -357,13 +359,13 @@ export function toggleSpool(state: GameState): GameState {
     threatAttackSource: null,
     lastEliminatedMonster: null,
     lastEvent: 'SPOOL_PICKED',
-    history: [...state.history, snapshot],
   };
 }
 
 /**
  * Выстрел оранжевым или синим порталом на клетку прямой видимости.
- * Сам выстрел не продвигает время для монстров, но сохраняется в `history` для `Undo`.
+ * Сам выстрел не продвигает время и не создаёт отдельных записей в `history`
+ * (порталы привязываются к текущему ходу-движению `MOVE` и не сжигают `maxUndos`).
  */
 export function placePortal(
   state: GameState,
@@ -379,7 +381,6 @@ export function placePortal(
     return state;
   }
 
-  const snapshot = extractSnapshot(state);
   const nextPortals: PortalPair =
     color === 'ORANGE'
       ? { orange: { x: target.x, y: target.y }, blue: state.portals.blue }
@@ -391,7 +392,6 @@ export function placePortal(
     threatAttackSource: null,
     lastEliminatedMonster: null,
     lastEvent: 'PORTAL_PLACED',
-    history: [...state.history, snapshot],
   };
 }
 
@@ -897,10 +897,13 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
 }
 
 /**
- * Откатывает последнее действие игрока (`MOVE`, `PLACE_PORTAL`, `TOGGLE_SPOOL`),
- * включая выход из состояния `DEFEAT` или `VICTORY`, восстанавливая верхний снимок из `history`.
- * При `unlimitedUndos === false` увеличивает монотонный счётчик `undosUsed` и блокирует откат
- * после исчерпания `maxUndos` (до перезапуска раунда `RESTART`).
+ * Turn-anchored `Undo`: откатывает последний ход-движение `MOVE` вместе со всеми привязанными
+ * к нему побочными действиями (катушка, порталы), включая выход из `DEFEAT` или `VICTORY`,
+ * восстанавливая верхний якорь из `history`.
+ *
+ * - Стек `history` пополняется строго при `MOVE` (`history.length === turnCount`), поэтому
+ *   до первого движения `Undo` недоступен, а каждый откат списывает ровно 1 заряд `undosUsed`.
+ * - Всегда сбрасывает `threatAttackSource` и `lastEliminatedMonster`.
  */
 export function undoGame(state: GameState): GameState {
   if (!canUndoGame(state)) {

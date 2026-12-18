@@ -425,7 +425,11 @@ export function isUndoLimitExhausted(
 
 /**
  * Единая проверка доступности отката хода `Undo`:
- * требуется непустая история и не исчерпанный лимит попыток (если `unlimitedUndos === false`).
+ * - требуется хотя бы одно совершённое движение (`history.length > 0`);
+ * - при `unlimitedUndos === false` требуется остаток попыток `undosUsed < maxUndos`.
+ *
+ * До первого движения `MOVE` стек `history` пуст, поэтому кнопка `Undo` остаётся неактивной
+ * и не создаёт «пустой» откат после сброса катушки.
  */
 export function canUndoGame(
   state: Pick<GameState, 'history' | 'unlimitedUndos' | 'maxUndos' | 'undosUsed'>,

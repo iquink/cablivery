@@ -945,10 +945,12 @@ function verifyReplayAndUndo(
     return `превышена смета кабеля (${finalState.cableLength} > ${finalState.maxCableLength})`;
   }
 
-  // 1) Проверка реального лимита отмен раунда (если на уровне задан конечный `maxUndos`)
+  // 1) Проверка реального лимита отмен раунда (если на уровне задан конечный `maxUndos`).
+  //    В turn-anchored Undo каждый заряд `maxUndos` списывается за откат хода-движения (`turnCount`),
+  //    а побочные действия с катушкой/порталами не создают отдельных списаний.
   if (!level.unlimitedUndos) {
     let limitedState = finalState;
-    const expectedAllowed = Math.min(level.maxUndos, actions.length);
+    const expectedAllowed = Math.min(level.maxUndos, finalState.turnCount);
     for (let i = 0; i < expectedAllowed; i += 1) {
       if (!canUndoGame(limitedState)) {
         return `лимит Undo заблокировался раньше времени на шаге ${i}/${expectedAllowed}`;
@@ -959,7 +961,7 @@ function verifyReplayAndUndo(
       }
       limitedState = nextUndone;
     }
-    if (actions.length > level.maxUndos) {
+    if (finalState.turnCount > level.maxUndos) {
       if (
         getRemainingUndos(limitedState) !== 0 ||
         !isUndoLimitExhausted(limitedState) ||
@@ -971,16 +973,33 @@ function verifyReplayAndUndo(
     }
   }
 
-  // 2) Проверка полной изоляции снимков `history` по всей длине победного решения
+  // 2) Проверка полной изоляции снимков `history` по всей длине победного решения.
+  //    Так как до первого `MOVE` стек `history` пуст (сброс катушки на старте не создаёт шаг Undo),
+  //    полный откат всех движений возвращает состояние перед первым `MOVE`.
   const unlimitedFinal = level.unlimitedUndos
     ? finalState
     : replay({ ...level, unlimitedUndos: true }, actions);
+  const firstMoveIdx = actions.findIndex((a) => a.type === 'MOVE');
+  const expectedRollbackKey =
+    firstMoveIdx > 0
+      ? stateKey(replay(level, actions.slice(0, firstMoveIdx)))
+      : initialKey;
   let rolledBack = unlimitedFinal;
-  for (let i = 0; i < actions.length; i += 1) {
+  const totalAnchors = unlimitedFinal.history.length;
+  if (totalAnchors !== unlimitedFinal.turnCount) {
+    return `ожидалось history.length=${unlimitedFinal.turnCount} по числу MOVE, получено ${totalAnchors}`;
+  }
+  for (let i = 0; i < totalAnchors; i += 1) {
     rolledBack = undoGame(rolledBack);
   }
-  if (rolledBack.history.length !== 0 || stateKey(rolledBack) !== initialKey) {
-    return 'полный откат undoGame не восстановил исходное состояние раунда';
+  if (
+    rolledBack.history.length !== 0 ||
+    stateKey(rolledBack) !== expectedRollbackKey
+  ) {
+    return 'полный откат undoGame не восстановил состояние перед первым движением раунда';
+  }
+  if (rolledBack.undosUsed !== unlimitedFinal.turnCount) {
+    return `ожидалось списание undosUsed=${unlimitedFinal.turnCount} по числу MOVE, получено ${rolledBack.undosUsed}`;
   }
 
   return null;
@@ -1414,11 +1433,11 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
       check(
         samePos(afterMove.playerPos, { x: 1, y: 0 }) &&
-          afterMove.cableLength === 1 &&
-          afterMove.cablePath.length === 1 &&
-          afterMove.portals.orange === null &&
-          afterMove.portals.blue === null &&
-          stateKey(undone) === placedKey,
+        afterMove.cableLength === 1 &&
+        afterMove.cablePath.length === 1 &&
+        afterMove.portals.orange === null &&
+        afterMove.portals.blue === null &&
+        stateKey(undone) === placedKey,
         `непарный ${color}-портал закрывается при шаге игрока с катушкой и откатывается через Undo`,
       );
     }
@@ -1441,11 +1460,11 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       !afterMove.hasSpool &&
-        samePos(afterMove.playerPos, { x: 1, y: 0 }) &&
-        afterMove.cableLength === 0 &&
-        afterMove.portals.orange === null &&
-        afterMove.portals.blue === null &&
-        stateKey(undone) === placedKey,
+      samePos(afterMove.playerPos, { x: 1, y: 0 }) &&
+      afterMove.cableLength === 0 &&
+      afterMove.portals.orange === null &&
+      afterMove.portals.blue === null &&
+      stateKey(undone) === placedKey,
       'непарный портал закрывается при шаге игрока без катушки и откатывается через Undo',
     );
   }
@@ -1471,10 +1490,10 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       afterPush.lastEvent === 'PUSHED_CRATE' &&
-        samePos(afterPush.crates[0].pos, { x: 2, y: 1 }) &&
-        afterPush.portals.orange === null &&
-        afterPush.portals.blue === null &&
-        stateKey(undone) === beforePushKey,
+      samePos(afterPush.crates[0].pos, { x: 2, y: 1 }) &&
+      afterPush.portals.orange === null &&
+      afterPush.portals.blue === null &&
+      stateKey(undone) === beforePushKey,
       'непарный портал закрывается при сдвиге ящика на его клетку и откатывается через Undo',
     );
   }
@@ -1495,11 +1514,11 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       afterStep.status === 'PLAYING' &&
-        samePos(afterStep.monsters[0].pos, { x: 2, y: 1 }) &&
-        afterStep.monsters[0].dir === 'UP_RIGHT' &&
-        afterStep.portals.orange === null &&
-        afterStep.portals.blue === null &&
-        stateKey(undone) === beforeBugStepKey,
+      samePos(afterStep.monsters[0].pos, { x: 2, y: 1 }) &&
+      afterStep.monsters[0].dir === 'UP_RIGHT' &&
+      afterStep.portals.orange === null &&
+      afterStep.portals.blue === null &&
+      stateKey(undone) === beforeBugStepKey,
       'непарный портал закрывается при заходе монстра-бага и откатывается через Undo',
     );
   }
@@ -1521,12 +1540,12 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       afterJump.lastEvent === 'TELEPORTED_PLAYER' &&
-        samePos(afterJump.playerPos, { x: 3, y: 0 }) &&
-        afterJump.cableLength === 2 &&
-        afterJump.cableJacks.length === 2 &&
-        afterJump.portals.orange === null &&
-        afterJump.portals.blue === null &&
-        stateKey(undoneJump) === beforeJumpKey,
+      samePos(afterJump.playerPos, { x: 3, y: 0 }) &&
+      afterJump.cableLength === 2 &&
+      afterJump.cableJacks.length === 2 &&
+      afterJump.portals.orange === null &&
+      afterJump.portals.blue === null &&
+      stateKey(undoneJump) === beforeJumpKey,
       'парные порталы телепортируют игрока с катушкой (+1 м, муфты) и откатываются через Undo',
     );
 
@@ -1551,10 +1570,10 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       afterCrateJump.lastEvent === 'TELEPORTED_CRATE' &&
-        samePos(afterCrateJump.crates[0].pos, { x: 3, y: 0 }) &&
-        afterCrateJump.portals.orange === null &&
-        afterCrateJump.portals.blue === null &&
-        stateKey(undoneCrateJump) === beforeCrateJumpKey,
+      samePos(afterCrateJump.crates[0].pos, { x: 3, y: 0 }) &&
+      afterCrateJump.portals.orange === null &&
+      afterCrateJump.portals.blue === null &&
+      stateKey(undoneCrateJump) === beforeCrateJumpKey,
       'парные порталы телепортируют ящик и откатываются через Undo',
     );
 
@@ -1574,10 +1593,10 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       afterBugJump.status === 'PLAYING' &&
-        samePos(afterBugJump.monsters[0].pos, { x: 0, y: 0 }) &&
-        afterBugJump.portals.orange === null &&
-        afterBugJump.portals.blue === null &&
-        stateKey(undoneBugJump) === beforeBugJumpKey,
+      samePos(afterBugJump.monsters[0].pos, { x: 0, y: 0 }) &&
+      afterBugJump.portals.orange === null &&
+      afterBugJump.portals.blue === null &&
+      stateKey(undoneBugJump) === beforeBugJumpKey,
       'парные порталы телепортируют монстра-бага и откатываются через Undo',
     );
   }
@@ -1596,11 +1615,11 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     const b2 = movePlayer(b1, 'DOWN_RIGHT');
     check(
       b1.status === 'PLAYING' &&
-        samePos(b1.monsters[0].pos, { x: 1, y: 1 }) &&
-        b1.monsters[0].dir === 'UP_LEFT' &&
-        samePos(b2.monsters[0].pos, { x: 0, y: 1 }) &&
-        b2.monsters[0].dir === 'UP_LEFT' &&
-        stateKey(undoGame(undoGame(b2))) === stateKey(b0),
+      samePos(b1.monsters[0].pos, { x: 1, y: 1 }) &&
+      b1.monsters[0].dir === 'UP_LEFT' &&
+      samePos(b2.monsters[0].pos, { x: 0, y: 1 }) &&
+      b2.monsters[0].dir === 'UP_LEFT' &&
+      stateKey(undoGame(undoGame(b2))) === stateKey(b0),
       'баг разворачивается на 180° перед препятствием и продолжает патруль (Undo обратим)',
     );
 
@@ -1615,10 +1634,10 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     const cUndone = undoGame(c1);
     check(
       c1.status === 'DEFEAT' &&
-        c1.defeatReason === 'CABLE_CUT' &&
-        cUndone.status === 'PLAYING' &&
-        cUndone.defeatReason === null &&
-        stateKey(cUndone) === stateKey(c0),
+      c1.defeatReason === 'CABLE_CUT' &&
+      cUndone.status === 'PLAYING' &&
+      cUndone.defeatReason === null &&
+      stateKey(cUndone) === stateKey(c0),
       'баг перекусывает наземный кабель (DEFEAT/CABLE_CUT) с чистым возвратом через Undo',
     );
 
@@ -1633,10 +1652,10 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     const mUndone = undoGame(m1);
     check(
       m1.status === 'DEFEAT' &&
-        m1.defeatReason === 'MONSTER_CAUGHT' &&
-        mUndone.status === 'PLAYING' &&
-        mUndone.defeatReason === null &&
-        stateKey(mUndone) === stateKey(m0),
+      m1.defeatReason === 'MONSTER_CAUGHT' &&
+      mUndone.status === 'PLAYING' &&
+      mUndone.defeatReason === null &&
+      stateKey(mUndone) === stateKey(m0),
       'перехват игрока багом (DEFEAT/MONSTER_CAUGHT) чисто откатывается через Undo',
     );
 
@@ -1656,11 +1675,11 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     const undoneJackCut = undoGame(afterJackCut);
     check(
       jSt.status === 'PLAYING' &&
-        afterJackCut.status === 'DEFEAT' &&
-        afterJackCut.defeatReason === 'CABLE_CUT' &&
-        undoneJackCut.status === 'PLAYING' &&
-        undoneJackCut.defeatReason === null &&
-        stateKey(undoneJackCut) === beforeJackCutKey,
+      afterJackCut.status === 'DEFEAT' &&
+      afterJackCut.defeatReason === 'CABLE_CUT' &&
+      undoneJackCut.status === 'PLAYING' &&
+      undoneJackCut.defeatReason === null &&
+      stateKey(undoneJackCut) === beforeJackCutKey,
       'баг перекусывает кабельную муфту (cableJacks -> DEFEAT/CABLE_CUT) с чистым Undo',
     );
   }
@@ -1672,24 +1691,32 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       exitPos: { x: 3, y: 1 },
       spoolStands: [],
     });
-    let st = createGameStateFromLevel(freeDropLvl);
-    st = movePlayer(st, 'DOWN_RIGHT'); // (0,0) -> (1,0), кабель 1 м
-    const beforeDropKey = stateKey(st);
-    const dropped = toggleSpool(st);
-    const walkedOverCable = movePlayer(dropped, 'UP_LEFT'); // (1,0) -> (0,0) поверх кабеля налегке
-    const returned = movePlayer(walkedOverCable, 'DOWN_RIGHT'); // обратно на (1,0)
-    const picked = toggleSpool(returned);
-    const undoneToBeforeDrop = undoGame(undoGame(undoGame(undoGame(picked))));
+    const st0 = createGameStateFromLevel(freeDropLvl);
+    const st1 = movePlayer(st0, 'DOWN_RIGHT'); // Ход 1: (0,0) -> (1,0), кабель 1 м
+    const dropped = toggleSpool(st1); // побочное действие Хода 1
+    const walkedOverCable = movePlayer(dropped, 'UP_LEFT'); // Ход 2: (1,0) -> (0,0) поверх кабеля налегке
+    const returned = movePlayer(walkedOverCable, 'DOWN_RIGHT'); // Ход 3: обратно на (1,0)
+    const picked = toggleSpool(returned); // побочное действие Хода 3
+    // Turn-anchored Undo:
+    // 1-я отмена: Ход 3 + подбор катушки -> конец Хода 2 (walkedOverCable)
+    // 2-я отмена: Ход 2 -> конец Хода 1 (dropped)
+    // 3-я отмена: Ход 1 + сброс катушки -> старт (st0)
+    const u1 = undoGame(picked);
+    const u2 = undoGame(u1);
+    const u3 = undoGame(u2);
 
     check(
       !dropped.hasSpool &&
-        samePos(dropped.spoolPos, { x: 1, y: 0 }) &&
-        samePos(walkedOverCable.playerPos, { x: 0, y: 0 }) &&
-        walkedOverCable.cableLength === 1 &&
-        picked.hasSpool &&
-        picked.spoolPos === null &&
-        stateKey(undoneToBeforeDrop) === beforeDropKey,
-      'катушка свободно сбрасывается и подбирается на обычной плитке без стойки (Undo обратим)',
+      samePos(dropped.spoolPos, { x: 1, y: 0 }) &&
+      samePos(walkedOverCable.playerPos, { x: 0, y: 0 }) &&
+      walkedOverCable.cableLength === 1 &&
+      picked.hasSpool &&
+      picked.spoolPos === null &&
+      picked.history.length === 3 &&
+      stateKey(u1) === stateKey(walkedOverCable) &&
+      stateKey(u2) === stateKey(dropped) &&
+      stateKey(u3) === stateKey(st0),
+      'катушка свободно сбрасывается и подбирается на обычной плитке без стойки (turn-anchored Undo обратим)',
     );
 
     // Старый код с полем `ss` (устаревшие стойки) декодируется безопасно и не блокирует ящик и порталы
@@ -1715,8 +1742,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     const legPortal = placePortal(legPickedGun, 'ORANGE', { x: 2, y: 1 });
     check(
       legacyDecoded.data.spoolStands.length === 2 &&
-        samePos(legPushed.crates[0].pos, { x: 2, y: 0 }) &&
-        samePos(legPortal.portals.orange, { x: 2, y: 1 }),
+      samePos(legPushed.crates[0].pos, { x: 2, y: 0 }) &&
+      samePos(legPortal.portals.orange, { x: 2, y: 1 }),
       'устаревшие коды со стойками (`ss`) декодируются без падений и не блокируют ящики и порталы',
     );
   }
@@ -1739,15 +1766,15 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       r1.lastEvent === 'PUSHED_CRATE' &&
-        samePos(r1.crates[0].pos, { x: 2, y: 0 }) &&
-        !r1.repeaters[0].isConnected &&
-        r2.lastEvent === 'PUSHED_CRATE' &&
-        samePos(r2.crates[0].pos, { x: 3, y: 0 }) &&
-        samePos(r2.playerPos, { x: 2, y: 0 }) &&
-        r2.repeaters[0].isConnected &&
-        !rUndone1.repeaters[0].isConnected &&
-        samePos(rUndone1.crates[0].pos, { x: 2, y: 0 }) &&
-        stateKey(rUndone0) === stateKey(r0),
+      samePos(r1.crates[0].pos, { x: 2, y: 0 }) &&
+      !r1.repeaters[0].isConnected &&
+      r2.lastEvent === 'PUSHED_CRATE' &&
+      samePos(r2.crates[0].pos, { x: 3, y: 0 }) &&
+      samePos(r2.playerPos, { x: 2, y: 0 }) &&
+      r2.repeaters[0].isConnected &&
+      !rUndone1.repeaters[0].isConnected &&
+      samePos(rUndone1.crates[0].pos, { x: 2, y: 0 }) &&
+      stateKey(rUndone0) === stateKey(r0),
       'ящик проходит сквозь репитер без ложного подключения; игрок с катушкой запитывает его; Undo обратим',
     );
 
@@ -1780,9 +1807,9 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     const overlapDecoded = decodeLevel(encodeLevel(startOverlapLvl, 'Overlap'));
     check(
       overlapDecoded.data.crates.length === 1 &&
-        overlapDecoded.data.repeaters.length === 1 &&
-        samePos(overlapDecoded.data.crates[0].pos, { x: 2, y: 0 }) &&
-        samePos(overlapDecoded.data.repeaters[0], { x: 2, y: 0 }),
+      overlapDecoded.data.repeaters.length === 1 &&
+      samePos(overlapDecoded.data.crates[0].pos, { x: 2, y: 0 }) &&
+      samePos(overlapDecoded.data.repeaters[0], { x: 2, y: 0 }),
       'encodeLevel -> decodeLevel сохраняет ящик поверх репитера без потерь',
     );
   }
@@ -1822,18 +1849,18 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       MAX_GRID_SIZE === 20 &&
-        expanded.level.width === 20 &&
-        expanded.level.height === 20 &&
-        capped.level.width === 20 &&
-        capped.level.height === 20 &&
-        resized20.width === 20 &&
-        resized20.height === 20 &&
-        croppedSparse.width === 2 &&
-        croppedSparse.height === 2 &&
-        denseDecoded.data.width === 20 &&
-        denseDecoded.data.height === 20 &&
-        denseDecoded.data.tiles.length === 400 &&
-        denseDecoded.data.edges.length === 760,
+      expanded.level.width === 20 &&
+      expanded.level.height === 20 &&
+      capped.level.width === 20 &&
+      capped.level.height === 20 &&
+      resized20.width === 20 &&
+      resized20.height === 20 &&
+      croppedSparse.width === 2 &&
+      croppedSparse.height === 2 &&
+      denseDecoded.data.width === 20 &&
+      denseDecoded.data.height === 20 &&
+      denseDecoded.data.tiles.length === 400 &&
+      denseDecoded.data.edges.length === 760,
       'сетка 20×20: авторасширение, зажим MAX_GRID_SIZE=20, обрезка границ и кодек 400 плиток / 760 рёбер OK',
     );
   }
@@ -1877,30 +1904,30 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       safeMin.minCols === 6 &&
-        safeMin.minRows === 4 &&
-        normalized.width === 6 &&
-        normalized.height === 4 &&
-        normBounds !== null &&
-        normBounds.minX === 1 &&
-        normBounds.maxX === 4 &&
-        normBounds.minY === 1 &&
-        normBounds.maxY === 2 &&
-        normalizedAgain.width === normalized.width &&
-        normalizedAgain.height === normalized.height &&
-        samePos(normalized.playerStart, { x: 1, y: 1 }) &&
-        samePos(normalized.exitPos, { x: 4, y: 2 }) &&
-        normalized.barriers.length === 1 &&
-        normalized.barriers[0].key === makeEdgeKey({ x: 3, y: 1 }, { x: 3, y: 2 }) &&
-        safeShrunk.width === 6 &&
-        safeShrunk.height === 4 &&
-        safeShrunkBounds !== null &&
-        safeShrunkBounds.maxX <= safeShrunk.width - 2 &&
-        safeShrunkBounds.maxY <= safeShrunk.height - 2 &&
-        forceCropped.width === 4 &&
-        forceCropped.height === 4 &&
-        roundtrip.data.width === 6 &&
-        roundtrip.data.height === 4 &&
-        roundtrip.data.tiles.length === 5,
+      safeMin.minRows === 4 &&
+      normalized.width === 6 &&
+      normalized.height === 4 &&
+      normBounds !== null &&
+      normBounds.minX === 1 &&
+      normBounds.maxX === 4 &&
+      normBounds.minY === 1 &&
+      normBounds.maxY === 2 &&
+      normalizedAgain.width === normalized.width &&
+      normalizedAgain.height === normalized.height &&
+      samePos(normalized.playerStart, { x: 1, y: 1 }) &&
+      samePos(normalized.exitPos, { x: 4, y: 2 }) &&
+      normalized.barriers.length === 1 &&
+      normalized.barriers[0].key === makeEdgeKey({ x: 3, y: 1 }, { x: 3, y: 2 }) &&
+      safeShrunk.width === 6 &&
+      safeShrunk.height === 4 &&
+      safeShrunkBounds !== null &&
+      safeShrunkBounds.maxX <= safeShrunk.width - 2 &&
+      safeShrunkBounds.maxY <= safeShrunk.height - 2 &&
+      forceCropped.width === 4 &&
+      forceCropped.height === 4 &&
+      roundtrip.data.width === 6 &&
+      roundtrip.data.height === 4 &&
+      roundtrip.data.tiles.length === 5,
       'общая нормализация и безопасная обрезка (+1 на всех краях, сдвиг координат, идемпотентность и кодек OK)',
     );
   }
@@ -2159,8 +2186,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     const s2 = movePlayer(s1, 'DOWN_RIGHT'); // (2,0) через барьер A на выход с exitChannel='A'
     check(
       activeWithOneOfTwo &&
-        s2.status === 'VICTORY' &&
-        samePos(s2.playerPos, { x: 2, y: 0 }),
+      s2.status === 'VICTORY' &&
+      samePos(s2.playerPos, { x: 2, y: 0 }),
       'логика ИЛИ для кнопок: 1 нажатая из 2 кнопок канала A открывает барьер A и выход EXIT',
     );
   }
@@ -2548,21 +2575,21 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       codecOk &&
-        editorOk &&
-        singleDirOk &&
-        calmAt4 &&
-        calmAt3 &&
-        alertedWithoutStep &&
-        pathOk &&
-        caughtOk &&
-        undoOk &&
-        ringFollowOk &&
-        playerTeleportTrailOk &&
-        directDetectOk &&
-        blockedByCrateOk &&
-        hunterCutsCableOk &&
-        hunterCutUndoOk &&
-        hunterTeleportOk,
+      editorOk &&
+      singleDirOk &&
+      calmAt4 &&
+      calmAt3 &&
+      alertedWithoutStep &&
+      pathOk &&
+      caughtOk &&
+      undoOk &&
+      ringFollowOk &&
+      playerTeleportTrailOk &&
+      directDetectOk &&
+      blockedByCrateOk &&
+      hunterCutsCableOk &&
+      hunterCutUndoOk &&
+      hunterTeleportOk,
       'баг-охотник (HUNTER): однонаправленная слежка, активация без мгновенного шага, следование по следу (кольцо/телепорт), кодек, поворот в редакторе и Undo OK',
     );
   }
@@ -3035,11 +3062,11 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       editAndCodecOk &&
-        !emergedWhileCovered &&
-        pushedOffActivatedExitOk &&
-        orderBOk &&
-        pushWithSpoolOk &&
-        lockedStillWalksInOk,
+      !emergedWhileCovered &&
+      pushedOffActivatedExitOk &&
+      orderBOk &&
+      pushWithSpoolOk &&
+      lockedStillWalksInOk,
       'ящик поверх EXIT в EDIT/кодеке: сдвиг с активированного EXIT оставляет игрока перед сервером и сразу поднимает сервер (+ Undo OK)',
     );
   }
@@ -3093,15 +3120,16 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       }).reasonCode === 'INVALID_MAX_UNDOS';
 
     // Раунд с maxUndos=2: 1-й ход ведёт в DEFEAT (CABLE_CUT), откат #1 возвращает в игру,
-    // делаем 2 шага вперёд (счётчик undosUsed не сбрасывается!), откат #2 исчерпывает лимит,
-    // попытка #3 блокируется, а RESTART сбрасывает undosUsed в 0.
+    // делаем сброс катушки до первого движения + 2 хода вперёд (undosUsed не сбрасывается!),
+    // откат #2 исчерпывает лимит, попытка #3 на move-якоре блокируется, а RESTART сбрасывает undosUsed в 0.
     const u0 = createGameStateFromLevel(decodedLimited);
     const uDefeat = movePlayer(u0, 'DOWN_RIGHT'); // кабель на (0,0)-(1,0), баг с (0,1) шагает на (0,0) -> CABLE_CUT
     const uAfter1 = undoGame(uDefeat); // откат #1 (осталось 1)
-    const uDrop = toggleSpool(uAfter1); // сбрасываем катушку — undosUsed остаётся 1!
-    const uStep = movePlayer(uDrop, 'DOWN_RIGHT');
-    const uAfter2 = undoGame(uStep); // откат #2 (осталось 0)
-    const uBlocked3 = undoGame(uAfter2); // откат #3 запрещён, несмотря на непустую history
+    const uDrop = toggleSpool(uAfter1); // сбрасываем катушку на turn=0 — undosUsed остаётся 1!
+    const uStep1 = movePlayer(uDrop, 'DOWN_RIGHT'); // Ход 1
+    const uStep2 = movePlayer(uStep1, 'DOWN_RIGHT'); // Ход 2
+    const uAfter2 = undoGame(uStep2); // откат #2 (осталось 0, turnCount=1)
+    const uBlocked3 = undoGame(uAfter2); // откат #3 (move-якорь) запрещён, несмотря на непустую history
     const uRestarted = createGameStateFromLevel(decodedLimited);
 
     const limitedRoundOk =
@@ -3112,7 +3140,7 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       uAfter1.status === 'PLAYING' &&
       uAfter1.undosUsed === 1 &&
       getRemainingUndos(uAfter1) === 1 &&
-      uStep.undosUsed === 1 &&
+      uStep2.undosUsed === 1 &&
       uAfter2.undosUsed === 2 &&
       getRemainingUndos(uAfter2) === 0 &&
       isUndoLimitExhausted(uAfter2) &&
@@ -3122,15 +3150,21 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       uRestarted.undosUsed === 0 &&
       getRemainingUndos(uRestarted) === 2;
 
-    // Лимит 0 отмен запрещает даже первый откат
+    // Лимит 0 отмен запрещает откат движения MOVE, а сброс катушки до первого движения не активирует Undo
     const zeroUndoLvl = buildRectTestLevel(3, 1, {
       playerStart: { x: 0, y: 0 },
       exitPos: { x: 2, y: 0 },
       unlimitedUndos: false,
       maxUndos: 0,
     });
-    const z1 = movePlayer(createGameStateFromLevel(zeroUndoLvl), 'DOWN_RIGHT');
+    const z0 = createGameStateFromLevel(zeroUndoLvl);
+    const zDrop = toggleSpool(z0);
+    const z1 = movePlayer(z0, 'DOWN_RIGHT');
     const zeroUndoOk =
+      zDrop.history.length === 0 &&
+      !canUndoGame(zDrop) &&
+      undoGame(zDrop) === zDrop &&
+      zDrop.undosUsed === 0 &&
       getRemainingUndos(z1) === 0 &&
       isUndoLimitExhausted(z1) &&
       !canUndoGame(z1) &&
@@ -3138,10 +3172,10 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       codecRoundtripOk &&
-        rejectsV1 &&
-        editorUndoOk &&
-        limitedRoundOk &&
-        zeroUndoOk,
+      rejectsV1 &&
+      editorUndoOk &&
+      limitedRoundOk &&
+      zeroUndoOk,
       'лимит отмен ходов (unlimitedUndos / maxUndos): кодек v2, отклонение v1, редактор, монотонный undosUsed, лимит 0 и сброс на RESTART OK',
     );
   }
@@ -3224,13 +3258,13 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       sentryCodecOk &&
-        placedSentryOk &&
-        rotatedSentryOk &&
-        sentryStationaryOk &&
-        sentryAttackOk &&
-        sentryUndoOk &&
-        sentrySideElimOk &&
-        sentryElimUndoOk,
+      placedSentryOk &&
+      rotatedSentryOk &&
+      sentryStationaryOk &&
+      sentryAttackOk &&
+      sentryUndoOk &&
+      sentrySideElimOk &&
+      sentryElimUndoOk,
       'часовой (SENTRY): неподвижность, единая атака ALERT -> ATTACK на соседней клетке, уничтожение сбоку/сзади, кодек v2, редактор и Undo OK',
     );
   }
@@ -3291,10 +3325,10 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     check(
       hunterAdjacentAttackOk &&
-        hunterAdjacentUndoOk &&
-        hunterDist2CalmChaseOk &&
-        hunterFlankElimOk &&
-        hunterFlankUndoOk,
+      hunterAdjacentUndoOk &&
+      hunterDist2CalmChaseOk &&
+      hunterFlankElimOk &&
+      hunterFlankUndoOk,
       'охотник (HUNTER): единая атака ALERT -> ATTACK на dist=1, активация без шага на dist=2, уничтожение сбоку/сзади и Undo OK',
     );
   }
@@ -3336,9 +3370,9 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       isCampaignStageUnlocked(CAMPAIGN_LEVELS, 'campaign-04', midCompleted) &&
       !isCampaignStageUnlocked(CAMPAIGN_LEVELS, 'campaign-05', midCompleted) &&
       getCampaignStageAccess(CAMPAIGN_LEVELS, 'campaign-05', midCompleted) ===
-        'LOCKED_NEXT' &&
+      'LOCKED_NEXT' &&
       getCampaignStageAccess(CAMPAIGN_LEVELS, 'campaign-06', midCompleted) ===
-        'LOCKED' &&
+      'LOCKED' &&
       visMid.length === 5 &&
       lockedCountMid === 1 &&
       visMid[4].stage.id === 'campaign-05' &&
@@ -3365,6 +3399,186 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     check(
       freshOk && midOk && tailOk,
       'прогрессия кампании (GO): последовательная разблокировка, ровно одна блюр-карточка следующего этапа и защита от обхода OK',
+    );
+  }
+
+  // 32) Turn-anchored Undo: выкладка катушки до первого MOVE не активирует Undo,
+  //     3-ходовой каскадный откат, списание 1 заряда maxUndos за ход, целостность состояния
+  //     и единая локализованная тройка «Патруль / Охотник / Сторож» (Patrol / Hunter / Sentry).
+  {
+    // 32a. До первого движения (turnCount === 0) выкладка/подбор катушки и порталы не создают шагов в history
+    //      и оставляют кнопку Undo неактивной без списания maxUndos.
+    const preMoveLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      portalGunPos: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 1 },
+      unlimitedUndos: false,
+      maxUndos: 3,
+    });
+    const pm0 = createGameStateFromLevel(preMoveLvl);
+    const pmDrop = toggleSpool(pm0);
+    const pmPickBack = toggleSpool(pmDrop);
+    const pmO1 = placePortal(pmDrop, 'ORANGE', { x: 1, y: 0 });
+    const pmO2 = placePortal(pmO1, 'ORANGE', { x: 2, y: 0 }); // перенос портала
+    const pmB1 = placePortal(pmO2, 'BLUE', { x: 3, y: 0 });
+    const preMoveOk =
+      pmDrop.history.length === 0 &&
+      !canUndoGame(pmDrop) &&
+      undoGame(pmDrop) === pmDrop &&
+      pmDrop.undosUsed === 0 &&
+      getRemainingUndos(pmDrop) === 3 &&
+      pmPickBack.history.length === 0 &&
+      !canUndoGame(pmPickBack) &&
+      pmO1.history.length === 0 &&
+      pmO2.history.length === 0 &&
+      pmB1.history.length === 0 &&
+      !canUndoGame(pmB1) &&
+      undoGame(pmB1) === pmB1 &&
+      pmB1.undosUsed === 0 &&
+      getRemainingUndos(pmB1) === 3;
+
+    // 32b. Канонический 3-ходовой сценарий:
+    //   Старт S0 -> Ход 1 (MOVE 1 + сброс катушки + перестановка оранжевого портала -> E1)
+    //            -> Ход 2 (MOVE 2 + синий портал -> E2)
+    //            -> Ход 3 (MOVE 3 с телепортом через парные порталы -> M3)
+    //   1-я отмена: M3 -> E2 (конец Хода 2, оба портала на месте, undosUsed=1)
+    //   2-я отмена: E2 -> E1 (снят синий портал Хода 2 + откат MOVE 2 -> конец Хода 1, undosUsed=2)
+    //   3-я отмена: E1 -> S0 (снят оранжевый портал, катушка в руках + откат MOVE 1 -> старт, undosUsed=3)
+    const threeTurnLvl = buildRectTestLevel(5, 2, {
+      playerStart: { x: 0, y: 0 },
+      portalGunPos: { x: 1, y: 0 },
+      exitPos: { x: 4, y: 1 },
+      unlimitedUndos: false,
+      maxUndos: 3,
+    });
+    const s0 = createGameStateFromLevel(threeTurnLvl);
+    // Ход 1: шаг на (1,0) подбирает Tunnel Gun и кладёт 1 м кабеля, затем сброс катушки и оранжевый портал
+    const m1 = movePlayer(s0, 'DOWN_RIGHT');
+    const e1Drop = toggleSpool(m1);
+    const e1PortalA = placePortal(e1Drop, 'ORANGE', { x: 2, y: 0 });
+    const e1 = placePortal(e1PortalA, 'ORANGE', { x: 3, y: 0 }); // перенос портала внутри Хода 1
+    // Ход 2: шаг на (2,0) налегке, затем синий портал на (2,1)
+    const m2 = movePlayer(e1, 'DOWN_RIGHT');
+    const e2 = placePortal(m2, 'BLUE', { x: 2, y: 1 });
+    // Ход 3: шаг на (3,0) -> телепорт в (2,1) с закрытием пары порталов
+    const m3 = movePlayer(e2, 'DOWN_RIGHT');
+
+    const undo1 = undoGame(m3); // -> конец Хода 2 (e2)
+    const undo2 = undoGame(undo1); // -> конец Хода 1 (e1)
+    const undo3 = undoGame(undo2); // -> старт (s0)
+
+    const threeTurnOk =
+      e1.history.length === 1 &&
+      e2.history.length === 2 &&
+      m3.history.length === 3 &&
+      m3.lastEvent === 'TELEPORTED_PLAYER' &&
+      samePos(m3.playerPos, { x: 2, y: 1 }) &&
+      m3.portals.orange === null &&
+      m3.portals.blue === null &&
+      // 1-я отмена: Ход 3 -> конец Хода 2
+      stateKey(undo1) === stateKey(e2) &&
+      undo1.turnCount === 2 &&
+      undo1.undosUsed === 1 &&
+      getRemainingUndos(undo1) === 2 &&
+      samePos(undo1.portals.orange, { x: 3, y: 0 }) &&
+      samePos(undo1.portals.blue, { x: 2, y: 1 }) &&
+      // 2-я отмена: действия Хода 2 + MOVE 2 -> конец Хода 1
+      stateKey(undo2) === stateKey(e1) &&
+      undo2.turnCount === 1 &&
+      undo2.undosUsed === 2 &&
+      getRemainingUndos(undo2) === 1 &&
+      samePos(undo2.portals.orange, { x: 3, y: 0 }) &&
+      undo2.portals.blue === null &&
+      !undo2.hasSpool &&
+      samePos(undo2.spoolPos, { x: 1, y: 0 }) &&
+      // 3-я отмена: действия Хода 1 + MOVE 1 -> старт
+      stateKey(undo3) === stateKey(s0) &&
+      undo3.turnCount === 0 &&
+      undo3.history.length === 0 &&
+      undo3.undosUsed === 3 &&
+      getRemainingUndos(undo3) === 0 &&
+      undo3.hasSpool &&
+      undo3.spoolPos === null &&
+      undo3.portals.orange === null &&
+      undo3.portals.blue === null &&
+      undo3.cablePath.length === 0 &&
+      undo3.cableJacks.length === 0 &&
+      !undo3.hasPortalGun &&
+      !canUndoGame(undo3);
+
+    // 32c. Целостность при кабельных муфтах (cableJacks), устранении SENTRY и атаке ALERT->ATTACK
+    const threatAndJacksLvl = buildRectTestLevel(5, 2, {
+      playerStart: { x: 0, y: 0 },
+      portalGunPos: { x: 0, y: 0 },
+      exitPos: { x: 4, y: 1 },
+      monsters: [
+        { id: 'ta-sentry', pos: { x: 1, y: 0 }, dir: 'DOWN_LEFT', kind: 'SENTRY' },
+        { id: 'ta-hunter', pos: { x: 2, y: 1 }, dir: 'UP_RIGHT', kind: 'HUNTER' },
+      ],
+      unlimitedUndos: false,
+      maxUndos: 3,
+    });
+    const tj0 = createGameStateFromLevel(threatAndJacksLvl);
+    // Ход 1: заходим сбоку на SENTRY@(1,0) -> устранение + lastEliminatedMonster, затем сброс катушки
+    const tjElim = movePlayer(tj0, 'DOWN_RIGHT');
+    const tjElimDrop = toggleSpool(tjElim);
+    // Ход 2: шаг на (2,0) прямо перед фронтом HUNTER@(3,0) (dist=1) -> ALERT->ATTACK (DEFEAT)
+    const tjAttack = movePlayer(tjElimDrop, 'DOWN_RIGHT');
+    const tjUndoAttack = undoGame(tjAttack);
+    const tjUndoElim = undoGame(tjUndoAttack);
+
+    // Параллельно проверим откат cableJacks (прыжок с катушкой через портал)
+    const jacksLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      portalGunPos: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 1 },
+      unlimitedUndos: false,
+      maxUndos: 3,
+    });
+    const jk0 = createGameStateFromLevel(jacksLvl);
+    const jkO = placePortal(jk0, 'ORANGE', { x: 0, y: 1 });
+    const jkB = placePortal(jkO, 'BLUE', { x: 3, y: 0 });
+    const jkJump = movePlayer(jkB, 'DOWN_LEFT'); // телепорт с катушкой -> 2 муфты
+    const jkUndoJump = undoGame(jkJump); // откат прыжка (1 заряд) -> jkB (муфт нет, порталы на месте, history пуст)
+
+    const integrityOk =
+      tjElim.lastEvent === 'ENEMY_ELIMINATED' &&
+      tjElim.lastEliminatedMonster !== null &&
+      tjElim.monsters.length === 1 &&
+      tjAttack.status === 'DEFEAT' &&
+      tjAttack.threatAttackSource !== null &&
+      tjUndoAttack.status === 'PLAYING' &&
+      tjUndoAttack.threatAttackSource === null &&
+      tjUndoAttack.lastEliminatedMonster === null &&
+      tjUndoAttack.undosUsed === 1 &&
+      stateKey(tjUndoAttack) === stateKey(tjElimDrop) &&
+      tjUndoElim.monsters.length === 2 &&
+      tjUndoElim.hasSpool &&
+      tjUndoElim.lastEliminatedMonster === null &&
+      tjUndoElim.undosUsed === 2 &&
+      stateKey(tjUndoElim) === stateKey(tj0) &&
+      jkJump.cableJacks.length === 2 &&
+      jkUndoJump.cableJacks.length === 0 &&
+      samePos(jkUndoJump.portals.orange, { x: 0, y: 1 }) &&
+      samePos(jkUndoJump.portals.blue, { x: 3, y: 0 }) &&
+      jkUndoJump.undosUsed === 1 &&
+      jkUndoJump.history.length === 0 &&
+      !canUndoGame(jkUndoJump);
+
+    // 32d. Единый нейминг тройки врагов в RU/EN (Патруль / Охотник / Сторож — Patrol / Hunter / Sentry)
+    const namingOk =
+      TRANSLATIONS.ru.tools.MONSTER.label === 'Патруль' &&
+      TRANSLATIONS.ru.tools.HUNTER.label === 'Охотник' &&
+      TRANSLATIONS.ru.tools.SENTRY.label === 'Сторож' &&
+      TRANSLATIONS.en.tools.MONSTER.label === 'Patrol' &&
+      TRANSLATIONS.en.tools.HUNTER.label === 'Hunter' &&
+      TRANSLATIONS.en.tools.SENTRY.label === 'Sentry' &&
+      !/монстр/i.test(TRANSLATIONS.ru.playDeck.defeatMonsterCaught) &&
+      !/monster/i.test(TRANSLATIONS.en.playDeck.defeatMonsterCaught);
+
+    check(
+      preMoveOk && threeTurnOk && integrityOk && namingOk,
+      'turn-anchored Undo (без шага до первого MOVE), maxUndos, целостность состояния и нейминг «Патруль / Охотник / Сторож» OK',
     );
   }
 
