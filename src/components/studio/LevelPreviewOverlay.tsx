@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { LevelData } from '../../types/game';
-import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
+import { BOARD_COLORS, ShellTheme } from '../../theme';
 import { useAppPreferences } from '../../i18n';
 import { IsoLevelPreviewCanvas } from '../preview/IsoLevelPreviewCanvas';
+import { UiBadge, UiButton, UiTextInput } from '../ui';
 import { LevelRenderErrorBoundary } from './LevelRenderErrorBoundary';
 import { ModalFrame } from './ModalShell';
 import {
@@ -105,132 +106,91 @@ export const LevelPreviewOverlay: React.FC<LevelPreviewOverlayProps> = ({
       onBackdropPress={onBack}
       footer={
         isCorrupted ? (
-          <Pressable
+          <UiButton
+            variant="primary"
+            size="lg"
+            fullWidth
             onPress={onBack}
-            style={({ pressed }) => [
-              styles.playBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.playBtnText}>
-              {t.levelPreviewModal.backToListBtn}
-            </Text>
-          </Pressable>
+            label={t.levelPreviewModal.backToListBtn}
+          />
         ) : libraryActions ? (
           <View style={styles.footerActionsCol}>
             <View style={styles.primaryPairRow}>
               {onPlay && (
-                <Pressable
+                <UiButton
+                  flex
+                  variant="primary"
+                  size="lg"
                   onPress={onPlay}
-                  style={({ pressed }) => [
-                    styles.playBtn,
-                    styles.flexAction,
-                    pressed && styles.btnPressed,
-                  ]}
-                >
-                  <Text style={styles.playBtnText}>
-                    {t.levelPreviewModal.playBtn}
-                  </Text>
-                </Pressable>
+                  label={t.levelPreviewModal.playBtn}
+                />
               )}
-
-              <Pressable
+              <UiButton
+                flex
+                variant="secondary"
+                size="lg"
                 onPress={libraryActions.onEdit}
-                style={({ pressed }) => [
-                  styles.secondaryBtn,
-                  styles.flexAction,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.secondaryBtnText}>
-                  {t.levelPreviewModal.editBtn}
-                </Text>
-              </Pressable>
+                label={t.levelPreviewModal.editBtn}
+              />
             </View>
 
-            <Pressable
+            <UiButton
+              variant="secondary"
+              size="md"
+              fullWidth
               onPress={libraryActions.onSharePublish}
-              style={({ pressed }) => [
-                styles.secondaryBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.secondaryBtnText}>
-                {t.levelPreviewModal.sharePublishBtn}
-              </Text>
-            </Pressable>
+              label={t.levelPreviewModal.sharePublishBtn}
+            />
 
             <View style={styles.utilityRow}>
-              <Pressable
+              <UiButton
+                flex
+                variant="secondary"
+                size="sm"
                 onPress={() => {
                   setRenameDraft(levelTitle);
                   setIsRenaming((prev) => !prev);
                 }}
-                style={({ pressed }) => [
-                  styles.utilityBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.utilityBtnText}>
-                  {t.levelPreviewModal.renameBtn}
-                </Text>
-              </Pressable>
-
-              <Pressable
+                label={t.levelPreviewModal.renameBtn}
+              />
+              <UiButton
+                flex
+                variant="secondary"
+                size="sm"
                 onPress={libraryActions.onDuplicate}
-                style={({ pressed }) => [
-                  styles.utilityBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.utilityBtnText}>
-                  {t.levelPreviewModal.duplicateBtn}
-                </Text>
-              </Pressable>
-
-              <Pressable
+                label={t.levelPreviewModal.duplicateBtn}
+              />
+              <UiButton
+                flex
+                variant="danger"
+                size="sm"
                 onPress={libraryActions.onDelete}
-                style={({ pressed }) => [
-                  styles.utilityBtn,
-                  styles.utilityBtnDanger,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.utilityBtnDangerText}>
-                  {t.levelPreviewModal.deleteBtn}
-                </Text>
-              </Pressable>
+                label={t.levelPreviewModal.deleteBtn}
+              />
             </View>
           </View>
         ) : (
           <View style={styles.footerActionsCol}>
             {onPlay && (
-              <Pressable
+              <UiButton
+                variant="primary"
+                size="lg"
+                fullWidth
                 onPress={onPlay}
-                style={({ pressed }) => [
-                  styles.playBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.playBtnText}>
-                  {t.levelPreviewModal.playBtn}
-                </Text>
-              </Pressable>
+                label={t.levelPreviewModal.playBtn}
+              />
             )}
-
             {onShareLink && (
-              <Pressable
+              <UiButton
+                variant="secondary"
+                size="md"
+                fullWidth
                 onPress={onShareLink}
-                style={({ pressed }) => [
-                  styles.secondaryBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <LinkShareIcon color={shellTheme.textPrimary} size={14} />
-                <Text style={styles.secondaryBtnText}>
-                  {t.levelPreviewModal.shareLinkBtn}
-                </Text>
-              </Pressable>
+                label={t.levelPreviewModal.shareLinkBtn}
+                iconLeft={
+                  <LinkShareIcon color={shellTheme.textPrimary} size={14} />
+                }
+              />
             )}
           </View>
         )
@@ -263,44 +223,37 @@ export const LevelPreviewOverlay: React.FC<LevelPreviewOverlayProps> = ({
       <View style={styles.metaCard}>
         {isRenaming && libraryActions ? (
           <View style={styles.renameRow}>
-            <TextInput
+            <UiTextInput
+              compact
               value={renameDraft}
               onChangeText={setRenameDraft}
               autoFocus
               selectTextOnFocus
               placeholder={t.levelsModal.renamePlaceholder}
-              placeholderTextColor={shellTheme.placeholder}
               style={styles.renameInput}
               onSubmitEditing={commitRename}
             />
-            <Pressable
+            <UiButton
+              size="md"
+              variant="primary"
               onPress={commitRename}
-              style={({ pressed }) => [
-                styles.renameSaveBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.renameSaveText}>
-                {t.levelsModal.renameConfirmBtn}
-              </Text>
-            </Pressable>
+              label={t.levelsModal.renameConfirmBtn}
+            />
           </View>
         ) : (
           <View style={styles.titleRow}>
             <Text style={styles.levelTitleText}>{levelTitle}</Text>
             {badge && (
-              <View
-                style={[
-                  styles.badge,
+              <UiBadge
+                label={badge.label}
+                tone={
                   badge.variant === 'completed'
-                    ? styles.badgeCompleted
+                    ? 'success'
                     : badge.variant === 'error'
-                      ? styles.badgeError
-                      : styles.badgeCurrent,
-                ]}
-              >
-                <Text style={styles.badgeText}>{badge.label}</Text>
-              </View>
+                      ? 'danger'
+                      : 'orange'
+                }
+              />
             )}
           </View>
         )}

@@ -3,6 +3,7 @@ import { Circle, Ellipse, G, Line, Polygon, Rect } from 'react-native-svg';
 import {
   CrateEntity,
   EdgeKey,
+  EliminatedMonsterInfo,
   GridPos,
   SignalChannel,
   StudioMode,
@@ -24,6 +25,7 @@ import {
 } from './isoMath';
 import { ElevatedRenderItem, WallSubBlock } from './sceneGraph';
 import { ExitServerSvg } from './entities/ExitServerSvg';
+import { HologramDissolveSvg } from './entities/HologramDissolveSvg';
 import { MonsterCubeSvg } from './entities/MonsterCubeSvg';
 import { PortalGunSvg } from './entities/PortalGunSvg';
 
@@ -37,6 +39,9 @@ export interface ElevatedLayerSvgProps {
   readonly isVictory?: boolean;
   readonly victoryCableProgress?: number;
   readonly matrixTick?: number;
+  readonly activeThreatMonsterId?: string | null;
+  readonly dissolvingEnemy?: EliminatedMonsterInfo | null;
+  readonly dissolveProgress?: number;
   readonly elevatedItems: readonly ElevatedRenderItem[];
 }
 
@@ -55,6 +60,9 @@ export const ElevatedLayerSvg: React.FC<ElevatedLayerSvgProps> = ({
   isVictory = false,
   victoryCableProgress = 0,
   matrixTick = 0,
+  activeThreatMonsterId = null,
+  dissolvingEnemy = null,
+  dissolveProgress = 1,
   elevatedItems,
 }) => {
   const renderBarrierWall = (
@@ -578,10 +586,23 @@ export const ElevatedLayerSvg: React.FC<ElevatedLayerSvgProps> = ({
                 baseStepX={baseStepX}
                 hw={hw}
                 hh={hh}
+                isThreatAttacking={
+                  activeThreatMonsterId !== null &&
+                  item.monster.id === activeThreatMonsterId
+                }
               />
             );
         }
       })}
+      {mode === 'PLAY' && dissolvingEnemy && dissolveProgress < 1 && (
+        <HologramDissolveSvg
+          eliminated={dissolvingEnemy}
+          progress={dissolveProgress}
+          baseStepX={baseStepX}
+          hw={hw}
+          hh={hh}
+        />
+      )}
     </>
   );
 };

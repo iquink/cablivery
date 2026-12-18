@@ -1,8 +1,9 @@
 import React, { useCallback, useMemo } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ShellTheme } from '../../theme/swissTheme';
+import { Linking, StyleSheet, Text } from 'react-native';
+import { GAP, ShellTheme, SPACING, TYPOGRAPHY } from '../../theme';
 import { LEGAL_DOCUMENT_URLS } from '../../legal/legalConfig';
 import { useAppPreferences } from '../../i18n';
+import { UiButton, UiCard } from '../ui';
 import { ModalShell } from './ModalShell';
 
 export type LegalDocKind = 'PRIVACY' | 'TERMS';
@@ -15,7 +16,7 @@ export interface LegalDocumentModalProps {
 
 /**
  * Модальное окно юридических документов («Политика конфиденциальности» и «Условия использования и публикации»)
- * на общем каркасе `ModalShell`, открываемое из раздела «Настройки».
+ * на базе `ModalShell`, `UiCard` и `UiButton`.
  */
 export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
   docKind,
@@ -53,29 +54,29 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
         onPress: onClose,
       }}
     >
-      <View style={styles.noticeBox}>
+      <UiCard subtle padding={SPACING.base}>
         <Text style={styles.noticeText}>{t.legalModal.placeholderNotice}</Text>
-      </View>
+      </UiCard>
 
       {externalUrl && externalUrl.trim().length > 0 && (
-        <Pressable
+        <UiButton
+          size="md"
+          variant="secondary"
+          fullWidth
           onPress={handleOpenExternalUrl}
-          style={({ pressed }) => [
-            styles.externalLinkBtn,
-            pressed && styles.btnPressed,
-          ]}
-        >
-          <Text style={styles.externalLinkBtnText}>
-            {t.legalModal.openExternalLinkBtn}
-          </Text>
-        </Pressable>
+          label={t.legalModal.openExternalLinkBtn}
+        />
       )}
 
       {sections.map((sec) => (
-        <View key={sec.heading} style={styles.sectionBlock}>
+        <UiCard
+          key={sec.heading}
+          padding={SPACING.base + 1}
+          style={styles.sectionBlock}
+        >
           <Text style={styles.sectionHeading}>{sec.heading}</Text>
           <Text style={styles.sectionBody}>{sec.body}</Text>
-        </View>
+        </UiCard>
       ))}
     </ModalShell>
   );
@@ -83,53 +84,21 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
-    btnPressed: {
-      opacity: 0.74,
-    },
-    noticeBox: {
-      padding: 10,
-      borderWidth: 1.6,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surfaceSubtle,
-    },
     noticeText: {
-      fontSize: 11,
-      fontWeight: '600',
+      ...TYPOGRAPHY.hint,
       color: shell.textSecondary,
-      lineHeight: 16,
-    },
-    externalLinkBtn: {
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-      alignItems: 'center',
-    },
-    externalLinkBtnText: {
-      fontSize: 11,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.6,
     },
     sectionBlock: {
-      padding: 11,
-      borderWidth: 1.8,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-      gap: 5,
+      gap: GAP.sm,
     },
     sectionHeading: {
-      fontSize: 11,
-      fontWeight: '900',
+      ...TYPOGRAPHY.sectionLabel,
       color: shell.textPrimary,
-      letterSpacing: 0.5,
     },
     sectionBody: {
-      fontSize: 12,
+      ...TYPOGRAPHY.body,
       fontWeight: '500',
       color: shell.textSecondary,
-      lineHeight: 17,
     },
   });
 }

@@ -2,9 +2,17 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Ellipse } from 'react-native-svg';
 import { GameState, PortalColor } from '../../types/game';
-import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
+import {
+  BOARD_COLORS,
+  BORDERS,
+  GAP,
+  ShellTheme,
+  SPACING,
+  TYPOGRAPHY,
+} from '../../theme';
 import { canUndoGame, getRemainingUndos } from '../../core';
 import { useAppPreferences } from '../../i18n';
+import { UiBadge, UiButton, UiCard } from '../ui';
 import { HeartIcon } from './StudioIcons';
 
 export interface OutcomeCardProps {
@@ -61,27 +69,20 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
     (!isVictory && !canUndo);
 
   return (
-    <View
+    <UiCard
+      elevated="card"
+      accentTone={isVictory ? 'success' : 'danger'}
+      padding={SPACING.lg}
       style={[
         styles.outcomeCard,
         isVictory ? styles.outcomeVictoryBorder : styles.outcomeDefeatBorder,
       ]}
     >
       <View style={styles.outcomeHeaderRow}>
-        <View
-          style={[
-            styles.outcomeTag,
-            {
-              backgroundColor: isVictory
-                ? shellTheme.successBadgeBg
-                : shellTheme.dangerBadgeBg,
-            },
-          ]}
-        >
-          <Text style={styles.outcomeTagText}>
-            {isVictory ? t.playDeck.victoryTag : t.playDeck.defeatTag}
-          </Text>
-        </View>
+        <UiBadge
+          label={isVictory ? t.playDeck.victoryTag : t.playDeck.defeatTag}
+          tone={isVictory ? 'success' : 'danger'}
+        />
         <Text style={styles.outcomeTitle}>
           {isVictory
             ? t.playDeck.victorySummary(
@@ -96,126 +97,87 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
 
       <View style={styles.outcomeButtonsRow}>
         {!isVictory && gameState.history.length > 0 && (
-          <Pressable
+          <UiButton
+            flex
+            size="md"
+            variant="primary"
             disabled={!canUndo}
             onPress={onUndo}
-            style={({ pressed }) => [
-              styles.outcomeBtn,
-              canUndo ? styles.outcomeBtnPrimary : styles.outcomeBtnDisabled,
-              pressed && canUndo && styles.btnPressed,
-            ]}
-          >
-            <Text
-              style={
-                canUndo
-                  ? styles.outcomeBtnPrimaryText
-                  : styles.outcomeBtnDisabledText
-              }
-            >
-              {outcomeUndoLabel}
-            </Text>
-          </Pressable>
+            label={outcomeUndoLabel}
+          />
         )}
 
         {isVictory && isCampaignLevel && hasNextCampaignStage && (
-          <Pressable
+          <UiButton
+            flex
+            size="md"
+            variant="primary"
             onPress={onNextCampaignStage}
-            style={({ pressed }) => [
-              styles.outcomeBtn,
-              styles.outcomeBtnPrimary,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.outcomeBtnPrimaryText}>
-              {t.playDeck.nextLevelBtn}
-            </Text>
-          </Pressable>
+            label={t.playDeck.nextLevelBtn}
+          />
         )}
 
         {isVictory && isCommunityLevel && (
-          <Pressable
+          <UiButton
+            flex
+            size="md"
+            variant="secondary"
             disabled={isCommunityLiked || isVotingCommunity}
             onPress={onLikeCommunityLevel}
-            style={({ pressed }) => [
-              styles.outcomeBtn,
-              isCommunityLiked && styles.outcomeLikeBtnActive,
-              pressed && !isCommunityLiked && styles.btnPressed,
-            ]}
-          >
-            <HeartIcon
-              filled={isCommunityLiked}
-              color={
-                isCommunityLiked
-                  ? BOARD_COLORS.orangePortal
-                  : shellTheme.textPrimary
-              }
-              size={13}
-            />
-            <Text
-              style={[
-                styles.outcomeBtnText,
-                isCommunityLiked && styles.outcomeLikeBtnTextActive,
-              ]}
-            >
-              {t.playDeck.likeBtn(communityLikesCount, isCommunityLiked)}
-            </Text>
-          </Pressable>
+            label={t.playDeck.likeBtn(communityLikesCount, isCommunityLiked)}
+            iconLeft={
+              <HeartIcon
+                filled={isCommunityLiked}
+                color={
+                  isCommunityLiked
+                    ? BOARD_COLORS.orangePortal
+                    : shellTheme.textPrimary
+                }
+                size={13}
+              />
+            }
+            style={isCommunityLiked ? styles.outcomeLikeBtnActive : undefined}
+            textStyle={
+              isCommunityLiked ? styles.outcomeLikeBtnTextActive : undefined
+            }
+          />
         )}
 
-        <Pressable
+        <UiButton
+          flex
+          size="md"
+          variant={restartIsPrimary ? 'primary' : 'secondary'}
           onPress={onRestart}
-          style={({ pressed }) => [
-            styles.outcomeBtn,
-            restartIsPrimary && styles.outcomeBtnPrimary,
-            pressed && styles.btnPressed,
-          ]}
-        >
-          <Text
-            style={
-              restartIsPrimary
-                ? styles.outcomeBtnPrimaryText
-                : styles.outcomeBtnText
-            }
-          >
-            {t.playDeck.restartBtn}
-          </Text>
-        </Pressable>
+          label={t.playDeck.restartBtn}
+        />
 
         {isCampaignLevel ? (
-          <Pressable
+          <UiButton
+            flex
+            size="md"
+            variant="secondary"
             onPress={onOpenCampaignStages}
-            style={({ pressed }) => [
-              styles.outcomeBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.outcomeBtnText}>
-              {t.playDeck.campaignStagesBtn}
-            </Text>
-          </Pressable>
+            label={t.playDeck.campaignStagesBtn}
+          />
         ) : isCommunityUnsaved ? (
-          <Pressable
+          <UiButton
+            flex
+            size="md"
+            variant="secondary"
             onPress={onSaveCommunityCopy}
-            style={({ pressed }) => [
-              styles.outcomeBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.outcomeBtnText}>{t.playDeck.saveBtn}</Text>
-          </Pressable>
+            label={t.playDeck.saveBtn}
+          />
         ) : (
-          <Pressable
+          <UiButton
+            flex
+            size="md"
+            variant="secondary"
             onPress={onEdit}
-            style={({ pressed }) => [
-              styles.outcomeBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.outcomeBtnText}>{t.playDeck.editBtn}</Text>
-          </Pressable>
+            label={t.playDeck.editBtn}
+          />
         )}
       </View>
-    </View>
+    </UiCard>
   );
 };
 
@@ -465,19 +427,15 @@ export const PlayDeck: React.FC<PlayDeckProps> = ({
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
-    btnPressed: {
-      opacity: 0.72,
-    },
     outcomeCard: {
       position: 'absolute',
-      left: 14,
-      right: 14,
-      bottom: 12,
+      left: SPACING.xl,
+      right: SPACING.xl,
+      bottom: SPACING.lg,
       backgroundColor: shell.surfaceElevated,
       borderWidth: 2.5,
       borderColor: shell.modalBorder,
-      padding: 12,
-      gap: 10,
+      gap: GAP.lg,
     },
     outcomeVictoryBorder: {
       borderLeftWidth: 8,
@@ -490,66 +448,18 @@ function createStyles(shell: ShellTheme) {
     outcomeHeaderRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
-    },
-    outcomeTag: {
-      paddingVertical: 3,
-      paddingHorizontal: 7,
-    },
-    outcomeTagText: {
-      color: BOARD_COLORS.white,
-      fontSize: 11,
-      fontWeight: '900',
-      letterSpacing: 0.8,
+      gap: GAP.md,
     },
     outcomeTitle: {
       flex: 1,
-      fontSize: 13,
+      ...TYPOGRAPHY.body,
       fontWeight: '800',
       color: shell.textPrimary,
     },
     outcomeButtonsRow: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: 7,
-    },
-    outcomeBtn: {
-      flexGrow: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 5,
-      paddingVertical: 8,
-      paddingHorizontal: 10,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-    },
-    outcomeBtnPrimary: {
-      backgroundColor: shell.accentFill,
-      borderColor: shell.accentFill,
-    },
-    outcomeBtnText: {
-      fontSize: 11,
-      fontWeight: '800',
-      color: shell.textPrimary,
-      letterSpacing: 0.5,
-    },
-    outcomeBtnPrimaryText: {
-      fontSize: 11,
-      fontWeight: '800',
-      color: shell.accentText,
-      letterSpacing: 0.5,
-    },
-    outcomeBtnDisabled: {
-      borderColor: shell.borderDisabled,
-      backgroundColor: shell.surfaceDisabled,
-    },
-    outcomeBtnDisabledText: {
-      fontSize: 11,
-      fontWeight: '800',
-      color: shell.textDisabled,
-      letterSpacing: 0.5,
+      gap: GAP.sm + 1,
     },
     outcomeLikeBtnActive: {
       borderColor: BOARD_COLORS.orangePortal,
@@ -559,19 +469,17 @@ function createStyles(shell: ShellTheme) {
       fontWeight: '900',
     },
     bottomPlayDeck: {
-      paddingHorizontal: 14,
-      paddingTop: 7,
-      paddingBottom: 10,
-      borderTopWidth: 2,
+      paddingHorizontal: SPACING.xl,
+      paddingTop: SPACING.sm + 1,
+      paddingBottom: SPACING.base,
+      borderTopWidth: BORDERS.strong,
       borderTopColor: shell.borderStrong,
       backgroundColor: shell.bg,
-      gap: 7,
+      gap: GAP.sm + 1,
     },
     deckHintText: {
-      fontSize: 10,
-      fontWeight: '700',
+      ...TYPOGRAPHY.caption,
       color: shell.textSecondary,
-      letterSpacing: 0.4,
       lineHeight: 14,
       textAlign: 'center',
     },
@@ -581,37 +489,33 @@ function createStyles(shell: ShellTheme) {
     },
     portalButtonsRow: {
       flexDirection: 'row',
-      gap: 10,
+      gap: GAP.lg,
     },
     portalBtnFrame: {
       flex: 1,
       borderWidth: 2.5,
     },
     portalBtnInner: {
-      paddingVertical: 9,
-      paddingHorizontal: 10,
-      gap: 3,
+      paddingVertical: SPACING.md + 1,
+      paddingHorizontal: SPACING.base,
+      gap: GAP.xxs,
     },
     portalBtnTopRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: GAP.sm,
     },
     portalBtnTitle: {
       flex: 1,
-      fontSize: 11,
-      fontWeight: '900',
+      ...TYPOGRAPHY.buttonMd,
       color: shell.textPrimary,
-      letterSpacing: 0.5,
     },
     portalBtnTitleSelected: {
       color: BOARD_COLORS.white,
     },
     portalBtnStatus: {
-      fontSize: 10,
-      fontWeight: '700',
+      ...TYPOGRAPHY.caption,
       color: shell.textSecondary,
-      letterSpacing: 0.3,
     },
   });
 }

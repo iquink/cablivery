@@ -63,6 +63,13 @@ const HUNTER_DIRS: Readonly<Record<string, GridDirection>> = {
   D: 'DOWN_LEFT',
 };
 
+const SENTRY_DIRS: Readonly<Record<string, GridDirection>> = {
+  '<': 'UP_LEFT',
+  '^': 'UP_RIGHT',
+  '>': 'DOWN_RIGHT',
+  v: 'DOWN_LEFT',
+};
+
 /**
  * Строит валидный `LevelData` из компактной схемы, автоматически соединяя соседние плитки
  * мостиками (за вычетом `missingEdges`) и соблюдая инвариант `barriers ⊆ edges`.
@@ -123,6 +130,13 @@ export function buildLevelFromSpec(spec: CampaignStageSpec): LevelData {
           pos,
           dir: HUNTER_DIRS[ch],
           kind: 'HUNTER',
+        });
+      } else if (SENTRY_DIRS[ch]) {
+        monsters.push({
+          id: `sentry-${monsters.length}-${x}-${y}`,
+          pos,
+          dir: SENTRY_DIRS[ch],
+          kind: 'SENTRY',
         });
       } else if (ch !== '.') {
         throw new Error(`Неизвестный символ '${ch}' в схеме уровня (${x},${y})`);
@@ -531,15 +545,15 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       exitChannel: 'B',
     }),
   },
-  // 21 · Перекрёстный след: живая 5-шаговая погоня HUNTER -> подбор Tunnel Gun -> побег и закрытие портала на a(0,2) -> нырок кабеля (5 м)
+  // 21 · Перекрёстный след: живая 6-шаговая погоня HUNTER (с дистанции 2) -> подбор Tunnel Gun -> побег и закрытие портала на a(0,2) -> нырок кабеля (5 м)
   {
     id: 'campaign-21',
     order: 21,
     data: buildLevelFromSpec({
       rows: [
-        'E.R..S',
-        ' . #. ',
-        'aG...L',
+        'E.R..S ',
+        ' . #.  ',
+        'aG....L',
       ],
       missingEdges: [
         [1, 1, 1, 2],

@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ShellTheme } from '../../theme/swissTheme';
+import { StyleSheet, Text, View } from 'react-native';
+import { GAP, ShellTheme, SPACING, TYPOGRAPHY } from '../../theme';
 import { useAppPreferences } from '../../i18n';
+import { UiButton, UiTextInput } from '../ui';
 import { ModalShell } from './ModalShell';
 
 export interface ImportLevelModalProps {
@@ -14,8 +15,7 @@ export interface ImportLevelModalProps {
 }
 
 /**
- * Модальное окно импорта уровня из текстового кода `CABLIVERY:...` на общем каркасе `ModalShell`.
- * В нижней панели рендерится собственная пара действий «Отмена» + «Загрузить» без лишней кнопки «Закрыть».
+ * Модальное окно импорта уровня из текстового кода `CABLIVERY:...` на базе `ModalShell`, `UiTextInput` и `UiButton`.
  */
 export const ImportLevelModal: React.FC<ImportLevelModalProps> = ({
   visible,
@@ -38,35 +38,29 @@ export const ImportLevelModal: React.FC<ImportLevelModalProps> = ({
       bodyContainerStyle={styles.bodyContent}
       footer={
         <View style={styles.actionsRow}>
-          <Pressable
+          <UiButton
+            flex
+            size="lg"
+            variant="secondary"
             onPress={onClose}
-            style={({ pressed }) => [
-              styles.cancelBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.cancelText}>{t.importModal.cancelBtn}</Text>
-          </Pressable>
-
-          <Pressable
+            label={t.importModal.cancelBtn}
+          />
+          <UiButton
+            flex
+            size="lg"
+            variant="primary"
             onPress={onConfirmImport}
-            style={({ pressed }) => [
-              styles.submitBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.submitText}>{t.importModal.submitBtn}</Text>
-          </Pressable>
+            label={t.importModal.submitBtn}
+          />
         </View>
       }
     >
       <Text style={styles.importLabel}>{t.importModal.promptLabel}</Text>
 
-      <TextInput
+      <UiTextInput
         value={importCodeText}
         onChangeText={onChangeCodeText}
-        placeholder="CABLIVERY:eyJ2IjoxLC..."
-        placeholderTextColor={shellTheme.placeholder}
+        placeholder="CABLIVERY:eyJ2IjoyLC..."
         multiline
         autoCapitalize="none"
         autoCorrect={false}
@@ -82,66 +76,27 @@ export const ImportLevelModal: React.FC<ImportLevelModalProps> = ({
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
-    btnPressed: {
-      opacity: 0.74,
-    },
     bodyContent: {
-      padding: 14,
-      gap: 9,
+      padding: SPACING.xl,
+      gap: GAP.md + 1,
     },
     importLabel: {
-      fontSize: 12,
+      ...TYPOGRAPHY.body,
       fontWeight: '700',
       color: shell.textPrimary,
     },
     importInput: {
       minHeight: 92,
       maxHeight: 160,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.inputBg,
-      padding: 10,
-      fontSize: 12,
-      fontWeight: '600',
-      color: shell.textPrimary,
-      textAlignVertical: 'top',
     },
     importErrorText: {
-      fontSize: 11,
+      ...TYPOGRAPHY.cardMeta,
       fontWeight: '800',
       color: shell.dangerText,
     },
     actionsRow: {
       flexDirection: 'row',
-      gap: 10,
-    },
-    cancelBtn: {
-      flex: 1,
-      paddingVertical: 10,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-      alignItems: 'center',
-    },
-    cancelText: {
-      fontSize: 11,
-      fontWeight: '800',
-      color: shell.textPrimary,
-      letterSpacing: 0.6,
-    },
-    submitBtn: {
-      flex: 1,
-      paddingVertical: 10,
-      borderWidth: 2,
-      borderColor: shell.accentFill,
-      backgroundColor: shell.accentFill,
-      alignItems: 'center',
-    },
-    submitText: {
-      fontSize: 11,
-      fontWeight: '800',
-      color: shell.accentText,
-      letterSpacing: 0.6,
+      gap: GAP.lg,
     },
   });
 }

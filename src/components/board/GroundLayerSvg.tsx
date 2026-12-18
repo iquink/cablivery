@@ -19,7 +19,9 @@ import {
   RepeaterNode,
   SignalChannel,
   StudioMode,
+  ThreatAttackSource,
 } from '../../types/game';
+import { ThreatAttackPhase } from '../../hooks/useThreatAttackSequence';
 import { CHANNEL_COLORS, SWISS_COLORS } from '../../theme/swissTheme';
 import {
   getPressurePlateAt,
@@ -75,8 +77,11 @@ export interface GroundLayerSvgProps {
   readonly cablePath: readonly CableSegment[];
   readonly cableJacks: readonly GridPos[];
   readonly cabledNodePositions: readonly GridPos[];
-  /** Яркие красные маршруты преследования активных багов-охотников в режиме `PLAY`. */
+  /** Яркие красные маршруты преследования/контроля активных `HUNTER` и `SENTRY` в режиме `PLAY`. */
   readonly hunterChasePaths?: readonly (readonly GridPos[])[];
+  /** Фаза единой реакции `ALERT → ATTACK` для визуального выделения линии и цели атаки. */
+  readonly threatAttackPhase?: ThreatAttackPhase;
+  readonly threatAttackSource?: ThreatAttackSource | null;
   readonly isVictory?: boolean;
   readonly victoryStandPos?: GridPos | null;
   readonly victoryCableProgress?: number;
@@ -121,6 +126,8 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
   cableJacks,
   cabledNodePositions,
   hunterChasePaths = [],
+  threatAttackPhase = 'IDLE',
+  threatAttackSource = null,
   isVictory = false,
   victoryStandPos = null,
   victoryCableProgress = 1,
@@ -632,6 +639,72 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
           })}
         </G>
       )}
+
+      {/* 7б. Единая визуальная реакция ALERT → ATTACK (общая для SENTRY и HUNTER) */}
+      {mode === 'PLAY' &&
+        threatAttackSource &&
+        (threatAttackPhase === 'ALERT' || threatAttackPhase === 'ATTACK') && (() => {
+          const fromW = gridToWorld(
+            threatAttackSource.from.x,
+            threatAttackSource.from.y,
+            baseStepX,
+          );
+          const toW = gridToWorld(
+            threatAttackSource.target.x,
+            threatAttackSource.target.y,
+            baseStepX,
+          );
+          const isStrike = threatAttackPhase === 'ATTACK';
+          return (
+            <G key="threat-attack-overlay">
+              <Line
+                x1={fromW.wx}
+                y1={fromW.wy}
+                x2={toW.wx}
+                y2={toW.wy}
+                stroke={SWISS_COLORS.white}
+                strokeWidth={isStrike ? 9.5 : 7}
+                strokeLinecap="round"
+                strokeOpacity={0.95}
+              />
+              <Line
+                x1={fromW.wx}
+                y1={fromW.wy}
+                x2={toW.wx}
+                y2={toW.wy}
+                stroke={SWISS_COLORS.hunterPathLine}
+                strokeWidth={isStrike ? 5.6 : 3.8}
+                strokeLinecap="round"
+                strokeDasharray={isStrike ? undefined : '5,3'}
+              />
+              <Polygon
+                points={pointsAttr(
+                  diamondPoints(
+                    toW.wx,
+                    toW.wy,
+                    hw * (isStrike ? 0.92 : 0.8),
+                    hh * (isStrike ? 0.92 : 0.8),
+                  ),
+                )}
+                fill={SWISS_COLORS.hunterPathLine}
+                fillOpacity={isStrike ? 0.34 : 0.16}
+                stroke={SWISS_COLORS.hunterPathLine}
+                strokeWidth={isStrike ? 3.2 : 2.2}
+              />
+              {isStrike && (
+                <Circle
+                  cx={toW.wx}
+                  cy={toW.wy}
+                  r={Math.max(6, hw * 0.28)}
+                  fill={SWISS_COLORS.white}
+                  fillOpacity={0.9}
+                  stroke={SWISS_COLORS.hunterPathLine}
+                  strokeWidth={2.4}
+                />
+              )}
+            </G>
+          );
+        })()}
 
       {/* 8. Интерактивные переключатели мостиков и барьеров в инструменте Bridge (EDGE) */}
       {mode === 'EDIT' &&

@@ -1,19 +1,19 @@
 import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { CommunityErrorCode, LevelData } from '../../types/game';
-import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
+import { BOARD_COLORS, ShellTheme } from '../../theme';
 import { useAppPreferences } from '../../i18n';
 import {
   encodeLevel,
   normalizeLevelWithExpansionMargin,
   validateLevelForPlay,
 } from '../../core';
+import { UiButton, UiCard } from '../ui';
 import { ModalShell } from './ModalShell';
 import { CommunityGlobeIcon, ShareBoxIcon } from './StudioIcons';
 
@@ -93,7 +93,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
       }}
     >
       {/* Блок 1: Публикация в каталог сообщества (без свободного текстового названия) */}
-      <View style={styles.sectionCard}>
+      <UiCard style={styles.sectionCard}>
         <View style={styles.sectionHeaderRow}>
           <CommunityGlobeIcon color={shellTheme.textPrimary} size={16} />
           <Text style={styles.sectionTitle}>
@@ -143,18 +143,14 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
             {(publishErrorCode === 'TIMEOUT_OR_PAUSED' ||
               publishErrorCode === 'NETWORK_ERROR' ||
               publishErrorCode === 'SERVER_ERROR') && (
-              <Pressable
-                onPress={onPublishToCommunity}
+              <UiButton
+                size="sm"
+                variant="danger"
                 disabled={isPublishing}
-                style={({ pressed }) => [
-                  styles.retryBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.retryBtnText}>
-                  {t.shareModal.retryPublishBtn}
-                </Text>
-              </Pressable>
+                onPress={onPublishToCommunity}
+                label={t.shareModal.retryPublishBtn}
+                style={styles.alignStartBtn}
+              />
             )}
           </View>
         )}
@@ -168,47 +164,37 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                 ? t.shareModal.publishedSuccessWithNumber(publishedLevelNumber)
                 : t.shareModal.publishedSuccess}
             </Text>
-            <Pressable
+            <UiButton
+              size="md"
+              variant="primary"
+              fullWidth
               onPress={onOpenCommunityCatalog}
-              style={({ pressed }) => [
-                styles.openCommunityBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.openCommunityBtnText}>
-                {t.shareModal.openCommunityAfterPublishBtn}
-              </Text>
-            </Pressable>
+              label={t.shareModal.openCommunityAfterPublishBtn}
+            />
           </View>
         ) : (
-          <Pressable
+          <UiButton
+            size="lg"
+            variant="primary"
+            fullWidth
             disabled={!canPublish}
             onPress={onPublishToCommunity}
-            style={({ pressed }) => [
-              styles.primaryBtn,
-              !canPublish && styles.primaryBtnDisabled,
-              pressed && canPublish && styles.btnPressed,
-            ]}
-          >
-            {isPublishing && (
-              <ActivityIndicator size="small" color={shellTheme.accentText} />
-            )}
-            <Text
-              style={[
-                styles.primaryBtnText,
-                !canPublish && styles.primaryBtnTextDisabled,
-              ]}
-            >
-              {isPublishing
+            label={
+              isPublishing
                 ? t.shareModal.publishingBtn
-                : t.shareModal.publishBtn}
-            </Text>
-          </Pressable>
+                : t.shareModal.publishBtn
+            }
+            iconLeft={
+              isPublishing ? (
+                <ActivityIndicator size="small" color={shellTheme.accentText} />
+              ) : undefined
+            }
+          />
         )}
-      </View>
+      </UiCard>
 
       {/* Блок 2: Локальный экспорт кода CABLIVERY:... */}
-      <View style={styles.sectionCard}>
+      <UiCard style={styles.sectionCard}>
         <View style={styles.sectionHeaderRow}>
           <ShareBoxIcon color={shellTheme.textPrimary} size={16} />
           <Text style={styles.sectionTitle}>
@@ -225,18 +211,14 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
           </Text>
         </View>
 
-        <Pressable
+        <UiButton
+          size="md"
+          variant="secondary"
+          fullWidth
           onPress={() => onSystemShareCode(shareCode, cleanLocalTitle)}
-          style={({ pressed }) => [
-            styles.secondaryBtn,
-            pressed && styles.btnPressed,
-          ]}
-        >
-          <Text style={styles.secondaryBtnText}>
-            {t.shareModal.systemShareBtn}
-          </Text>
-        </Pressable>
-      </View>
+          label={t.shareModal.systemShareBtn}
+        />
+      </UiCard>
     </ModalShell>
   );
 };
@@ -251,11 +233,10 @@ function createStyles(shell: ShellTheme) {
       gap: 12,
     },
     sectionCard: {
-      padding: 12,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
       gap: 8,
+    },
+    alignStartBtn: {
+      alignSelf: 'flex-start',
     },
     sectionHeaderRow: {
       flexDirection: 'row',

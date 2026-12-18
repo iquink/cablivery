@@ -30,7 +30,7 @@
 | 18 | [18-patrol-bug.md](./18-patrol-bug.md) | 18 · Патрульный баг / Patrol Bug | `2` | `5×3` | — | ∞ | Тайминг `PATROL`, сдвиг фазы налегке | 9 (`5 м`) |
 | 19 | [19-silent-bypass.md](./19-silent-bypass.md) | 19 · Тихий обход / Silent Bypass | `2` | `5×3` | — | ∞ | Сброс катушки и проход поверх кабеля мимо `PATROL` | 10 (`6 м`) |
 | 20 | [20-unwired-trail.md](./20-unwired-trail.md) | 20 · След без провода / Unwired Trail | `2` | `6×4` | — | ∞ | Первый ввод `HUNTER` без порталов: 3 шага погони + ловушка `A` | 18 (`10 м`) |
-| 21 | [21-crossfire-lane.md](./21-crossfire-lane.md) | 21 · Перекрёстный след / Crossfire Lane | `2` | `6×3` | `≤ 5 м` | `4` | Живая погоня `HUNTER` (5 шагов) + побег и перенацеливание `Tunnel Gun` | 21 (`5/5 м`) |
+| 21 | [21-crossfire-lane.md](./21-crossfire-lane.md) | 21 · Перекрёстный след / Crossfire Lane | `2` | `7×3` | `≤ 5 м` | `4` | Живая погоня `HUNTER` (6 шагов с дистанции 2) + побег и перенацеливание `Tunnel Gun` | 21 (`5/5 м`) |
 | 22 | [22-strict-budget.md](./22-strict-budget.md) | 22 · Точная смета / Strict Budget | `2` | `5×3` | `≤ 6 м` | `5` | `Hardcore` + лимит `Undo`, портальный срез мимо `PATROL` | 7 (`6/6 м`) |
 | 23 | [23-four-locks.md](./23-four-locks.md) | 23 · Четыре шлюза / Four Locks | `3` | `12×4` | `≤ 12 м` | `4` | 4 секции: ящик `A`, запирание `PATROL`, телепорт `HUNTER` на `B`, прыжок | 31 (`12/12 м`) |
 | 24 | [24-quarantine-airlock.md](./24-quarantine-airlock.md) | 24 · Карантин и шлюз / Quarantine Airlock | `3` | `10×5` | `≤ 11 м` | `4` | 4 секции: шлюз `A` для `HUNTER` на `B`, телепорт ящика на `C`, ящик на `EXIT` | 27 (`11/11 м`) |

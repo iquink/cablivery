@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ShellTheme } from '../../theme/swissTheme';
+import { StyleSheet, Text, View } from 'react-native';
+import { BORDERS, GAP, ShellTheme, SPACING, TYPOGRAPHY } from '../../theme';
+import { UiButton } from '../ui';
 import { AlertTriangleIcon } from './StudioIcons';
 
 export interface LevelRenderErrorBoundaryProps {
@@ -95,49 +96,23 @@ export class LevelRenderErrorBoundary extends React.Component<
           {(primaryActionLabel || secondaryActionLabel) && (
             <View style={styles.actionsRow}>
               {primaryActionLabel && onPrimaryAction && (
-                <Pressable
+                <UiButton
+                  flex
+                  size="md"
+                  variant="primary"
                   onPress={onPrimaryAction}
-                  style={({ pressed }) => [
-                    styles.primaryBtn,
-                    {
-                      backgroundColor: shellTheme.accentFill,
-                      borderColor: shellTheme.accentFill,
-                    },
-                    pressed && styles.btnPressed,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.primaryBtnText,
-                      { color: shellTheme.accentText },
-                    ]}
-                  >
-                    {primaryActionLabel}
-                  </Text>
-                </Pressable>
+                  label={primaryActionLabel}
+                />
               )}
 
               {secondaryActionLabel && onSecondaryAction && (
-                <Pressable
+                <UiButton
+                  flex
+                  size="md"
+                  variant="secondary"
                   onPress={onSecondaryAction}
-                  style={({ pressed }) => [
-                    styles.secondaryBtn,
-                    {
-                      backgroundColor: shellTheme.surfaceSubtle,
-                      borderColor: shellTheme.borderStrong,
-                    },
-                    pressed && styles.btnPressed,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.secondaryBtnText,
-                      { color: shellTheme.textPrimary },
-                    ]}
-                  >
-                    {secondaryActionLabel}
-                  </Text>
-                </Pressable>
+                  label={secondaryActionLabel}
+                />
               )}
             </View>
           )}

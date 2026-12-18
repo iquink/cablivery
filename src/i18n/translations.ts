@@ -450,6 +450,10 @@ const RU_TRANSLATIONS: Translations = {
       label: 'Охотник',
       hint: 'ТАП: ПОСТАВИТЬ / ПОВЕРНУТЬ НА 90° · УДЕРЖАНИЕ: УБРАТЬ',
     },
+    SENTRY: {
+      label: 'Часовой',
+      hint: 'ТАП: ПОСТАВИТЬ / ПОВЕРНУТЬ НА 90° · УДЕРЖАНИЕ: УБРАТЬ',
+    },
   },
 
   playDeck: {
@@ -976,6 +980,10 @@ const EN_TRANSLATIONS: Translations = {
     },
     HUNTER: {
       label: 'Hunter',
+      hint: 'TAP: PLACE / ROTATE 90° · LONG PRESS: REMOVE',
+    },
+    SENTRY: {
+      label: 'Sentry',
       hint: 'TAP: PLACE / ROTATE 90° · LONG PRESS: REMOVE',
     },
   },

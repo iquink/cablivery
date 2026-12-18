@@ -4,6 +4,7 @@ import {
   CrateEntity,
   DefeatReason,
   EdgeKey,
+  EliminatedMonsterInfo,
   GameAction,
   GameSnapshot,
   GameState,
@@ -16,6 +17,7 @@ import {
   PortalColor,
   PortalPair,
   RepeaterNode,
+  ThreatAttackSource,
 } from '../types/game';
 import {
   DIRECTION_VECTORS,
@@ -25,6 +27,7 @@ import {
 } from './grid';
 import { cropLevelToUsedBounds } from './gridBounds';
 import {
+  buildAdjacentThreatAlert,
   cloneMonster,
   initializeMonstersForPlay,
   stepMonstersPhase,
@@ -33,7 +36,9 @@ import {
   MonsterNavContext,
   areAllRepeatersConnected,
   canDropSpool,
+  canEliminateMonsterFromDirection,
   canUndoGame,
+  findControlledAdjacentThreat,
   findCrateAt,
   getMonsterKind,
   getValidPortalTargets,
@@ -87,7 +92,7 @@ export function cloneLevelData(level: LevelData): LevelData {
         id: m.id,
         dir: m.dir,
         pos: { x: m.pos.x, y: m.pos.y },
-        ...(kind === 'HUNTER' ? { kind: 'HUNTER' as const } : {}),
+        ...(kind === 'HUNTER' || kind === 'SENTRY' ? { kind } : {}),
       };
     }),
     repeaters: level.repeaters.map((r) => ({ x: r.x, y: r.y })),
@@ -218,7 +223,24 @@ export function createGameStateFromLevel(level: LevelData): GameState {
     initNavCtx,
   );
 
-  const caughtAtStart = hasMonsterAt(initialMonsters, initialPlayer);
+  // Если игрок стартует на контролируемой соседней клетке `SENTRY` или `HUNTER`,
+  // запускаем единую реакцию `ALERT → ATTACK` сразу с начала раунда.
+  let initialThreatAttack: ThreatAttackSource | null = null;
+  for (let i = 0; i < initialMonsters.length; i += 1) {
+    const m = initialMonsters[i];
+    const kind = getMonsterKind(m);
+    if (kind !== 'SENTRY' && kind !== 'HUNTER') continue;
+    const hit = findControlledAdjacentThreat(m, initialPlayer, i, initNavCtx);
+    if (hit && hit.length >= 2) {
+      const reaction = buildAdjacentThreatAlert(m, kind, initialPlayer);
+      initialMonsters[i] = reaction.alertedMonster;
+      initialThreatAttack = reaction.attackSource;
+      break;
+    }
+  }
+
+  const caughtAtStart =
+    hasMonsterAt(initialMonsters, initialPlayer) || initialThreatAttack !== null;
   const wonAtStart =
     !caughtAtStart &&
     cloned.exitPos !== null &&
@@ -255,6 +277,8 @@ export function createGameStateFromLevel(level: LevelData): GameState {
     unlimitedUndos: cloned.unlimitedUndos,
     maxUndos: cloned.maxUndos,
     undosUsed: 0,
+    threatAttackSource: initialThreatAttack,
+    lastEliminatedMonster: null,
     playerPos: initialPlayer,
     crates: cloned.crates,
     monsters: initialMonsters,
@@ -296,6 +320,8 @@ export function toggleSpool(state: GameState): GameState {
       ...state,
       hasSpool: false,
       spoolPos: { x: state.playerPos.x, y: state.playerPos.y },
+      threatAttackSource: null,
+      lastEliminatedMonster: null,
       lastEvent: 'SPOOL_DROPPED',
       history: [...state.history, snapshot],
     };
@@ -327,6 +353,8 @@ export function toggleSpool(state: GameState): GameState {
     spoolPos: null,
     repeaters: nextRepeaters,
     status: wonNow ? 'VICTORY' : 'PLAYING',
+    threatAttackSource: null,
+    lastEliminatedMonster: null,
     lastEvent: 'SPOOL_PICKED',
     history: [...state.history, snapshot],
   };
@@ -359,6 +387,8 @@ export function placePortal(
   return {
     ...state,
     portals: nextPortals,
+    threatAttackSource: null,
+    lastEliminatedMonster: null,
     lastEvent: 'PORTAL_PLACED',
     history: [...state.history, snapshot],
   };
@@ -657,6 +687,8 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
   let playerTeleported = false;
   let nextStatus: GameStatus = 'PLAYING';
   let nextDefeatReason: DefeatReason | null = null;
+  let nextThreatAttackSource: ThreatAttackSource | null = null;
+  let eliminatedMonster: EliminatedMonsterInfo | null = null;
 
   if (!stayBeforeEmergedExit) {
     if (state.hasSpool) {
@@ -681,9 +713,28 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
       stepEvent = 'PORTAL_GUN_PICKED';
     }
 
-    if (hasMonsterAt(nextMonsters, nextPlayerPos)) {
-      nextStatus = 'DEFEAT';
-      nextDefeatReason = 'MONSTER_CAUGHT';
+    const monsterAtNextIdx = nextMonsters.findIndex((m) =>
+      samePos(m.pos, nextPlayerPos),
+    );
+    if (monsterAtNextIdx >= 0) {
+      const targetMonster = nextMonsters[monsterAtNextIdx];
+      // Заход сбоку или сзади (вне фронта атаки `dir`) уничтожает часового (`SENTRY`) и охотника (`HUNTER`):
+      // игрок занимает их клетку, а UI проигрывает эффект растворения голограммы.
+      if (canEliminateMonsterFromDirection(targetMonster, direction)) {
+        const targetKind = getMonsterKind(targetMonster) as 'HUNTER' | 'SENTRY';
+        nextMonsters.splice(monsterAtNextIdx, 1);
+        eliminatedMonster = {
+          id: targetMonster.id,
+          pos: { x: targetMonster.pos.x, y: targetMonster.pos.y },
+          dir: targetMonster.dir,
+          kind: targetKind,
+          turn: state.turnCount + 1,
+        };
+        stepEvent = 'ENEMY_ELIMINATED';
+      } else {
+        nextStatus = 'DEFEAT';
+        nextDefeatReason = 'MONSTER_CAUGHT';
+      }
     }
   }
 
@@ -789,6 +840,7 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
     nextPortals = phase3.portals;
     nextStatus = phase3.status;
     nextDefeatReason = phase3.defeatReason;
+    nextThreatAttackSource = phase3.threatAttackSource;
   }
 
   // --- Фаза 4: проверка условий завершения монтажа на терминале EXIT ---
@@ -832,6 +884,8 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
     cableLength: nextCableLength,
     status: nextStatus,
     defeatReason: nextDefeatReason,
+    threatAttackSource: nextThreatAttackSource,
+    lastEliminatedMonster: eliminatedMonster,
     turnCount: state.turnCount + 1,
     lastEvent: stepEvent,
     history: [...state.history, snapshot],
@@ -878,6 +932,8 @@ export function undoGame(state: GameState): GameState {
     cableLength: previous.cableLength,
     status: previous.status,
     defeatReason: previous.defeatReason,
+    threatAttackSource: null,
+    lastEliminatedMonster: null,
     turnCount: previous.turnCount,
     lastEvent: 'UNDO',
     undosUsed: state.undosUsed + 1,

@@ -3,7 +3,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { LevelData, SignalChannel } from '../../types/game';
@@ -11,7 +10,7 @@ import {
   BOARD_COLORS,
   CHANNEL_COLORS,
   ShellTheme,
-} from '../../theme/swissTheme';
+} from '../../theme';
 import { useAppPreferences } from '../../i18n';
 import {
   ALL_SIGNAL_CHANNELS,
@@ -19,6 +18,7 @@ import {
   MIN_GRID_SIZE,
   computeSafeMinGridBounds,
 } from '../../core';
+import { UiButton, UiChip, UiTextInput } from '../ui';
 import { ModalShell } from './ModalShell';
 import { SwissIntSlider } from './SwissIntSlider';
 
@@ -261,38 +261,20 @@ export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({
           </View>
 
           <View style={styles.modeSwitch}>
-            <Pressable
+            <UiChip
+              size="sm"
+              active={!editorLevel.hardcoreMode}
               onPress={() => onToggleHardcoreMode(false)}
-              style={[
-                styles.modeBtn,
-                !editorLevel.hardcoreMode && styles.modeBtnActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.modeBtnText,
-                  !editorLevel.hardcoreMode && styles.modeBtnTextActive,
-                ]}
-              >
-                {t.levelSettingsModal.toggleOff}
-              </Text>
-            </Pressable>
-            <Pressable
+              label={t.levelSettingsModal.toggleOff}
+              style={styles.switchChip}
+            />
+            <UiChip
+              size="sm"
+              active={editorLevel.hardcoreMode}
               onPress={() => onToggleHardcoreMode(true)}
-              style={[
-                styles.modeBtn,
-                editorLevel.hardcoreMode && styles.modeBtnActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.modeBtnText,
-                  editorLevel.hardcoreMode && styles.modeBtnTextActive,
-                ]}
-              >
-                {t.levelSettingsModal.toggleOn}
-              </Text>
-            </Pressable>
+              label={t.levelSettingsModal.toggleOn}
+              style={styles.switchChip}
+            />
           </View>
         </View>
       </View>
@@ -302,19 +284,19 @@ export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({
           {t.levelSettingsModal.maxCableLabel}
         </Text>
         <View style={styles.cableInputRow}>
-          <Pressable
+          <UiButton
+            size="md"
+            variant="secondary"
             onPress={() => onStepMaxCable(-1)}
-            style={styles.stepBtn}
-          >
-            <Text style={styles.stepBtnText}>−1</Text>
-          </Pressable>
+            label="−1"
+          />
 
-          <TextInput
+          <UiTextInput
+            compact
             value={maxCableDraft}
             onChangeText={onUpdateMaxCableDraft}
             keyboardType="number-pad"
             placeholder={t.levelSettingsModal.noLimitPlaceholder}
-            placeholderTextColor={shellTheme.placeholder}
             style={styles.cableTextInput}
           />
 
@@ -322,13 +304,19 @@ export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({
             {t.levelSettingsModal.meterUnit}
           </Text>
 
-          <Pressable onPress={() => onStepMaxCable(1)} style={styles.stepBtn}>
-            <Text style={styles.stepBtnText}>+1</Text>
-          </Pressable>
+          <UiButton
+            size="md"
+            variant="secondary"
+            onPress={() => onStepMaxCable(1)}
+            label="+1"
+          />
 
-          <Pressable onPress={() => onStepMaxCable(5)} style={styles.stepBtn}>
-            <Text style={styles.stepBtnText}>+5</Text>
-          </Pressable>
+          <UiButton
+            size="md"
+            variant="secondary"
+            onPress={() => onStepMaxCable(5)}
+            label="+5"
+          />
         </View>
       </View>
 
@@ -344,38 +332,20 @@ export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({
           </View>
 
           <View style={styles.modeSwitch}>
-            <Pressable
+            <UiChip
+              size="sm"
+              active={!editorLevel.unlimitedUndos}
               onPress={() => onToggleUnlimitedUndos(false)}
-              style={[
-                styles.modeBtn,
-                !editorLevel.unlimitedUndos && styles.modeBtnActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.modeBtnText,
-                  !editorLevel.unlimitedUndos && styles.modeBtnTextActive,
-                ]}
-              >
-                {t.levelSettingsModal.toggleOff}
-              </Text>
-            </Pressable>
-            <Pressable
+              label={t.levelSettingsModal.toggleOff}
+              style={styles.switchChip}
+            />
+            <UiChip
+              size="sm"
+              active={editorLevel.unlimitedUndos}
               onPress={() => onToggleUnlimitedUndos(true)}
-              style={[
-                styles.modeBtn,
-                editorLevel.unlimitedUndos && styles.modeBtnActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.modeBtnText,
-                  editorLevel.unlimitedUndos && styles.modeBtnTextActive,
-                ]}
-              >
-                {t.levelSettingsModal.toggleOn}
-              </Text>
-            </Pressable>
+              label={t.levelSettingsModal.toggleOn}
+              style={styles.switchChip}
+            />
           </View>
         </View>
       </View>
@@ -386,19 +356,19 @@ export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({
             {t.levelSettingsModal.maxUndosLabel}
           </Text>
           <View style={styles.cableInputRow}>
-            <Pressable
+            <UiButton
+              size="md"
+              variant="secondary"
               onPress={() => onStepMaxUndos(-1)}
-              style={styles.stepBtn}
-            >
-              <Text style={styles.stepBtnText}>−1</Text>
-            </Pressable>
+              label="−1"
+            />
 
-            <TextInput
+            <UiTextInput
+              compact
               value={maxUndosDraft}
               onChangeText={onUpdateMaxUndosDraft}
               keyboardType="number-pad"
               placeholder="0"
-              placeholderTextColor={shellTheme.placeholder}
               style={styles.cableTextInput}
             />
 
@@ -406,19 +376,19 @@ export const LevelSettingsModal: React.FC<LevelSettingsModalProps> = ({
               {t.levelSettingsModal.undoUnit}
             </Text>
 
-            <Pressable
+            <UiButton
+              size="md"
+              variant="secondary"
               onPress={() => onStepMaxUndos(1)}
-              style={styles.stepBtn}
-            >
-              <Text style={styles.stepBtnText}>+1</Text>
-            </Pressable>
+              label="+1"
+            />
 
-            <Pressable
+            <UiButton
+              size="md"
+              variant="secondary"
               onPress={() => onStepMaxUndos(5)}
-              style={styles.stepBtn}
-            >
-              <Text style={styles.stepBtnText}>+5</Text>
-            </Pressable>
+              label="+5"
+            />
           </View>
         </View>
       )}
@@ -585,6 +555,9 @@ function createStyles(shell: ShellTheme) {
       borderWidth: 2,
       borderColor: shell.borderStrong,
       backgroundColor: shell.surface,
+    },
+    switchChip: {
+      borderWidth: 0,
     },
     modeBtn: {
       paddingVertical: 5,

@@ -1,9 +1,16 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { LevelData } from '../../types/game';
-import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
+import {
+  BORDERS,
+  GAP,
+  ShellTheme,
+  SPACING,
+  TYPOGRAPHY,
+} from '../../theme';
 import { useAppPreferences } from '../../i18n';
 import { MiniLevelPreview } from '../preview/MiniLevelPreview';
+import { UiBadge, UiCard } from '../ui';
 import { AlertTriangleIcon } from './StudioIcons';
 
 export type LevelCardAccentVariant = 'completed' | 'current' | 'error';
@@ -27,10 +34,7 @@ export interface LevelListCardProps {
 
 /**
  * Единая переиспользуемая карточка уровня для всех трёх разделов хаба «Уровни»
- * («Кампания», «Моя библиотека», «Уровни сообщества»).
- *
- * Не содержит встроенных кнопок действий: тап по карточке всегда открывает
- * единое окно предпросмотра (`LevelPreviewOverlay`), где размещены действия для конкретного раздела.
+ * («Кампания», «Моя библиотека», «Уровни сообщества») на базе примитивов `UiCard` и `UiBadge`.
  */
 export const LevelListCard: React.FC<LevelListCardProps> = ({
   level,
@@ -44,16 +48,21 @@ export const LevelListCard: React.FC<LevelListCardProps> = ({
   const { shellTheme } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
 
+  const cardAccentTone =
+    accentVariant === 'completed'
+      ? 'success'
+      : accentVariant === 'current'
+        ? 'orange'
+        : accentVariant === 'error'
+          ? 'danger'
+          : null;
+
   return (
-    <Pressable
+    <UiCard
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        accentVariant === 'completed' && styles.cardCompleted,
-        accentVariant === 'current' && styles.cardCurrent,
-        accentVariant === 'error' && styles.cardError,
-        pressed && styles.btnPressed,
-      ]}
+      accentTone={cardAccentTone}
+      padding={SPACING.base}
+      style={styles.cardRow}
     >
       {level ? (
         <MiniLevelPreview level={level} size={54} />
@@ -69,18 +78,16 @@ export const LevelListCard: React.FC<LevelListCardProps> = ({
             {title}
           </Text>
           {badge && (
-            <View
-              style={[
-                styles.badge,
+            <UiBadge
+              label={badge.label}
+              tone={
                 badge.variant === 'completed'
-                  ? styles.badgeCompleted
+                  ? 'success'
                   : badge.variant === 'error'
-                    ? styles.badgeError
-                    : styles.badgeCurrent,
-              ]}
-            >
-              <Text style={styles.badgeText}>{badge.label}</Text>
-            </View>
+                    ? 'danger'
+                    : 'orange'
+              }
+            />
           )}
         </View>
 
@@ -96,40 +103,21 @@ export const LevelListCard: React.FC<LevelListCardProps> = ({
 
         {statsSlot}
       </View>
-    </Pressable>
+    </UiCard>
   );
 };
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
-    btnPressed: {
-      opacity: 0.74,
-    },
-    card: {
+    cardRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
-      padding: 10,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-    },
-    cardCompleted: {
-      borderLeftWidth: 6,
-      borderLeftColor: shell.successBadgeBg,
-    },
-    cardCurrent: {
-      borderLeftWidth: 6,
-      borderLeftColor: BOARD_COLORS.orangePortal,
-    },
-    cardError: {
-      borderLeftWidth: 6,
-      borderLeftColor: shell.dangerBadgeBg,
+      gap: GAP.lg,
     },
     corruptedThumb: {
       width: 54,
       height: 54,
-      borderWidth: 1.5,
+      borderWidth: BORDERS.thin,
       borderColor: shell.dangerText,
       backgroundColor: shell.dangerSurface,
       alignItems: 'center',
@@ -137,44 +125,22 @@ function createStyles(shell: ShellTheme) {
     },
     infoCol: {
       flex: 1,
-      gap: 3,
+      gap: GAP.xxs,
       minWidth: 0,
     },
     titleRow: {
       flexDirection: 'row',
       alignItems: 'center',
       flexWrap: 'wrap',
-      gap: 6,
+      gap: GAP.sm,
     },
     titleText: {
       flexShrink: 1,
-      fontSize: 14,
-      fontWeight: '900',
+      ...TYPOGRAPHY.cardTitle,
       color: shell.textPrimary,
-      letterSpacing: 0.25,
-    },
-    badge: {
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-    },
-    badgeCompleted: {
-      backgroundColor: shell.successBadgeBg,
-    },
-    badgeCurrent: {
-      backgroundColor: BOARD_COLORS.orangePortal,
-    },
-    badgeError: {
-      backgroundColor: shell.dangerBadgeBg,
-    },
-    badgeText: {
-      fontSize: 9,
-      fontWeight: '900',
-      color: BOARD_COLORS.white,
-      letterSpacing: 0.5,
     },
     metaText: {
-      fontSize: 11,
-      fontWeight: '600',
+      ...TYPOGRAPHY.cardMeta,
       color: shell.textSecondary,
     },
     metaTextError: {

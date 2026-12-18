@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { StoredLevel } from '../../types/game';
-import { ShellTheme } from '../../theme/swissTheme';
+import { BORDERS, GAP, ShellTheme, SPACING, TYPOGRAPHY } from '../../theme';
 import { getUsedLevelDimensions } from '../../core';
 import { useAppPreferences } from '../../i18n';
 import { usePagination } from '../../hooks/usePagination';
+import { UiButton, UiChip } from '../ui';
 import { LevelListCard } from './LevelListCard';
 import { PaginationBar } from './PaginationBar';
 
@@ -56,50 +57,30 @@ export const MyLevelsSection: React.FC<MyLevelsSectionProps> = ({
         <View style={styles.gridSizeRow}>
           <Text style={styles.gridSizeLabel}>{t.levelsModal.gridLabel}</Text>
           {NEW_LEVEL_PRESETS.map((sz) => (
-            <Pressable
+            <UiChip
               key={sz}
+              size="sm"
+              active={newGridSize === sz}
               onPress={() => onSelectNewGridSize(sz)}
-              style={[
-                styles.sizeChip,
-                newGridSize === sz && styles.sizeChipActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.sizeChipText,
-                  newGridSize === sz && styles.sizeChipTextActive,
-                ]}
-              >
-                {sz}×{sz}
-              </Text>
-            </Pressable>
+              label={`${sz}×${sz}`}
+            />
           ))}
         </View>
 
         <View style={styles.newButtonsRow}>
-          <Pressable
+          <UiButton
+            flex
+            size="md"
+            variant="primary"
             onPress={onCreateNewLevel}
-            style={({ pressed }) => [
-              styles.newLevelPrimaryBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.newLevelPrimaryText}>
-              {t.levelsModal.createNewBtn}
-            </Text>
-          </Pressable>
-
-          <Pressable
+            label={t.levelsModal.createNewBtn}
+          />
+          <UiButton
+            size="md"
+            variant="secondary"
             onPress={onCreateStarterDemo}
-            style={({ pressed }) => [
-              styles.demoRestoreBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.demoRestoreText}>
-              {t.levelsModal.createDemoBtn}
-            </Text>
-          </Pressable>
+            label={t.levelsModal.createDemoBtn}
+          />
         </View>
       </View>
 
@@ -155,86 +136,34 @@ function createStyles(shell: ShellTheme) {
       flex: 1,
       minHeight: 0,
     },
-    btnPressed: {
-      opacity: 0.72,
-    },
     newLevelBox: {
-      padding: 12,
-      borderBottomWidth: 2,
+      padding: SPACING.lg,
+      borderBottomWidth: BORDERS.strong,
       borderBottomColor: shell.borderStrong,
-      gap: 8,
+      gap: GAP.md,
       backgroundColor: shell.bg,
     },
     gridSizeRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: GAP.sm,
     },
     gridSizeLabel: {
-      fontSize: 11,
-      fontWeight: '800',
+      ...TYPOGRAPHY.sectionLabel,
       color: shell.textPrimary,
-      letterSpacing: 0.6,
-      marginRight: 4,
-    },
-    sizeChip: {
-      paddingVertical: 4,
-      paddingHorizontal: 9,
-      borderWidth: 1.5,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-    },
-    sizeChipActive: {
-      backgroundColor: shell.accentFill,
-      borderColor: shell.accentFill,
-    },
-    sizeChipText: {
-      fontSize: 11,
-      fontWeight: '800',
-      color: shell.textPrimary,
-    },
-    sizeChipTextActive: {
-      color: shell.accentText,
+      marginRight: SPACING.xs,
     },
     newButtonsRow: {
       flexDirection: 'row',
-      gap: 8,
-    },
-    newLevelPrimaryBtn: {
-      flex: 1,
-      paddingVertical: 10,
-      backgroundColor: shell.accentFill,
-      borderWidth: 2,
-      borderColor: shell.accentFill,
-      alignItems: 'center',
-    },
-    newLevelPrimaryText: {
-      color: shell.accentText,
-      fontSize: 12,
-      fontWeight: '900',
-      letterSpacing: 0.7,
-    },
-    demoRestoreBtn: {
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      backgroundColor: shell.surface,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      alignItems: 'center',
-    },
-    demoRestoreText: {
-      color: shell.textPrimary,
-      fontSize: 11,
-      fontWeight: '800',
-      letterSpacing: 0.5,
+      gap: GAP.md,
     },
     levelsList: {
       flex: 1,
       minHeight: 0,
     },
     levelsListContent: {
-      padding: 12,
-      gap: 10,
+      padding: SPACING.lg,
+      gap: GAP.lg,
     },
   });
 }

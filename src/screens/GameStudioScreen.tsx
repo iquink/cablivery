@@ -19,6 +19,7 @@ import { ShareLevelModal } from '../components/studio/ShareLevelModal';
 import { StartScreenView } from '../components/studio/StartScreenView';
 import { StudioHeader } from '../components/studio/StudioHeader';
 import { useGameStudio } from '../hooks/useGameStudio';
+import { useThreatAttackSequence } from '../hooks/useThreatAttackSequence';
 import { useAppPreferences } from '../i18n';
 
 /** Задержка перед показом плашки победы, чтобы игрок увидел доводку кабеля и «Матрицу» на мониторе сервера. */
@@ -84,9 +85,16 @@ export const GameStudioScreen: React.FC = () => {
     };
   }, [isPlayVictory, studio.currentLevelId, studio.playRoundSeq]);
 
+  const threatSequence = useThreatAttackSequence({
+    mode: studio.mode,
+    isDefeat: studio.gameState.status === 'DEFEAT',
+    threatAttackSource: studio.gameState.threatAttackSource,
+    resetKey: `${studio.currentLevelId}:${studio.playRoundSeq}:${studio.gameState.turnCount}:${studio.gameState.undosUsed}`,
+  });
+
   const showOutcomeCard =
     studio.mode === 'PLAY' &&
-    (studio.gameState.status === 'DEFEAT' ||
+    ((studio.gameState.status === 'DEFEAT' && !threatSequence.isOutcomeDelayed) ||
       (isPlayVictory && victoryOutcomeVisible));
 
   return (
@@ -214,6 +222,13 @@ export const GameStudioScreen: React.FC = () => {
                 }
                 isVictory={isPlayVictory}
                 victoryStandPos={victoryStandPos}
+                threatAttackPhase={threatSequence.phase}
+                threatAttackSource={threatSequence.activeThreat}
+                lastEliminatedMonster={
+                  studio.mode === 'PLAY'
+                    ? studio.gameState.lastEliminatedMonster
+                    : null
+                }
                 selectedPortalColor={
                   studio.mode === 'PLAY' ? studio.selectedPortalColor : null
                 }

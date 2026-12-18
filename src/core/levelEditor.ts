@@ -422,6 +422,32 @@ function applyEditorTileTapCore(
         monsters: [...cleared.monsters, newHunter],
       };
     }
+
+    case 'SENTRY': {
+      const existingMonster = withTile.monsters.find((m) => samePos(m.pos, pos));
+      if (existingMonster && getMonsterKind(existingMonster) === 'SENTRY') {
+        // Повторный тап поворачивает направление контроля часового на 90° (удаление — долгим тапом)
+        return {
+          ...withTile,
+          monsters: withTile.monsters.map((m) =>
+            samePos(m.pos, pos)
+              ? { ...m, dir: rotateDirectionClockwise(m.dir) }
+              : m,
+          ),
+        };
+      }
+      const cleared = removeEntitiesKeepPlate(withTile, pos);
+      const newSentry: MonsterEntity = {
+        id: `sentry-${pos.x}-${pos.y}-${Date.now().toString(36)}`,
+        pos: { x: pos.x, y: pos.y },
+        dir: 'DOWN_LEFT',
+        kind: 'SENTRY',
+      };
+      return {
+        ...cleared,
+        monsters: [...cleared.monsters, newSentry],
+      };
+    }
   }
 }
 

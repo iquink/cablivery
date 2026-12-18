@@ -56,7 +56,7 @@ export class LevelDecodeError extends Error {
 type ShortDir = 'UL' | 'UR' | 'DR' | 'DL';
 type ShortMonsterTuple =
   | [number, number, ShortDir]
-  | [number, number, ShortDir, 'H'];
+  | [number, number, ShortDir, 'H' | 'S'];
 
 /**
  * Компактное JSON-представление уровня перед кодированием в Base64.
@@ -419,7 +419,7 @@ export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
         id: m.id || `imp-mon-${i}-${pos.x}-${pos.y}`,
         pos,
         dir,
-        ...(kind === 'HUNTER' ? { kind: 'HUNTER' as const } : {}),
+        ...(kind === 'HUNTER' || kind === 'SENTRY' ? { kind } : {}),
       });
     }
   }
@@ -580,11 +580,16 @@ export function encodeLevel(level: LevelData, title?: string): string {
       : {}),
     ...(level.monsters.length > 0
       ? {
-          m: level.monsters.map((m): ShortMonsterTuple =>
-            getMonsterKind(m) === 'HUNTER'
-              ? [m.pos.x, m.pos.y, DIR_TO_SHORT[m.dir], 'H']
-              : [m.pos.x, m.pos.y, DIR_TO_SHORT[m.dir]],
-          ),
+          m: level.monsters.map((m): ShortMonsterTuple => {
+            const kind = getMonsterKind(m);
+            if (kind === 'HUNTER') {
+              return [m.pos.x, m.pos.y, DIR_TO_SHORT[m.dir], 'H'];
+            }
+            if (kind === 'SENTRY') {
+              return [m.pos.x, m.pos.y, DIR_TO_SHORT[m.dir], 'S'];
+            }
+            return [m.pos.x, m.pos.y, DIR_TO_SHORT[m.dir]];
+          }),
         }
       : {}),
     ...(level.repeaters.length > 0
@@ -729,7 +734,11 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
               id: `mon-${idx}-${x}-${y}`,
               pos: { x, y },
               dir: SHORT_TO_DIR[d] ?? 'UP_LEFT',
-              ...(k === 'H' ? { kind: 'HUNTER' as const } : {}),
+              ...(k === 'H'
+                ? { kind: 'HUNTER' as const }
+                : k === 'S'
+                  ? { kind: 'SENTRY' as const }
+                  : {}),
             };
           })
       : [],

@@ -15,7 +15,7 @@ import {
   ShellTheme,
 } from '../../theme/swissTheme';
 
-/** Фиксированный порядок 11 инструментов конструктора `EDIT` в нижней палитре (катушка сбрасывается свободно без стойки). */
+/** Фиксированный порядок 12 инструментов конструктора `EDIT` в нижней палитре (сетка 4×3). */
 export const EDITOR_TOOL_ORDER: readonly EditorTool[] = [
   'TILE',
   'EDGE',
@@ -28,6 +28,7 @@ export const EDITOR_TOOL_ORDER: readonly EditorTool[] = [
   'WALL',
   'MONSTER',
   'HUNTER',
+  'SENTRY',
 ];
 
 export const ToolIcon: React.FC<{
@@ -294,6 +295,23 @@ export const ToolIcon: React.FC<{
             strokeWidth={1.4}
           />
           <Circle cx={9} cy={9} r={1.4} fill={BOARD_COLORS.white} />
+        </Svg>
+      );
+    case 'SENTRY':
+      return (
+        <Svg width={18} height={18} viewBox="0 0 18 18">
+          <Circle
+            cx={9}
+            cy={9}
+            r={6.2}
+            fill={BOARD_COLORS.hunterCalmTop}
+            stroke={stroke}
+            strokeWidth={1.5}
+          />
+          <Polygon
+            points="9,5 12.2,11.6 9,10.2 5.8,11.6"
+            fill={BOARD_COLORS.white}
+          />
         </Svg>
       );
   }

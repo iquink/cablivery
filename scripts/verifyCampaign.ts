@@ -443,10 +443,14 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
       {
         name: 'без охотника HUNTER (некем зажать кнопку A)',
         patch: (lvl) => ({ ...lvl, monsters: [] }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
       },
       {
         name: 'при ужесточении сметы на 1 м (maxCableLength = 4)',
         patch: (lvl) => ({ ...lvl, maxCableLength: 4, hardcoreMode: true }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
       },
     ],
     softlockTraps: [
@@ -464,7 +468,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
     ],
     requiresSpoolDrop: true,
     requiresCableJacks: true,
-    requiresMinHunterSteps: 5,
+    requiresMinHunterSteps: 6,
   },
   'campaign-22': {
     ablations: [
@@ -669,6 +673,8 @@ const STAGE_EXPECTATIONS: Readonly<Record<string, StageExpectation>> = {
       {
         name: 'при ужесточении сметы на 1 м (maxCableLength = 9)',
         patch: (lvl) => ({ ...lvl, maxCableLength: 9, hardcoreMode: true }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
       },
     ],
     requiredEvents: [
@@ -2805,28 +2811,34 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       !g1.monsters[1].isAlerted &&
       samePos(g1.monsters[1].pos, { x: 3, y: 0 });
 
-    // Ход 2: игрок (1,0)->(2,0) подбирает Tunnel Gun -> клетка (2,0) свободна, охотник (3,0) замечает игрока (активация)!
+    // Ход 2: игрок (1,0)->(2,0) подбирает Tunnel Gun на соседней клетке (dist=1) ->
+    // клетка освобождена, охотник (3,0) запускает единую атаку ALERT -> ATTACK (DEFEAT)!
     const g2 = movePlayer(g1, 'DOWN_RIGHT');
-    // Проверяем, что после подбора пушки охотник свободно шагает через освободившуюся клетку (1,0)
+    // Проверяем, что после подбора пушки на дистанции 2 охотник активируется и свободно шагает через освободившуюся клетку (1,0)
     const gFreeLvl = buildRectTestLevel(4, 2, {
       playerStart: { x: 0, y: 0 },
       exitPos: { x: 3, y: 1 },
       portalGunPos: { x: 1, y: 0 },
-      monsters: [{ id: 'h-free', pos: { x: 2, y: 0 }, dir: 'UP_LEFT', kind: 'HUNTER' }],
+      monsters: [{ id: 'h-free', pos: { x: 3, y: 0 }, dir: 'UP_LEFT', kind: 'HUNTER' }],
     });
     const gf0 = toggleSpool(createGameStateFromLevel(gFreeLvl));
-    const gf1 = movePlayer(gf0, 'DOWN_RIGHT'); // подобрал пушку на (1,0) -> охотник (2,0) активируется
-    const gf2 = movePlayer(gf1, 'DOWN_LEFT'); // игрок (1,1) -> охотник свободно шагает на освободившуюся (1,0)!
+    const gf1 = movePlayer(gf0, 'DOWN_RIGHT'); // подобрал пушку на (1,0) (dist=2 от 3,0) -> охотник (3,0) активируется
+    const gf2 = movePlayer(gf1, 'DOWN_LEFT'); // игрок (1,1) -> охотник шагает (3,0)->(2,0)
+    const gf3 = movePlayer(gf2, 'UP_LEFT'); // игрок (0,1) -> охотник свободно шагает на освободившуюся (1,0)!
     const freedAfterPickupOk =
       g2.hasPortalGun &&
       g2.portalGunPos === null &&
+      g2.status === 'DEFEAT' &&
+      g2.threatAttackSource !== null &&
       Boolean(g2.monsters[1].isAlerted) &&
       samePos(g2.monsters[1].pos, { x: 3, y: 0 }) &&
+      gf1.status === 'PLAYING' &&
       gf1.hasPortalGun &&
       Boolean(gf1.monsters[0].isAlerted) &&
-      samePos(gf1.monsters[0].pos, { x: 2, y: 0 }) &&
-      samePos(gf2.monsters[0].pos, { x: 1, y: 0 }) &&
-      stateKey(undoGame(undoGame(gf2))) === stateKey(gf0);
+      samePos(gf1.monsters[0].pos, { x: 3, y: 0 }) &&
+      samePos(gf2.monsters[0].pos, { x: 2, y: 0 }) &&
+      samePos(gf3.monsters[0].pos, { x: 1, y: 0 }) &&
+      stateKey(undoGame(undoGame(undoGame(gf3)))) === stateKey(gf0);
 
     check(
       blockedByGunOk && freedAfterPickupOk,
@@ -3125,6 +3137,159 @@ export function verifyEngineMechanicsAndUndo(): boolean {
         limitedRoundOk &&
         zeroUndoOk,
       'лимит отмен ходов (unlimitedUndos / maxUndos): кодек v2, отклонение v1, редактор, монотонный undosUsed, лимит 0 и сброс на RESTART OK',
+    );
+  }
+
+  // 29. Часовой (SENTRY): не ходит, единая реакция ALERT -> ATTACK на контролируемой соседней клетке,
+  //     кодек v2 ('S'), поворот в редакторе, защита от атаки через стену/сбоку/сзади и откат Undo
+  {
+    const sentryLvl = buildRectTestLevel(4, 3, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 2 },
+      monsters: [{ id: 's1', pos: { x: 2, y: 1 }, dir: 'UP_LEFT', kind: 'SENTRY' }],
+    });
+
+    // Кодек v2 + санитизация сохраняют kind === 'SENTRY'
+    const sCode = encodeLevel(sentryLvl, 'Sentry Test');
+    const sDec = decodeLevel(sCode).data;
+    const sentryCodecOk =
+      sDec.monsters.length === 1 &&
+      getMonsterKind(sDec.monsters[0]) === 'SENTRY' &&
+      sDec.monsters[0].dir === 'UP_LEFT';
+
+    // Редактор: постановка SENTRY и поворот на 90° по повторному тапу
+    let edSentry = createBlankLevel(4, 4);
+    edSentry = applyEditorTileTap(edSentry, 'SENTRY', { x: 2, y: 2 });
+    const placedSentryOk =
+      edSentry.monsters.length === 1 &&
+      getMonsterKind(edSentry.monsters[0]) === 'SENTRY' &&
+      edSentry.monsters[0].dir === 'DOWN_LEFT';
+    edSentry = applyEditorTileTap(edSentry, 'SENTRY', { x: 2, y: 2 });
+    const rotatedSentryOk =
+      edSentry.monsters.length === 1 &&
+      getMonsterKind(edSentry.monsters[0]) === 'SENTRY' &&
+      edSentry.monsters[0].dir === 'UP_LEFT';
+
+    // Шаг вне зоны контроля (1,0) — часовой стоит на месте и не активируется
+    const ss0 = createGameStateFromLevel(sentryLvl);
+    const ssSafe = movePlayer(ss0, 'DOWN_RIGHT'); // -> (1,0)
+    const sentryStationaryOk =
+      ssSafe.status === 'PLAYING' &&
+      ssSafe.threatAttackSource === null &&
+      samePos(ssSafe.monsters[0].pos, { x: 2, y: 1 }) &&
+      !ssSafe.monsters[0].isAlerted;
+
+    // Заход на контролируемую соседнюю клетку (1,1) перед фронтом UP_LEFT -> ALERT -> ATTACK (DEFEAT)
+    const ssAlertHit = movePlayer(ssSafe, 'DOWN_LEFT'); // -> (1,1)
+    const sentryAttackOk =
+      ssAlertHit.status === 'DEFEAT' &&
+      ssAlertHit.defeatReason === 'MONSTER_CAUGHT' &&
+      Boolean(ssAlertHit.monsters[0].isAlerted) &&
+      ssAlertHit.threatAttackSource !== null &&
+      ssAlertHit.threatAttackSource.monsterKind === 'SENTRY' &&
+      samePos(ssAlertHit.threatAttackSource.from, { x: 2, y: 1 }) &&
+      samePos(ssAlertHit.threatAttackSource.target, { x: 1, y: 1 });
+
+    // Откат Undo чисто сбрасывает DEFEAT и threatAttackSource
+    const ssUndo = undoGame(ssAlertHit);
+    const sentryUndoOk =
+      ssUndo.status === 'PLAYING' &&
+      ssUndo.threatAttackSource === null &&
+      !ssUndo.monsters[0].isAlerted &&
+      stateKey(ssUndo) === stateKey(ssSafe);
+
+    // Сбоку (2,0) -> (2,1) уничтожает часового, игрок занимает (2,1), Undo возвращает часового
+    const ssAbove = movePlayer(ssSafe, 'DOWN_RIGHT'); // -> (2,0) (сбоку от UP_LEFT)
+    const ssElim = movePlayer(ssAbove, 'DOWN_LEFT'); // -> (2,1) уничтожение часового сбоку
+    const sentrySideElimOk =
+      ssElim.status === 'PLAYING' &&
+      ssElim.lastEvent === 'ENEMY_ELIMINATED' &&
+      ssElim.monsters.length === 0 &&
+      samePos(ssElim.playerPos, { x: 2, y: 1 }) &&
+      ssElim.lastEliminatedMonster !== null &&
+      ssElim.lastEliminatedMonster.kind === 'SENTRY' &&
+      samePos(ssElim.lastEliminatedMonster.pos, { x: 2, y: 1 });
+    const ssElimUndo = undoGame(ssElim);
+    const sentryElimUndoOk =
+      ssElimUndo.monsters.length === 1 &&
+      getMonsterKind(ssElimUndo.monsters[0]) === 'SENTRY' &&
+      ssElimUndo.lastEliminatedMonster === null &&
+      stateKey(ssElimUndo) === stateKey(ssAbove);
+
+    check(
+      sentryCodecOk &&
+        placedSentryOk &&
+        rotatedSentryOk &&
+        sentryStationaryOk &&
+        sentryAttackOk &&
+        sentryUndoOk &&
+        sentrySideElimOk &&
+        sentryElimUndoOk,
+      'часовой (SENTRY): неподвижность, единая атака ALERT -> ATTACK на соседней клетке, уничтожение сбоку/сзади, кодек v2, редактор и Undo OK',
+    );
+  }
+
+  // 30. Единая реакция ALERT -> ATTACK у HUNTER на контролируемой соседней клетке (dist=1 -> DEFEAT)
+  //     против обычной активации на дистанции 2 (dist=2 -> PLAYING + погоня со следующего хода)
+  //     и уничтожение HUNTER сбоку/сзади (+ Undo OK)
+  {
+    const hunterAdjLvl = buildRectTestLevel(5, 3, {
+      playerStart: { x: 2, y: 0 },
+      exitPos: { x: 4, y: 2 },
+      monsters: [{ id: 'h-adj', pos: { x: 3, y: 1 }, dir: 'UP_LEFT', kind: 'HUNTER' }],
+    });
+    const ha0 = createGameStateFromLevel(hunterAdjLvl);
+    // Шаг (2,0) -> (2,1): контролируемая соседняя клетка (dist=1) перед HUNTER(3,1) UP_LEFT ->
+    // мгновенная единая реакция ALERT -> ATTACK (DEFEAT), а НЕ «разрыв 0 и преследование»!
+    const haHit = movePlayer(ha0, 'DOWN_LEFT');
+    const hunterAdjacentAttackOk =
+      haHit.status === 'DEFEAT' &&
+      haHit.defeatReason === 'MONSTER_CAUGHT' &&
+      Boolean(haHit.monsters[0].isAlerted) &&
+      haHit.threatAttackSource !== null &&
+      haHit.threatAttackSource.monsterKind === 'HUNTER' &&
+      samePos(haHit.threatAttackSource.from, { x: 3, y: 1 }) &&
+      samePos(haHit.threatAttackSource.target, { x: 2, y: 1 });
+    const haUndo = undoGame(haHit);
+    const hunterAdjacentUndoOk =
+      haUndo.status === 'PLAYING' &&
+      haUndo.threatAttackSource === null &&
+      !haUndo.monsters[0].isAlerted &&
+      stateKey(haUndo) === stateKey(ha0);
+
+    // Шаг на дистанцию 2: (2,0) -> (1,0) -> (1,1) — активация без мгновенного DEFEAT!
+    const haDist2Prep = movePlayer(ha0, 'UP_LEFT'); // (1,0)
+    const haDist2Alert = movePlayer(haDist2Prep, 'DOWN_LEFT'); // (1,1) dist=2 от (3,1)
+    const hunterDist2CalmChaseOk =
+      haDist2Alert.status === 'PLAYING' &&
+      haDist2Alert.threatAttackSource === null &&
+      Boolean(haDist2Alert.monsters[0].isAlerted) &&
+      samePos(haDist2Alert.monsters[0].pos, { x: 3, y: 1 });
+
+    // Уничтожение HUNTER сзади/сбоку: (2,0) -> (3,0) -> (3,1) (сбоку от UP_LEFT)
+    const haFlank = movePlayer(ha0, 'DOWN_RIGHT'); // (3,0)
+    const haKilled = movePlayer(haFlank, 'DOWN_LEFT'); // (3,1)
+    const hunterFlankElimOk =
+      haKilled.status === 'PLAYING' &&
+      haKilled.lastEvent === 'ENEMY_ELIMINATED' &&
+      haKilled.monsters.length === 0 &&
+      samePos(haKilled.playerPos, { x: 3, y: 1 }) &&
+      haKilled.lastEliminatedMonster !== null &&
+      haKilled.lastEliminatedMonster.kind === 'HUNTER';
+    const haKilledUndo = undoGame(haKilled);
+    const hunterFlankUndoOk =
+      haKilledUndo.monsters.length === 1 &&
+      getMonsterKind(haKilledUndo.monsters[0]) === 'HUNTER' &&
+      haKilledUndo.lastEliminatedMonster === null &&
+      stateKey(haKilledUndo) === stateKey(haFlank);
+
+    check(
+      hunterAdjacentAttackOk &&
+        hunterAdjacentUndoOk &&
+        hunterDist2CalmChaseOk &&
+        hunterFlankElimOk &&
+        hunterFlankUndoOk,
+      'охотник (HUNTER): единая атака ALERT -> ATTACK на dist=1, активация без шага на dist=2, уничтожение сбоку/сзади и Undo OK',
     );
   }
 

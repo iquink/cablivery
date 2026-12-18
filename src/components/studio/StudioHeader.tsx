@@ -6,9 +6,19 @@ import {
   SignalChannel,
   StudioMode,
 } from '../../types/game';
-import { CHANNEL_COLORS, ShellTheme } from '../../theme/swissTheme';
+import {
+  BORDERS,
+  CHANNEL_COLORS,
+  CONTROL_HEIGHTS,
+  GAP,
+  INTERACTION,
+  ShellTheme,
+  SPACING,
+  TYPOGRAPHY,
+} from '../../theme';
 import { canUndoGame, getRemainingUndos, isUndoLimitExhausted } from '../../core';
 import { useAppPreferences } from '../../i18n';
+import { UiButton, UiChip, UiIconButton } from '../ui';
 import {
   FolderListIcon,
   GearIcon,
@@ -128,111 +138,89 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
           {!isCampaignLevel && !isCommunityUnsaved && (
             <View style={styles.modeSwitch}>
-              <Pressable
+              <UiChip
+                size="sm"
+                label={t.header.modeEdit}
+                active={mode === 'EDIT'}
                 onPress={() => onSwitchMode('EDIT')}
-                style={[styles.modeBtn, mode === 'EDIT' && styles.modeBtnActive]}
-              >
-                <Text
-                  style={[
-                    styles.modeBtnText,
-                    mode === 'EDIT' && styles.modeBtnTextActive,
-                  ]}
-                >
-                  {t.header.modeEdit}
-                </Text>
-              </Pressable>
-
-              <Pressable
+                style={styles.modeChip}
+              />
+              <UiChip
+                size="sm"
+                label={t.header.modePlay}
+                active={mode === 'PLAY'}
                 onPress={() => onSwitchMode('PLAY')}
-                style={[styles.modeBtn, mode === 'PLAY' && styles.modeBtnActive]}
-              >
-                <Text
-                  style={[
-                    styles.modeBtnText,
-                    mode === 'PLAY' && styles.modeBtnTextActive,
-                  ]}
-                >
-                  {t.header.modePlay}
-                </Text>
-              </Pressable>
+                style={styles.modeChip}
+              />
             </View>
           )}
         </View>
 
         {isCampaignLevel ? (
           <View style={styles.topActions}>
-            <Pressable
+            <UiButton
+              size="sm"
+              variant="secondary"
               onPress={onOpenCampaignStages}
-              style={({ pressed }) => [
-                styles.headerBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <FolderListIcon color={shellTheme.textPrimary} size={13} />
-              <Text style={styles.headerBtnText}>
-                {t.header.campaignStagesShort}
-              </Text>
-            </Pressable>
+              label={t.header.campaignStagesShort}
+              iconLeft={
+                <FolderListIcon color={shellTheme.textPrimary} size={13} />
+              }
+              style={styles.headerActionBtn}
+              textStyle={styles.headerActionText}
+            />
           </View>
         ) : isCommunityUnsaved ? (
           <View style={styles.topActions}>
-            <Pressable
+            <UiButton
+              size="sm"
+              variant="primary"
               onPress={onSaveCommunityCopy}
-              style={({ pressed }) => [
-                styles.headerBtn,
-                styles.headerBtnAccent,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.headerBtnAccentText}>
-                {t.header.saveCommunityShort}
-              </Text>
-            </Pressable>
-
-            <Pressable
+              label={t.header.saveCommunityShort}
+              style={styles.headerActionBtn}
+              textStyle={styles.headerActionText}
+            />
+            <UiButton
+              size="sm"
+              variant="secondary"
               onPress={onOpenLevelsModal}
-              style={({ pressed }) => [
-                styles.headerBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <FolderListIcon color={shellTheme.textPrimary} size={13} />
-              <Text style={styles.headerBtnText}>{t.header.levels}</Text>
-            </Pressable>
+              label={t.header.levels}
+              iconLeft={
+                <FolderListIcon color={shellTheme.textPrimary} size={13} />
+              }
+              style={styles.headerActionBtn}
+              textStyle={styles.headerActionText}
+            />
           </View>
         ) : (
           <View style={styles.topActions}>
-            <Pressable
+            <UiButton
+              size="sm"
+              variant="secondary"
               onPress={onOpenLevelsModal}
-              style={({ pressed }) => [
-                styles.headerBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <FolderListIcon color={shellTheme.textPrimary} size={13} />
-              <Text style={styles.headerBtnText}>{t.header.levels}</Text>
-            </Pressable>
-
-            <Pressable
+              label={t.header.levels}
+              iconLeft={
+                <FolderListIcon color={shellTheme.textPrimary} size={13} />
+              }
+              style={styles.headerActionBtn}
+              textStyle={styles.headerActionText}
+            />
+            <UiButton
+              size="sm"
+              variant="secondary"
               onPress={onOpenImportModal}
-              style={({ pressed }) => [
-                styles.headerBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.headerBtnText}>{t.header.import}</Text>
-            </Pressable>
-
-            <Pressable
+              label={t.header.import}
+              style={styles.headerActionBtn}
+              textStyle={styles.headerActionText}
+            />
+            <UiButton
+              size="sm"
+              variant="primary"
               onPress={onShareLevel}
-              style={({ pressed }) => [
-                styles.headerBtn,
-                styles.headerBtnAccent,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.headerBtnAccentText}>{t.header.share}</Text>
-            </Pressable>
+              label={t.header.share}
+              style={styles.headerActionBtn}
+              textStyle={styles.headerActionText}
+            />
           </View>
         )}
       </View>
@@ -318,51 +306,32 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
         {mode === 'PLAY' ? (
           <View style={styles.playQuickRow}>
-            <Pressable
+            <UiButton
+              size="sm"
+              variant={undoExhausted ? 'danger' : 'secondary'}
               disabled={!canUndo}
               onPress={onUndo}
-              style={({ pressed }) => [
-                styles.smallActionBtn,
-                !canUndo && styles.smallActionBtnDisabled,
-                undoExhausted && styles.smallActionBtnExhausted,
-                pressed && canUndo && styles.btnPressed,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.smallActionText,
-                  !canUndo && styles.smallActionTextDisabled,
-                  undoExhausted && styles.smallActionTextExhausted,
-                ]}
-              >
-                {undoButtonLabel}
-              </Text>
-            </Pressable>
-
-            <Pressable
+              label={undoButtonLabel}
+              style={undoExhausted ? styles.undoExhaustedBtn : undefined}
+              textStyle={undoExhausted ? styles.undoExhaustedText : undefined}
+            />
+            <UiIconButton
+              size="sm"
+              variant="secondary"
               onPress={onRestart}
-              style={({ pressed }) => [
-                styles.smallActionBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.smallActionText}>↻</Text>
-            </Pressable>
+              accessibilityLabel={t.playDeck.restartBtn}
+              icon={<Text style={styles.restartGlyph}>↻</Text>}
+            />
           </View>
         ) : (
           <View style={styles.editSubActions}>
-            <Pressable
+            <UiButton
+              size="sm"
+              variant="secondary"
               onPress={onOpenSettingsModal}
-              style={({ pressed }) => [
-                styles.gearBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <GearIcon color={shellTheme.textPrimary} size={14} />
-              <Text style={styles.smallActionText}>
-                {t.header.levelParamsBtn}
-              </Text>
-            </Pressable>
+              label={t.header.levelParamsBtn}
+              iconLeft={<GearIcon color={shellTheme.textPrimary} size={14} />}
+            />
           </View>
         )}
       </View>
@@ -419,82 +388,46 @@ function createStyles(shell: ShellTheme) {
     },
     modeSwitch: {
       flexDirection: 'row',
-      borderWidth: 2,
+      borderWidth: BORDERS.strong,
       borderColor: shell.borderStrong,
       backgroundColor: shell.surface,
     },
-    modeBtn: {
-      paddingVertical: 5,
-      paddingHorizontal: 8,
-      backgroundColor: shell.surface,
-    },
-    modeBtnActive: {
-      backgroundColor: shell.accentFill,
-    },
-    modeBtnText: {
-      fontSize: 10,
-      fontWeight: '800',
-      letterSpacing: 0.5,
-      color: shell.textPrimary,
-    },
-    modeBtnTextActive: {
-      color: shell.accentText,
+    modeChip: {
+      borderWidth: 0,
+      minHeight: CONTROL_HEIGHTS.chipSm - 2,
+      paddingHorizontal: SPACING.md,
     },
     topActions: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
+      gap: GAP.tight,
     },
-    headerBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 3,
-      paddingVertical: 5,
-      paddingHorizontal: 6,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
+    headerActionBtn: {
+      paddingHorizontal: SPACING.sm + 1,
     },
-    headerBtnAccent: {
-      backgroundColor: shell.accentFill,
-      borderColor: shell.accentFill,
-    },
-    headerBtnText: {
-      fontSize: 9.5,
-      fontWeight: '800',
-      letterSpacing: 0.3,
-      color: shell.textPrimary,
-      textTransform: 'uppercase',
-    },
-    headerBtnAccentText: {
-      fontSize: 9.5,
-      fontWeight: '800',
-      letterSpacing: 0.3,
-      color: shell.accentText,
+    headerActionText: {
       textTransform: 'uppercase',
     },
     btnPressed: {
-      opacity: 0.72,
+      opacity: INTERACTION.pressedOpacity,
     },
     subHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderBottomWidth: 1,
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: SPACING.sm + 1,
+      borderBottomWidth: BORDERS.hairline,
       borderBottomColor: shell.border,
       backgroundColor: shell.bg,
-      gap: 6,
+      gap: GAP.sm,
     },
     levelMetaBlock: {
       flex: 1,
     },
     levelTitleText: {
-      fontSize: 14,
-      fontWeight: '800',
+      ...TYPOGRAPHY.cardTitle,
       color: shell.textPrimary,
-      letterSpacing: 0.3,
     },
     metricsRow: {
       flexDirection: 'row',
@@ -503,25 +436,21 @@ function createStyles(shell: ShellTheme) {
       marginTop: 1,
     },
     levelSubMetaText: {
-      fontSize: 10,
-      fontWeight: '700',
+      ...TYPOGRAPHY.caption,
       color: shell.textSecondary,
-      letterSpacing: 0.5,
     },
     cableMeterText: {
-      fontSize: 10,
+      ...TYPOGRAPHY.caption,
       fontWeight: '900',
       color: shell.textPrimary,
-      letterSpacing: 0.5,
     },
     cableMeterLimitReached: {
       color: shell.dangerText,
     },
     repeaterMeterText: {
-      fontSize: 10,
+      ...TYPOGRAPHY.caption,
       fontWeight: '900',
       color: shell.orangeAccent,
-      letterSpacing: 0.5,
     },
     repeaterMeterComplete: {
       color: shell.successText,
@@ -529,49 +458,22 @@ function createStyles(shell: ShellTheme) {
     playQuickRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 5,
+      gap: GAP.sm,
     },
     editSubActions: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: GAP.sm,
     },
-    gearBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      paddingVertical: 5,
-      paddingHorizontal: 9,
-      borderWidth: 1.8,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-    },
-    smallActionBtn: {
-      paddingVertical: 5,
-      paddingHorizontal: 8,
-      borderWidth: 1.5,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-    },
-    smallActionBtnDisabled: {
-      borderColor: shell.borderDisabled,
-      backgroundColor: shell.surfaceDisabled,
-    },
-    smallActionBtnExhausted: {
+    undoExhaustedBtn: {
       borderColor: shell.dangerText,
-      backgroundColor: shell.surfaceDisabled,
     },
-    smallActionText: {
-      fontSize: 9.5,
-      fontWeight: '800',
-      color: shell.textPrimary,
-      letterSpacing: 0.4,
-    },
-    smallActionTextDisabled: {
-      color: shell.textDisabled,
-    },
-    smallActionTextExhausted: {
+    undoExhaustedText: {
       color: shell.dangerText,
+    },
+    restartGlyph: {
+      ...TYPOGRAPHY.buttonMd,
+      color: shell.textPrimary,
     },
     toastAnchor: {
       height: 0,

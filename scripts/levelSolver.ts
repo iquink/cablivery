@@ -141,7 +141,8 @@ export function stateKey(s: GameState): string {
   for (let i = 0; i < s.monsters.length; i += 1) {
     const m = s.monsters[i];
     if (i > 0) key += ',';
-    const kFlag = m.kind === 'HUNTER' ? 'H' : 'P';
+    const kFlag =
+      m.kind === 'HUNTER' ? 'H' : m.kind === 'SENTRY' ? 'S' : 'P';
     const stateFlag = m.isAlerted ? 'A' : m.isStalled ? 'S' : '';
     key += `${m.pos.x},${m.pos.y}${DIR_SHORT[m.dir]}${kFlag}${stateFlag}`;
     if (m.chaseTrail && m.chaseTrail.length > 0) {

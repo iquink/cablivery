@@ -11,8 +11,16 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { ShellTheme } from '../../theme/swissTheme';
+import {
+  BORDERS,
+  GAP,
+  ShellTheme,
+  SPACING,
+  TYPOGRAPHY,
+  getShellElevation,
+} from '../../theme';
 import { useAppPreferences } from '../../i18n';
+import { UiButton, UiIconButton } from '../ui';
 import { useModalSheetMaxHeight } from './useModalSheetMaxHeight';
 
 export interface ModalPrimaryAction {
@@ -125,19 +133,14 @@ export const ModalFrame: React.FC<ModalFrameProps> = ({
     if (primaryCloseAction) {
       return (
         <View style={styles.footer}>
-          <Pressable
+          <UiButton
+            variant="primary"
+            size="lg"
+            fullWidth
             disabled={primaryCloseAction.disabled}
             onPress={primaryCloseAction.onPress}
-            style={({ pressed }) => [
-              styles.primaryCloseBtn,
-              primaryCloseAction.disabled && styles.btnDisabled,
-              pressed && !primaryCloseAction.disabled && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.primaryCloseBtnText}>
-              {primaryCloseAction.label}
-            </Text>
-          </Pressable>
+            label={primaryCloseAction.label}
+          />
         </View>
       );
     }
@@ -147,18 +150,13 @@ export const ModalFrame: React.FC<ModalFrameProps> = ({
   const card = (
     <View style={[styles.dialogSheet, sheetSizeStyle]}>
       <View style={styles.modalHeader}>
-        {hasBack && (
-          <Pressable
+        {hasBack && onBack && (
+          <UiButton
+            variant="secondary"
+            size="sm"
             onPress={onBack}
-            style={({ pressed }) => [
-              styles.backBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.backBtnText}>
-              {backLabel ?? t.modalShell.backBtn}
-            </Text>
-          </Pressable>
+            label={backLabel ?? t.modalShell.backBtn}
+          />
         )}
 
         <View
@@ -182,27 +180,24 @@ export const ModalFrame: React.FC<ModalFrameProps> = ({
         {(headerRightExtra || hasCloseBtn) && (
           <View style={styles.headerRightRow}>
             {headerRightExtra}
-            {hasCloseBtn && (
-              <Pressable
+            {hasCloseBtn && onClose && (
+              <UiIconButton
+                size="sm"
+                variant="secondary"
                 disabled={closeDisabled}
                 onPress={onClose}
-                accessibilityRole="button"
                 accessibilityLabel={t.modalShell.closeA11y}
-                style={({ pressed }) => [
-                  styles.modalCloseBtn,
-                  closeDisabled && styles.closeBtnDisabled,
-                  pressed && !closeDisabled && styles.btnPressed,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.modalCloseText,
-                    closeDisabled && styles.closeTextDisabled,
-                  ]}
-                >
-                  ×
-                </Text>
-              </Pressable>
+                icon={
+                  <Text
+                    style={[
+                      styles.modalCloseText,
+                      closeDisabled && styles.closeTextDisabled,
+                    ]}
+                  >
+                    ×
+                  </Text>
+                }
+              />
             )}
           </View>
         )}
@@ -316,17 +311,11 @@ const staticStyles = StyleSheet.create({
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
-    btnPressed: {
-      opacity: 0.74,
-    },
-    btnDisabled: {
-      opacity: 0.45,
-    },
     modalBackdrop: {
       flex: 1,
       backgroundColor: shell.backdrop,
       justifyContent: 'center',
-      padding: 14,
+      padding: SPACING.xl,
     },
     overlayBackdrop: {
       position: 'absolute',
@@ -336,7 +325,7 @@ function createStyles(shell: ShellTheme) {
       left: 0,
       backgroundColor: shell.backdrop,
       justifyContent: 'center',
-      padding: 14,
+      padding: SPACING.xl,
     },
     backdropDismissLayer: {
       position: 'absolute',
@@ -357,37 +346,25 @@ function createStyles(shell: ShellTheme) {
       backgroundColor: shell.bg,
       borderWidth: 2.5,
       borderColor: shell.modalBorder,
+      ...getShellElevation(shell, 'modal'),
     },
     modalHeader: {
       minHeight: 50,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      borderBottomWidth: 2,
+      gap: GAP.md,
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: SPACING.base,
+      borderBottomWidth: BORDERS.strong,
       borderBottomColor: shell.borderStrong,
       backgroundColor: shell.surfaceElevated,
-    },
-    backBtn: {
-      paddingHorizontal: 8,
-      paddingVertical: 5,
-      borderWidth: 1.8,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surfaceSubtle,
-    },
-    backBtnText: {
-      fontSize: 10,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.5,
     },
     headerTitleWrap: {
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 7,
+      gap: GAP.sm,
       minWidth: 0,
     },
     headerTitleWrapCentered: {
@@ -395,10 +372,8 @@ function createStyles(shell: ShellTheme) {
     },
     modalTitle: {
       flexShrink: 1,
-      fontSize: 13,
-      fontWeight: '900',
+      ...TYPOGRAPHY.modalTitle,
       color: shell.textPrimary,
-      letterSpacing: 0.8,
     },
     modalTitleCentered: {
       textAlign: 'center',
@@ -406,20 +381,7 @@ function createStyles(shell: ShellTheme) {
     headerRightRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-    },
-    modalCloseBtn: {
-      width: 28,
-      height: 28,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: shell.surfaceSubtle,
-    },
-    closeBtnDisabled: {
-      borderColor: shell.borderDisabled,
-      backgroundColor: shell.surfaceDisabled,
+      gap: GAP.sm,
     },
     modalCloseText: {
       fontSize: 16,
@@ -435,8 +397,8 @@ function createStyles(shell: ShellTheme) {
       flexShrink: 1,
     },
     scrollContent: {
-      padding: 14,
-      gap: 12,
+      padding: SPACING.xl,
+      gap: GAP.xl,
     },
     bodyFlex: {
       flexShrink: 1,
@@ -446,25 +408,12 @@ function createStyles(shell: ShellTheme) {
       flexGrow: 1,
     },
     footer: {
-      paddingHorizontal: 14,
-      paddingVertical: 11,
-      borderTopWidth: 2,
+      paddingHorizontal: SPACING.xl,
+      paddingVertical: SPACING.base,
+      borderTopWidth: BORDERS.strong,
       borderTopColor: shell.borderStrong,
       backgroundColor: shell.surfaceElevated,
-      gap: 8,
-    },
-    primaryCloseBtn: {
-      paddingVertical: 11,
-      borderWidth: 2,
-      borderColor: shell.accentFill,
-      backgroundColor: shell.accentFill,
-      alignItems: 'center',
-    },
-    primaryCloseBtnText: {
-      fontSize: 11,
-      fontWeight: '900',
-      color: shell.accentText,
-      letterSpacing: 0.8,
+      gap: GAP.md,
     },
   });
 }

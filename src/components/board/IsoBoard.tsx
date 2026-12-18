@@ -8,6 +8,7 @@ import {
   CrateEntity,
   EdgeKey,
   EditorTool,
+  EliminatedMonsterInfo,
   GridDirection,
   GridPos,
   MonsterEntity,
@@ -17,7 +18,10 @@ import {
   RepeaterNode,
   SignalChannel,
   StudioMode,
+  ThreatAttackSource,
 } from '../../types/game';
+import { ThreatAttackPhase } from '../../hooks/useThreatAttackSequence';
+import { HOLOGRAM_DISSOLVE_MS } from './entities/HologramDissolveSvg';
 import { BOARD_COLORS } from '../../theme/swissTheme';
 import {
   getActiveChannels,
@@ -70,6 +74,9 @@ export interface IsoBoardProps {
   readonly cableJacks?: readonly GridPos[];
   readonly isVictory?: boolean;
   readonly victoryStandPos?: GridPos | null;
+  readonly threatAttackPhase?: ThreatAttackPhase;
+  readonly threatAttackSource?: ThreatAttackSource | null;
+  readonly lastEliminatedMonster?: EliminatedMonsterInfo | null;
   readonly selectedPortalColor: PortalColor | null;
   readonly validPortalTargets: readonly GridPos[];
   readonly activeEditorTool: EditorTool;
@@ -120,6 +127,9 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   cableJacks = [],
   isVictory = false,
   victoryStandPos = null,
+  threatAttackPhase = 'IDLE',
+  threatAttackSource = null,
+  lastEliminatedMonster = null,
   selectedPortalColor,
   validPortalTargets,
   activeEditorTool,
@@ -217,7 +227,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     [cablePath],
   );
 
-  // Маршруты преследования активных багов-охотников строятся строго по их текущему следу `chaseTrail`
+  // Маршруты преследования/контроля активных `HUNTER` и `SENTRY` строятся строго по `chaseTrail`
   const hunterChasePaths = useMemo<GridPos[][]>(() => {
     if (mode !== 'PLAY' || !playerPos || isVictory) {
       return [];
@@ -241,7 +251,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     const paths: GridPos[][] = [];
     for (let i = 0; i < monsters.length; i += 1) {
       const m = monsters[i];
-      if (getMonsterKind(m) !== 'HUNTER' || !m.isAlerted) {
+      const kind = getMonsterKind(m);
+      if ((kind !== 'HUNTER' && kind !== 'SENTRY') || !m.isAlerted) {
         continue;
       }
       const route = getVisibleHunterTrail(m.pos, m.chaseTrail, i, navCtx);
@@ -334,6 +345,46 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       }
     };
   }, [mode, isVictory, exitSpawnKey]);
+
+  // Плавная анимация цифровых помех / растворения голограммы при уничтожении `SENTRY` или `HUNTER` сбоку/сзади
+  const [dissolvingEnemy, setDissolvingEnemy] =
+    useState<EliminatedMonsterInfo | null>(null);
+  const [dissolveProgress, setDissolveProgress] = useState(1);
+
+  useEffect(() => {
+    if (mode !== 'PLAY' || !lastEliminatedMonster) {
+      setDissolvingEnemy(null);
+      setDissolveProgress(1);
+      return;
+    }
+
+    let rafId: number | null = null;
+    const startTs = Date.now();
+    setDissolvingEnemy(lastEliminatedMonster);
+    setDissolveProgress(0);
+
+    const step = () => {
+      const t = clamp((Date.now() - startTs) / HOLOGRAM_DISSOLVE_MS, 0, 1);
+      setDissolveProgress(t);
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        setDissolvingEnemy(null);
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [
+    mode,
+    exitSpawnKey,
+    lastEliminatedMonster?.id,
+    lastEliminatedMonster?.turn,
+  ]);
 
   // На победе визуально оставляем монтажника на соседней плитке перед сервером,
   // чтобы куб игрока не перекрывал корпус и монитор сервера EXIT.
@@ -461,6 +512,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 cableJacks={cableJacks}
                 cabledNodePositions={cabledNodePositions}
                 hunterChasePaths={hunterChasePaths}
+                threatAttackPhase={threatAttackPhase}
+                threatAttackSource={threatAttackSource}
                 isVictory={mode === 'PLAY' && isVictory}
                 victoryStandPos={victoryStandPos}
                 victoryCableProgress={victoryCableProgress}
@@ -476,6 +529,13 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 isVictory={mode === 'PLAY' && isVictory}
                 victoryCableProgress={victoryCableProgress}
                 matrixTick={matrixTick}
+                activeThreatMonsterId={
+                  threatAttackPhase === 'ALERT' || threatAttackPhase === 'ATTACK'
+                    ? (threatAttackSource?.monsterId ?? null)
+                    : null
+                }
+                dissolvingEnemy={dissolvingEnemy}
+                dissolveProgress={dissolveProgress}
                 elevatedItems={elevatedItems}
               />
             </G>

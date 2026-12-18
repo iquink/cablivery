@@ -22,6 +22,7 @@ import {
   areOrthogonalNeighbors,
   isInBounds,
   makeEdgeKey,
+  oppositeDirection,
   samePos,
 } from './grid';
 
@@ -597,9 +598,55 @@ export function getValidPortalTargets(
 /** Радиус активации бага-охотника (в проходимых шагах по графу плиток и мостиков). */
 export const HUNTER_DETECTION_RANGE = 2;
 
+/** Радиус контроля соседней фронтальной клетки для единой атаки `ALERT → ATTACK` (`SENTRY` и `HUNTER`). */
+export const CONTROLLED_ADJACENT_RANGE = 1;
+
 /** Нормализует тип монстра (старые записи без поля `kind` считаются патрульными `PATROL`). */
 export function getMonsterKind(monster: MonsterEntity): MonsterKind {
-  return monster.kind === 'HUNTER' ? 'HUNTER' : 'PATROL';
+  if (monster.kind === 'HUNTER') return 'HUNTER';
+  if (monster.kind === 'SENTRY') return 'SENTRY';
+  return 'PATROL';
+}
+
+/**
+ * Проверяет, может ли игрок уничтожить монстра, зайдя на его клетку движением `moveDir`:
+ * работает для часового (`SENTRY`) и охотника (`HUNTER`) при подходе сбоку или сзади
+ * (т.е. НЕ со стороны контролируемого фронта `monster.dir`).
+ */
+export function canEliminateMonsterFromDirection(
+  monster: MonsterEntity,
+  moveDir: GridDirection,
+): boolean {
+  const kind = getMonsterKind(monster);
+  if (kind !== 'SENTRY' && kind !== 'HUNTER') {
+    return false;
+  }
+  return oppositeDirection(moveDir) !== monster.dir;
+}
+
+/**
+ * Единая проверка контролируемой соседней фронтальной клетки (`dist === 1`) для `SENTRY` и `HUNTER`:
+ * возвращает `[monster.pos, targetPos]`, если `targetPos` находится строго перед фронтом `monster.dir`
+ * и переход на неё не перекрыт стеной, ящиком, закрытым барьером, пушкой или выехавшим сервером.
+ */
+export function findControlledAdjacentThreat(
+  monster: MonsterEntity,
+  targetPos: GridPos,
+  selfMonsterIndex: number,
+  ctx: MonsterNavContext,
+): GridPos[] | null {
+  const kind = getMonsterKind(monster);
+  if (kind !== 'SENTRY' && kind !== 'HUNTER') {
+    return null;
+  }
+  return findHunterDetectionPath(
+    monster.pos,
+    monster.dir,
+    targetPos,
+    selfMonsterIndex,
+    ctx,
+    CONTROLLED_ADJACENT_RANGE,
+  );
 }
 
 /** Определяет ортогональное направление шага от клетки `from` к соседней клетке `to`. */

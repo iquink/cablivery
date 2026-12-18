@@ -1,14 +1,9 @@
 import React, { useMemo } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { CommunityErrorCode } from '../../types/game';
-import { ShellTheme } from '../../theme/swissTheme';
+import { BORDERS, GAP, ShellTheme, SPACING, TYPOGRAPHY } from '../../theme';
 import { useAppPreferences } from '../../i18n';
+import { UiButton } from '../ui';
 import { ModalShell } from './ModalShell';
 
 export interface DeepLinkLoadingModalProps {
@@ -21,7 +16,7 @@ export interface DeepLinkLoadingModalProps {
 
 /**
  * Модальное окно загрузки уровня сообщества по входящей ссылке `cablivery://community/<id>`
- * на общем каркасе `ModalShell`.
+ * на базе `ModalShell` и `UiButton`.
  */
 export const DeepLinkLoadingModal: React.FC<DeepLinkLoadingModalProps> = ({
   visible,
@@ -48,29 +43,20 @@ export const DeepLinkLoadingModal: React.FC<DeepLinkLoadingModalProps> = ({
       footer={
         canRetry ? (
           <View style={styles.actionsRow}>
-            <Pressable
+            <UiButton
+              flex
+              size="lg"
+              variant="secondary"
               onPress={onClose}
-              style={({ pressed }) => [
-                styles.secondaryBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.secondaryBtnText}>
-                {t.deepLinkModal.closeBtn}
-              </Text>
-            </Pressable>
-
-            <Pressable
+              label={t.deepLinkModal.closeBtn}
+            />
+            <UiButton
+              flex
+              size="lg"
+              variant="primary"
               onPress={onRetry}
-              style={({ pressed }) => [
-                styles.primaryBtn,
-                pressed && styles.btnPressed,
-              ]}
-            >
-              <Text style={styles.primaryBtnText}>
-                {t.deepLinkModal.retryBtn}
-              </Text>
-            </Pressable>
+              label={t.deepLinkModal.retryBtn}
+            />
           </View>
         ) : undefined
       }
@@ -101,68 +87,33 @@ export const DeepLinkLoadingModal: React.FC<DeepLinkLoadingModalProps> = ({
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
-    btnPressed: {
-      opacity: 0.74,
-    },
     bodyContent: {
-      padding: 16,
-      gap: 12,
+      padding: SPACING.xxl,
+      gap: GAP.xl,
     },
     loadingBox: {
-      paddingVertical: 14,
+      paddingVertical: SPACING.xl,
       alignItems: 'center',
-      gap: 10,
+      gap: GAP.lg,
     },
     loadingText: {
-      fontSize: 11,
-      fontWeight: '800',
+      ...TYPOGRAPHY.buttonMd,
       color: shell.textPrimary,
-      letterSpacing: 0.5,
       textAlign: 'center',
     },
     errorBox: {
-      padding: 11,
-      borderWidth: 1.8,
+      padding: SPACING.lg,
+      borderWidth: BORDERS.strong,
       borderColor: shell.dangerText,
       backgroundColor: shell.dangerSurface,
     },
     errorText: {
-      fontSize: 12,
-      fontWeight: '700',
+      ...TYPOGRAPHY.body,
       color: shell.dangerText,
-      lineHeight: 17,
     },
     actionsRow: {
       flexDirection: 'row',
-      gap: 10,
-    },
-    secondaryBtn: {
-      flex: 1,
-      paddingVertical: 10,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-      alignItems: 'center',
-    },
-    secondaryBtnText: {
-      fontSize: 11,
-      fontWeight: '800',
-      color: shell.textPrimary,
-      letterSpacing: 0.6,
-    },
-    primaryBtn: {
-      flex: 1,
-      paddingVertical: 10,
-      borderWidth: 2,
-      borderColor: shell.accentFill,
-      backgroundColor: shell.accentFill,
-      alignItems: 'center',
-    },
-    primaryBtnText: {
-      fontSize: 11,
-      fontWeight: '900',
-      color: shell.accentText,
-      letterSpacing: 0.6,
+      gap: GAP.lg,
     },
   });
 }

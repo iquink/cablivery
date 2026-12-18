@@ -96,15 +96,18 @@ export interface CrateEntity {
   readonly pos: GridPos;
 }
 
-/** Тип поведения монстра-бага: линейный патрульный (`PATROL`) или охотник-преследователь (`HUNTER`). */
-export type MonsterKind = 'PATROL' | 'HUNTER';
+/** Тип поведения монстра-бага: патрульный (`PATROL`), охотник (`HUNTER`) или стационарный часовой (`SENTRY`). */
+export type MonsterKind = 'PATROL' | 'HUNTER' | 'SENTRY';
 
 /**
  * Монстр-баг:
  * - `PATROL` ходит по прямой, разворачивается от преград, замирает без кружения при запирании
  *   и после снятия блокировки делает первый шаг на следующий ход;
- * - `HUNTER` следит строго вдоль своего направления `dir` на 2 клетки, в ход обнаружения только
- *   активируется, а со следующего хода последовательно идёт по следу игрока (`chaseTrail`).
+ * - `HUNTER` неподвижно следит в одном направлении `dir` на 1–2 клетки: на дистанции 1 сразу
+ *   запускает единую реакцию `ALERT → ATTACK` (`DEFEAT`), на дистанции 2 активируется и со
+ *   следующего хода преследует игрока по следу `chaseTrail`; при подходе сбоку/сзади уничтожается;
+ * - `SENTRY` (часовой) не ходит по полю, контролирует соседнюю клетку в направлении `dir`
+ *   (единая реакция `ALERT → ATTACK` → `DEFEAT`) и уничтожается при подходе сбоку/сзади.
  */
 export interface MonsterEntity {
   readonly id: string;
@@ -181,11 +184,29 @@ export type GameStatus = 'PLAYING' | 'VICTORY' | 'DEFEAT';
 /** Причина поражения: прямой контакт с монстром-багом либо перекушенный им кабель/муфта/катушка. */
 export type DefeatReason = 'MONSTER_CAUGHT' | 'CABLE_CUT';
 
+/** Источник единой реакции `ALERT → ATTACK` (часовой `SENTRY` или охотник `HUNTER` на контролируемой соседней клетке). */
+export interface ThreatAttackSource {
+  readonly monsterId: string;
+  readonly monsterKind: 'HUNTER' | 'SENTRY';
+  readonly from: GridPos;
+  readonly target: GridPos;
+}
+
+/** Данные только что уничтоженного сбоку/сзади часового или охотника для эффекта растворения голограммы. */
+export interface EliminatedMonsterInfo {
+  readonly id: string;
+  readonly pos: GridPos;
+  readonly dir: GridDirection;
+  readonly kind: 'HUNTER' | 'SENTRY';
+  readonly turn: number;
+}
+
 /** Событие последнего действия в `PLAY` (используется для контекстных подсказок интерфейса). */
 export type GameStepEvent =
   | 'INIT'
   | 'MOVED'
   | 'PUSHED_CRATE'
+  | 'ENEMY_ELIMINATED'
   | 'TELEPORTED_PLAYER'
   | 'TELEPORTED_CRATE'
   | 'PORTAL_PLACED'
@@ -242,6 +263,10 @@ export interface GameState extends GameSnapshot {
    * Хранится вне `GameSnapshot`, чтобы сам откат `Undo` не сбрасывал счётчик попыток.
    */
   readonly undosUsed: number;
+  /** Активный источник единой реакции `ALERT → ATTACK` (сбрасывается при `Undo` / `RESTART` / новом ходе). */
+  readonly threatAttackSource: ThreatAttackSource | null;
+  /** Только что устранённый сбоку/сзади `SENTRY` или `HUNTER` для анимации голограммы (вне `GameSnapshot`). */
+  readonly lastEliminatedMonster: EliminatedMonsterInfo | null;
   readonly history: GameSnapshot[];
 }
 
@@ -265,7 +290,8 @@ export type EditorTool =
   | 'CRATE'
   | 'WALL'
   | 'MONSTER'
-  | 'HUNTER';
+  | 'HUNTER'
+  | 'SENTRY';
 
 /** Запись уровня в локальном хранилище `AsyncStorage`. */
 export interface StoredLevel {

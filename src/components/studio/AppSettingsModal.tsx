@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import appConfig from '../../../app.json';
-import { ShellTheme } from '../../theme/swissTheme';
+import { BORDERS, GAP, ShellTheme, SPACING, TYPOGRAPHY } from '../../theme';
 import { useAppPreferences } from '../../i18n';
+import { UiButton, UiChip, UiSection } from '../ui';
 import { ModalShell } from './ModalShell';
 import { MoonIcon, SunIcon } from './StudioIcons';
 
@@ -18,10 +19,8 @@ export interface AppSettingsModalProps {
 }
 
 /**
- * Модальное окно глобальных настроек приложения Cablivery на общем каркасе `ModalShell`:
- * переключение языка (`ru` / `en`), темы оболочки (`light` / `dark`),
- * доступ к правовой информации (политика конфиденциальности и условия/лицензия)
- * и отображение номера версии по центру в самом низу прямо над кнопкой «Готово».
+ * Модальное окно глобальных настроек приложения Cablivery на базе `ModalShell`, `UiSection`, `UiChip` и `UiButton`:
+ * переключение языка (`ru` / `en`), темы оболочки (`light` / `dark`), правовые разделы и версия приложения.
  */
 export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   visible,
@@ -48,246 +47,148 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
           <Text style={styles.versionText}>
             {t.appSettings.versionLabel(APP_VERSION)}
           </Text>
-          <Pressable
+          <UiButton
+            variant="primary"
+            size="lg"
+            fullWidth
             onPress={onClose}
-            style={({ pressed }) => [
-              styles.doneBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.doneBtnText}>{t.appSettings.doneBtn}</Text>
-          </Pressable>
+            label={t.appSettings.doneBtn}
+          />
         </View>
       }
     >
-      <View style={styles.settingSection}>
-        <Text style={styles.settingLabel}>{t.appSettings.languageLabel}</Text>
-        <Text style={styles.settingHint}>{t.appSettings.languageHint}</Text>
-
+      <UiSection
+        title={t.appSettings.languageLabel}
+        hint={t.appSettings.languageHint}
+      >
         <View style={styles.segmentedRow}>
-          <Pressable
+          <UiChip
+            flex
+            size="md"
+            active={language === 'ru'}
             onPress={() => setLanguage('ru')}
-            style={[
-              styles.segmentBtn,
-              language === 'ru' && styles.segmentBtnActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.segmentBtnText,
-                language === 'ru' && styles.segmentBtnTextActive,
-              ]}
-            >
-              {t.appSettings.langRussian}
-            </Text>
-          </Pressable>
-
-          <Pressable
+            label={t.appSettings.langRussian}
+            style={styles.segmentChip}
+          />
+          <UiChip
+            flex
+            size="md"
+            active={language === 'en'}
             onPress={() => setLanguage('en')}
-            style={[
-              styles.segmentBtn,
-              language === 'en' && styles.segmentBtnActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.segmentBtnText,
-                language === 'en' && styles.segmentBtnTextActive,
-              ]}
-            >
-              {t.appSettings.langEnglish}
-            </Text>
-          </Pressable>
+            label={t.appSettings.langEnglish}
+            style={styles.segmentChip}
+          />
         </View>
-      </View>
+      </UiSection>
 
-      <View style={styles.settingSection}>
-        <Text style={styles.settingLabel}>{t.appSettings.themeLabel}</Text>
-        <Text style={styles.settingHint}>{t.appSettings.themeHint}</Text>
-
+      <UiSection
+        title={t.appSettings.themeLabel}
+        hint={t.appSettings.themeHint}
+      >
         <View style={styles.segmentedRow}>
-          <Pressable
+          <UiChip
+            flex
+            size="md"
+            active={themeMode === 'light'}
             onPress={() => setThemeMode('light')}
-            style={[
-              styles.segmentBtn,
-              themeMode === 'light' && styles.segmentBtnActive,
-            ]}
-          >
-            <SunIcon
-              color={
-                themeMode === 'light'
-                  ? shellTheme.accentText
-                  : shellTheme.textPrimary
-              }
-              size={15}
-            />
-            <Text
-              style={[
-                styles.segmentBtnText,
-                themeMode === 'light' && styles.segmentBtnTextActive,
-              ]}
-            >
-              {t.appSettings.themeLight}
-            </Text>
-          </Pressable>
-
-          <Pressable
+            label={t.appSettings.themeLight}
+            iconLeft={
+              <SunIcon
+                color={
+                  themeMode === 'light'
+                    ? shellTheme.accentText
+                    : shellTheme.textPrimary
+                }
+                size={15}
+              />
+            }
+            style={styles.segmentChip}
+          />
+          <UiChip
+            flex
+            size="md"
+            active={themeMode === 'dark'}
             onPress={() => setThemeMode('dark')}
-            style={[
-              styles.segmentBtn,
-              themeMode === 'dark' && styles.segmentBtnActive,
-            ]}
-          >
-            <MoonIcon
-              color={
-                themeMode === 'dark'
-                  ? shellTheme.accentText
-                  : shellTheme.textPrimary
-              }
-              size={15}
-            />
-            <Text
-              style={[
-                styles.segmentBtnText,
-                themeMode === 'dark' && styles.segmentBtnTextActive,
-              ]}
-            >
-              {t.appSettings.themeDark}
-            </Text>
-          </Pressable>
+            label={t.appSettings.themeDark}
+            iconLeft={
+              <MoonIcon
+                color={
+                  themeMode === 'dark'
+                    ? shellTheme.accentText
+                    : shellTheme.textPrimary
+                }
+                size={15}
+              />
+            }
+            style={styles.segmentChip}
+          />
         </View>
-      </View>
+      </UiSection>
 
-      <View style={styles.settingSection}>
-        <Text style={styles.settingLabel}>{t.appSettings.legalLabel}</Text>
+      <UiSection title={t.appSettings.legalLabel}>
         <View style={styles.legalList}>
-          <Pressable
+          <UiButton
+            size="md"
+            variant="secondary"
+            fullWidth
             onPress={onOpenPrivacy}
-            style={({ pressed }) => [
-              styles.legalRowBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.legalRowText}>{t.appSettings.privacyBtn}</Text>
-            <Text style={styles.legalRowArrow}>→</Text>
-          </Pressable>
-
-          <Pressable
+            label={t.appSettings.privacyBtn}
+            iconRight={<Text style={styles.legalRowArrow}>→</Text>}
+            style={styles.legalRowBtn}
+            textStyle={styles.legalRowText}
+          />
+          <UiButton
+            size="md"
+            variant="secondary"
+            fullWidth
             onPress={onOpenTerms}
-            style={({ pressed }) => [
-              styles.legalRowBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.legalRowText}>{t.appSettings.termsBtn}</Text>
-            <Text style={styles.legalRowArrow}>→</Text>
-          </Pressable>
+            label={t.appSettings.termsBtn}
+            iconRight={<Text style={styles.legalRowArrow}>→</Text>}
+            style={styles.legalRowBtn}
+            textStyle={styles.legalRowText}
+          />
         </View>
-      </View>
+      </UiSection>
     </ModalShell>
   );
 };
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
-    btnPressed: {
-      opacity: 0.74,
-    },
     settingsBody: {
-      padding: 14,
-      gap: 16,
-    },
-    settingSection: {
-      gap: 7,
-    },
-    settingLabel: {
-      fontSize: 11,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.7,
-    },
-    settingHint: {
-      fontSize: 11,
-      fontWeight: '600',
-      color: shell.textSecondary,
+      padding: SPACING.xl,
+      gap: GAP.section + 2,
     },
     segmentedRow: {
       flexDirection: 'row',
-      borderWidth: 2,
+      borderWidth: BORDERS.strong,
       borderColor: shell.borderStrong,
       backgroundColor: shell.surface,
-      marginTop: 2,
+      marginTop: SPACING.xxs,
     },
-    segmentBtn: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      paddingVertical: 10,
-      paddingHorizontal: 10,
-      backgroundColor: shell.surface,
-    },
-    segmentBtnActive: {
-      backgroundColor: shell.accentFill,
-    },
-    segmentBtnText: {
-      fontSize: 12,
-      fontWeight: '900',
-      color: shell.textPrimary,
-      letterSpacing: 0.5,
-    },
-    segmentBtnTextActive: {
-      color: shell.accentText,
+    segmentChip: {
+      borderWidth: 0,
     },
     legalList: {
-      gap: 7,
-      marginTop: 2,
+      gap: GAP.md,
     },
     legalRowBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
       justifyContent: 'space-between',
-      gap: 8,
-      paddingVertical: 10,
-      paddingHorizontal: 11,
-      borderWidth: 1.8,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
     },
     legalRowText: {
-      flex: 1,
-      fontSize: 12,
-      fontWeight: '700',
-      color: shell.textPrimary,
+      textAlign: 'left',
     },
     legalRowArrow: {
-      fontSize: 13,
-      fontWeight: '900',
+      ...TYPOGRAPHY.cardTitle,
       color: shell.textSecondary,
     },
     footerWrap: {
-      gap: 8,
+      gap: GAP.md,
     },
     versionText: {
-      textAlign: 'center',
-      fontSize: 11,
-      fontWeight: '800',
+      ...TYPOGRAPHY.caption,
       color: shell.textSecondary,
-      letterSpacing: 0.5,
-    },
-    doneBtn: {
-      paddingVertical: 11,
-      backgroundColor: shell.accentFill,
-      borderWidth: 2,
-      borderColor: shell.accentFill,
-      alignItems: 'center',
-    },
-    doneBtnText: {
-      color: shell.accentText,
-      fontSize: 12,
-      fontWeight: '900',
-      letterSpacing: 0.8,
+      textAlign: 'center',
     },
   });
 }

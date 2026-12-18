@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   CommunityErrorCode,
   CommunityLevel,
@@ -8,9 +8,10 @@ import {
   StoredLevel,
   StudioMode,
 } from '../../types/game';
-import { ShellTheme } from '../../theme/swissTheme';
+import { BORDERS, ShellTheme, SPACING } from '../../theme';
 import { CampaignLevelEntry, getUsedLevelDimensions } from '../../core';
 import { useAppPreferences } from '../../i18n';
+import { UiChip } from '../ui';
 import {
   formatCommunityLevelLabel,
   validateCloudLevelForOpen,
@@ -389,26 +390,17 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
       {showTabBar && (
         <View style={styles.tabBarWrap}>
           <View style={styles.tabSwitch}>
-            {effectiveTabs.map((tab) => {
-              const active = tab === resolvedTab;
-              return (
-                <Pressable
-                  key={tab}
-                  onPress={() => onChangeTab(tab)}
-                  style={[styles.tabBtn, active && styles.tabBtnActive]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.tabBtnText,
-                      active && styles.tabBtnTextActive,
-                    ]}
-                  >
-                    {tabLabel(tab)}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            {effectiveTabs.map((tab) => (
+              <UiChip
+                key={tab}
+                flex
+                size="md"
+                active={tab === resolvedTab}
+                onPress={() => onChangeTab(tab)}
+                label={tabLabel(tab)}
+                style={styles.tabChip}
+              />
+            ))}
           </View>
         </View>
       )}
@@ -462,37 +454,21 @@ export const LevelsHubModal: React.FC<LevelsHubModalProps> = ({
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
     tabBarWrap: {
-      paddingHorizontal: 12,
-      paddingVertical: 9,
-      borderBottomWidth: 2,
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: SPACING.md + 1,
+      borderBottomWidth: BORDERS.strong,
       borderBottomColor: shell.borderStrong,
       backgroundColor: shell.surfaceElevated,
     },
     tabSwitch: {
       flexDirection: 'row',
-      borderWidth: 2,
+      borderWidth: BORDERS.strong,
       borderColor: shell.borderStrong,
       backgroundColor: shell.surface,
     },
-    tabBtn: {
-      flex: 1,
-      paddingVertical: 7,
-      paddingHorizontal: 4,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: shell.surface,
-    },
-    tabBtnActive: {
-      backgroundColor: shell.accentFill,
-    },
-    tabBtnText: {
-      fontSize: 10,
-      fontWeight: '900',
-      letterSpacing: 0.4,
-      color: shell.textPrimary,
-    },
-    tabBtnTextActive: {
-      color: shell.accentText,
+    tabChip: {
+      borderWidth: 0,
+      paddingHorizontal: SPACING.xs,
     },
   });
 }

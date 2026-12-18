@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
+import { StyleSheet, Text, View } from 'react-native';
+import { BORDERS, GAP, ShellTheme, SPACING, TYPOGRAPHY } from '../../theme';
 import { useAppPreferences } from '../../i18n';
+import { UiBadge, UiButton, UiCard } from '../ui';
 import { ModalShell } from './ModalShell';
 import {
   FolderListIcon,
@@ -23,9 +24,7 @@ export interface AppMenuModalProps {
 }
 
 /**
- * Главное меню Cablivery, открываемое поверх текущего контекста (стартового экрана, игры или редактора)
- * кнопкой `☰ CABLIVERY` в шапке. В правом верхнем углу слева от крестика `×` расположена кнопка «Домой»,
- * а внутри списка — 5 основных пунктов: 1) Продолжить, 2) Уровни, 3) Редактор уровней, 4) Достижения, 5) Настройки.
+ * Главное меню Cablivery на базе `ModalShell`, `UiButton`, `UiCard` и `UiBadge`.
  */
 export const AppMenuModal: React.FC<AppMenuModalProps> = ({
   visible,
@@ -46,30 +45,23 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
       title={t.appMenu.title}
       onClose={onClose}
       headerRightExtra={
-        <Pressable
+        <UiButton
+          size="sm"
+          variant="secondary"
           onPress={onGoHome}
-          accessibilityRole="button"
-          accessibilityLabel={t.appMenu.homeBtn}
-          style={({ pressed }) => [
-            styles.homeHeaderBtn,
-            pressed && styles.btnPressed,
-          ]}
-        >
-          <HomeIcon color={shellTheme.textPrimary} size={13} />
-          <Text style={styles.homeHeaderBtnText}>{t.appMenu.homeBtn}</Text>
-        </Pressable>
+          label={t.appMenu.homeBtn}
+          iconLeft={<HomeIcon color={shellTheme.textPrimary} size={13} />}
+        />
       }
       scrollable
       contentContainerStyle={styles.menuBody}
     >
       {/* 1. Продолжить */}
-      <Pressable
+      <UiCard
         onPress={onClose}
-        style={({ pressed }) => [
-          styles.menuCard,
-          styles.menuCardFeatured,
-          pressed && styles.btnPressed,
-        ]}
+        accentTone="orange"
+        padding={SPACING.lg}
+        style={styles.menuCard}
       >
         <View style={styles.menuIconWrap}>
           <PlayTriangleIcon color={shellTheme.textPrimary} size={15} />
@@ -80,12 +72,13 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
             {t.appMenu.continueSubtitle}
           </Text>
         </View>
-      </Pressable>
+      </UiCard>
 
-      {/* 2. Уровни (единый хаб: Кампания / Моя библиотека / Сообщество) */}
-      <Pressable
+      {/* 2. Уровни */}
+      <UiCard
         onPress={onOpenLevelsHub}
-        style={({ pressed }) => [styles.menuCard, pressed && styles.btnPressed]}
+        padding={SPACING.lg}
+        style={styles.menuCard}
       >
         <View style={styles.menuIconWrap}>
           <FolderListIcon color={shellTheme.textPrimary} size={17} />
@@ -96,12 +89,13 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
             {t.appMenu.levelsSubtitle}
           </Text>
         </View>
-      </Pressable>
+      </UiCard>
 
       {/* 3. Редактор уровней */}
-      <Pressable
+      <UiCard
         onPress={onOpenLevelEditor}
-        style={({ pressed }) => [styles.menuCard, pressed && styles.btnPressed]}
+        padding={SPACING.lg}
+        style={styles.menuCard}
       >
         <View style={styles.menuIconWrap}>
           <WorkshopGridIcon color={shellTheme.textPrimary} size={17} />
@@ -112,12 +106,13 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
             {t.appMenu.editorSubtitle}
           </Text>
         </View>
-      </Pressable>
+      </UiCard>
 
       {/* 4. Достижения */}
-      <Pressable
+      <UiCard
         onPress={onOpenAchievements}
-        style={({ pressed }) => [styles.menuCard, pressed && styles.btnPressed]}
+        padding={SPACING.lg}
+        style={styles.menuCard}
       >
         <View style={styles.menuIconWrap}>
           <TrophyIcon color={shellTheme.textPrimary} size={16} />
@@ -130,12 +125,13 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
             {t.appMenu.achievementsSubtitle}
           </Text>
         </View>
-      </Pressable>
+      </UiCard>
 
       {/* 5. Настройки */}
-      <Pressable
+      <UiCard
         onPress={onOpenAppSettings}
-        style={({ pressed }) => [styles.menuCard, pressed && styles.btnPressed]}
+        padding={SPACING.lg}
+        style={styles.menuCard}
       >
         <View style={styles.menuIconWrap}>
           <GearIcon color={shellTheme.textPrimary} size={17} />
@@ -143,65 +139,35 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
         <View style={styles.menuTextCol}>
           <View style={styles.menuTitleRow}>
             <Text style={styles.menuItemTitle}>{t.appMenu.settingsTitle}</Text>
-            <View style={styles.summaryBadge}>
-              <Text style={styles.summaryBadgeText}>
-                {t.appMenu.settingsBadge(language, themeMode)}
-              </Text>
-            </View>
+            <UiBadge
+              tone="neutral"
+              label={t.appMenu.settingsBadge(language, themeMode)}
+            />
           </View>
           <Text style={styles.menuItemSubtitle}>
             {t.appMenu.settingsSubtitle}
           </Text>
         </View>
-      </Pressable>
+      </UiCard>
     </ModalShell>
   );
 };
 
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
-    btnPressed: {
-      opacity: 0.74,
-    },
-    homeHeaderBtn: {
-      height: 28,
-      paddingHorizontal: 8,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surfaceSubtle,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 4,
-    },
-    homeHeaderBtnText: {
-      fontSize: 10,
-      fontWeight: '900',
-      letterSpacing: 0.5,
-      color: shell.textPrimary,
-    },
     menuBody: {
-      padding: 14,
-      gap: 9,
+      padding: SPACING.xl,
+      gap: GAP.lg,
     },
     menuCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 11,
-      paddingVertical: 11,
-      paddingHorizontal: 12,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-    },
-    menuCardFeatured: {
-      borderLeftWidth: 6,
-      borderLeftColor: BOARD_COLORS.orangePortal,
+      gap: GAP.xl,
     },
     menuIconWrap: {
-      width: 30,
-      height: 30,
-      borderWidth: 1.5,
+      width: 34,
+      height: 34,
+      borderWidth: BORDERS.medium,
       borderColor: shell.borderStrong,
       backgroundColor: shell.surfaceSubtle,
       alignItems: 'center',
@@ -209,35 +175,22 @@ function createStyles(shell: ShellTheme) {
     },
     menuTextCol: {
       flex: 1,
-      gap: 3,
+      gap: GAP.xxs,
+      minWidth: 0,
     },
     menuTitleRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
+      flexWrap: 'wrap',
+      gap: GAP.sm,
     },
     menuItemTitle: {
-      fontSize: 12,
-      fontWeight: '900',
+      ...TYPOGRAPHY.cardTitle,
       color: shell.textPrimary,
-      letterSpacing: 0.6,
     },
     menuItemSubtitle: {
-      fontSize: 11,
-      fontWeight: '600',
+      ...TYPOGRAPHY.cardMeta,
       color: shell.textSecondary,
-    },
-    summaryBadge: {
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      backgroundColor: shell.accentFill,
-    },
-    summaryBadgeText: {
-      fontSize: 9,
-      fontWeight: '900',
-      color: shell.accentText,
-      letterSpacing: 0.5,
     },
   });
 }

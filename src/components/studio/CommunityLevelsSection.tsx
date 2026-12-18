@@ -2,7 +2,6 @@ import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -12,10 +11,11 @@ import {
   CommunityLevel,
   CommunitySortMode,
 } from '../../types/game';
-import { BOARD_COLORS, ShellTheme } from '../../theme/swissTheme';
+import { BOARD_COLORS, BORDERS, GAP, ShellTheme, SPACING, TYPOGRAPHY } from '../../theme';
 import { useAppPreferences } from '../../i18n';
 import { usePagination } from '../../hooks/usePagination';
 import { formatCommunityLevelLabel } from '../../services/communityService';
+import { UiButton, UiChip, UiIconButton } from '../ui';
 import { LevelListCard } from './LevelListCard';
 import { PaginationBar } from './PaginationBar';
 import { CompletionsIcon, HeartIcon } from './StudioIcons';
@@ -75,86 +75,48 @@ export const CommunityLevelsSection: React.FC<CommunityLevelsSectionProps> = ({
     <View style={styles.container}>
       <View style={styles.toolbarBox}>
         <View style={styles.sortSwitch}>
-          <Pressable
+          <UiChip
+            flex
+            size="sm"
+            active={sortMode === 'NEW'}
             onPress={() => onChangeSortMode('NEW')}
-            style={[
-              styles.sortBtn,
-              sortMode === 'NEW' && styles.sortBtnActive,
-            ]}
-          >
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.sortBtnText,
-                sortMode === 'NEW' && styles.sortBtnTextActive,
-              ]}
-            >
-              {t.communityModal.sortNew}
-            </Text>
-          </Pressable>
-
-          <Pressable
+            label={t.communityModal.sortNew}
+            style={styles.sortChip}
+          />
+          <UiChip
+            flex
+            size="sm"
+            active={sortMode === 'TOP'}
             onPress={() => onChangeSortMode('TOP')}
-            style={[
-              styles.sortBtn,
-              sortMode === 'TOP' && styles.sortBtnActive,
-            ]}
-          >
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.sortBtnText,
-                sortMode === 'TOP' && styles.sortBtnTextActive,
-              ]}
-            >
-              {t.communityModal.sortTop}
-            </Text>
-          </Pressable>
-
-          <Pressable
+            label={t.communityModal.sortTop}
+            style={styles.sortChip}
+          />
+          <UiChip
+            flex
+            size="sm"
+            active={sortMode === 'FAVORITES'}
             onPress={() => onChangeSortMode('FAVORITES')}
-            style={[
-              styles.sortBtn,
-              sortMode === 'FAVORITES' && styles.sortBtnActive,
-            ]}
-          >
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.sortBtnText,
-                sortMode === 'FAVORITES' && styles.sortBtnTextActive,
-              ]}
-            >
-              {t.communityModal.sortFavorites}
-            </Text>
-          </Pressable>
+            label={t.communityModal.sortFavorites}
+            style={styles.sortChip}
+          />
         </View>
 
         <View style={styles.toolbarActionsRow}>
-          <Pressable
-            onPress={onRefresh}
+          <UiIconButton
+            size="sm"
+            variant="secondary"
             disabled={isLoading}
-            accessibilityRole="button"
+            onPress={onRefresh}
             accessibilityLabel={t.communityModal.refreshA11y}
-            style={({ pressed }) => [
-              styles.refreshIconBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.refreshIconText}>↻</Text>
-          </Pressable>
-
-          <Pressable
+            icon={<Text style={styles.refreshIconText}>↻</Text>}
+          />
+          <UiButton
+            flex
+            size="sm"
+            variant="primary"
             onPress={onOpenPublishCurrent}
-            style={({ pressed }) => [
-              styles.publishQuickBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.publishQuickBtnText}>
-              {t.communityModal.publishCurrentBtn}
-            </Text>
-          </Pressable>
+            label={t.communityModal.publishCurrentBtn}
+          />
         </View>
       </View>
 
@@ -163,16 +125,13 @@ export const CommunityLevelsSection: React.FC<CommunityLevelsSectionProps> = ({
           <Text style={styles.errorBannerText}>
             {t.messages.communityErrors[errorCode]}
           </Text>
-          <Pressable
-            onPress={onRefresh}
+          <UiButton
+            size="sm"
+            variant="danger"
             disabled={isLoading}
-            style={({ pressed }) => [
-              styles.retryBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.retryBtnText}>{t.communityModal.retryBtn}</Text>
-          </Pressable>
+            onPress={onRefresh}
+            label={t.communityModal.retryBtn}
+          />
         </View>
       )}
 
@@ -317,104 +276,47 @@ function createStyles(shell: ShellTheme) {
       flexShrink: 1,
       minHeight: 0,
     },
-    btnPressed: {
-      opacity: 0.74,
-    },
     toolbarBox: {
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      borderBottomWidth: 2,
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: SPACING.base,
+      borderBottomWidth: BORDERS.strong,
       borderBottomColor: shell.borderStrong,
       backgroundColor: shell.bg,
-      gap: 8,
+      gap: GAP.md,
     },
     sortSwitch: {
       flexDirection: 'row',
-      borderWidth: 2,
+      borderWidth: BORDERS.strong,
       borderColor: shell.borderStrong,
       backgroundColor: shell.surface,
     },
-    sortBtn: {
-      flex: 1,
-      paddingVertical: 7,
-      paddingHorizontal: 6,
-      backgroundColor: shell.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    sortBtnActive: {
-      backgroundColor: shell.accentFill,
-    },
-    sortBtnText: {
-      fontSize: 10.5,
-      fontWeight: '900',
-      letterSpacing: 0.5,
-      color: shell.textPrimary,
-    },
-    sortBtnTextActive: {
-      color: shell.accentText,
+    sortChip: {
+      borderWidth: 0,
+      paddingHorizontal: SPACING.sm,
     },
     toolbarActionsRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: 8,
-    },
-    refreshIconBtn: {
-      width: 28,
-      height: 28,
-      borderWidth: 1.8,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
+      gap: GAP.md,
     },
     refreshIconText: {
-      fontSize: 13,
-      fontWeight: '900',
+      ...TYPOGRAPHY.buttonLg,
       color: shell.textPrimary,
     },
-    publishQuickBtn: {
-      paddingVertical: 6,
-      paddingHorizontal: 10,
-      borderWidth: 1.8,
-      borderColor: BOARD_COLORS.orangePortal,
-      backgroundColor: BOARD_COLORS.orangePortal,
-    },
-    publishQuickBtnText: {
-      fontSize: 10,
-      fontWeight: '900',
-      color: BOARD_COLORS.white,
-      letterSpacing: 0.5,
-    },
     errorBanner: {
-      marginHorizontal: 12,
-      marginTop: 10,
-      padding: 11,
-      borderWidth: 2,
+      marginHorizontal: SPACING.lg,
+      marginTop: SPACING.base,
+      padding: SPACING.base + 1,
+      borderWidth: BORDERS.strong,
       borderColor: shell.dangerText,
       backgroundColor: shell.dangerSurface,
-      gap: 9,
+      gap: GAP.md + 1,
     },
     errorBannerText: {
-      fontSize: 11,
+      ...TYPOGRAPHY.hint,
       fontWeight: '700',
       color: shell.dangerText,
-      lineHeight: 16,
-    },
-    retryBtn: {
-      alignSelf: 'flex-start',
-      paddingVertical: 7,
-      paddingHorizontal: 12,
-      borderWidth: 1.8,
-      borderColor: shell.dangerText,
-      backgroundColor: shell.surface,
-    },
-    retryBtnText: {
-      fontSize: 11,
-      fontWeight: '900',
-      color: shell.dangerText,
-      letterSpacing: 0.6,
     },
     centerStateBox: {
       flex: 1,
@@ -422,21 +324,17 @@ function createStyles(shell: ShellTheme) {
       paddingHorizontal: 22,
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 8,
+      gap: GAP.md,
     },
     centerStateTitle: {
-      fontSize: 12,
-      fontWeight: '900',
+      ...TYPOGRAPHY.buttonLg,
       color: shell.textPrimary,
-      letterSpacing: 0.6,
       textAlign: 'center',
     },
     centerStateSubtitle: {
-      fontSize: 11,
-      fontWeight: '600',
+      ...TYPOGRAPHY.hint,
       color: shell.textSecondary,
       textAlign: 'center',
-      lineHeight: 16,
     },
     list: {
       flexGrow: 1,
@@ -444,26 +342,25 @@ function createStyles(shell: ShellTheme) {
       minHeight: 0,
     },
     listContent: {
-      padding: 12,
-      gap: 10,
+      padding: SPACING.lg,
+      gap: GAP.lg,
     },
     statsRow: {
       flexDirection: 'row',
       alignItems: 'center',
       flexWrap: 'wrap',
-      gap: 10,
+      gap: GAP.lg,
       marginTop: 2,
     },
     statItem: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
+      gap: GAP.tight,
     },
     statText: {
-      fontSize: 10,
+      ...TYPOGRAPHY.caption,
       fontWeight: '800',
       color: shell.textSecondary,
-      letterSpacing: 0.3,
     },
     likesStatTextActive: {
       color: shell.orangeAccent,

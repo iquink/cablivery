@@ -1,8 +1,17 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { EditorTool } from '../../types/game';
-import { ShellTheme } from '../../theme/swissTheme';
+import {
+  BORDERS,
+  CONTROL_HEIGHTS,
+  FONT_SIZES,
+  GAP,
+  ShellTheme,
+  SPACING,
+  TYPOGRAPHY,
+} from '../../theme';
 import { useAppPreferences } from '../../i18n';
+import { UiChip } from '../ui';
 import { EDITOR_TOOL_ORDER, ToolIcon } from './StudioIcons';
 
 export interface EditPaletteProps {
@@ -10,7 +19,7 @@ export interface EditPaletteProps {
   readonly onSelectTool: (tool: EditorTool) => void;
 }
 
-/** Нижняя палитра инструментов конструктора уровней (`EDIT`). */
+/** Нижняя палитра 12 инструментов конструктора уровней (`EDIT`, сетка 4×3) на базе `UiChip`. */
 export const EditPalette: React.FC<EditPaletteProps> = ({
   activeTool,
   onSelectTool,
@@ -28,26 +37,22 @@ export const EditPalette: React.FC<EditPaletteProps> = ({
         {EDITOR_TOOL_ORDER.map((toolId) => {
           const isActive = activeTool === toolId;
           return (
-            <Pressable
+            <UiChip
               key={toolId}
+              size="sm"
+              active={isActive}
               onPress={() => onSelectTool(toolId)}
-              style={[styles.paletteBtn, isActive && styles.paletteBtnActive]}
-            >
-              <ToolIcon
-                tool={toolId}
-                active={isActive}
-                shellTheme={shellTheme}
-              />
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.paletteBtnLabel,
-                  isActive && styles.paletteBtnLabelActive,
-                ]}
-              >
-                {t.tools[toolId].label}
-              </Text>
-            </Pressable>
+              label={t.tools[toolId].label}
+              iconLeft={
+                <ToolIcon
+                  tool={toolId}
+                  active={isActive}
+                  shellTheme={shellTheme}
+                />
+              }
+              style={styles.paletteChip}
+              textStyle={styles.paletteChipText}
+            />
           );
         })}
       </View>
@@ -58,52 +63,35 @@ export const EditPalette: React.FC<EditPaletteProps> = ({
 function createStyles(shell: ShellTheme) {
   return StyleSheet.create({
     bottomEditDeck: {
-      paddingHorizontal: 12,
-      paddingTop: 8,
-      paddingBottom: 10,
-      borderTopWidth: 2,
+      paddingHorizontal: SPACING.lg,
+      paddingTop: SPACING.md,
+      paddingBottom: SPACING.base,
+      borderTopWidth: BORDERS.strong,
       borderTopColor: shell.borderStrong,
       backgroundColor: shell.bg,
-      gap: 8,
+      gap: GAP.md,
     },
     deckHintText: {
-      fontSize: 10,
-      fontWeight: '700',
+      ...TYPOGRAPHY.caption,
       color: shell.textSecondary,
-      letterSpacing: 0.4,
       textAlign: 'center',
     },
     paletteGrid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: 5,
+      gap: GAP.tight + 1,
       justifyContent: 'center',
     },
-    paletteBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingVertical: 6,
-      paddingHorizontal: 5,
-      borderWidth: 2,
-      borderColor: shell.borderStrong,
-      backgroundColor: shell.surface,
+    paletteChip: {
       width: '23.8%',
-      justifyContent: 'center',
+      minHeight: CONTROL_HEIGHTS.buttonSm + 2,
+      paddingHorizontal: SPACING.xs + 1,
+      borderWidth: BORDERS.strong,
     },
-    paletteBtnActive: {
-      backgroundColor: shell.accentFill,
-      borderColor: shell.accentFill,
-    },
-    paletteBtnLabel: {
-      fontSize: 9,
+    paletteChipText: {
+      fontSize: FONT_SIZES.xxs,
       fontWeight: '800',
-      color: shell.textPrimary,
       letterSpacing: 0.1,
-      flexShrink: 1,
-    },
-    paletteBtnLabelActive: {
-      color: shell.accentText,
     },
   });
 }

@@ -13,7 +13,7 @@
       "infoPlist": {}
     },
     "android": {
-      "versionCode": 9,
+      "versionCode": 10,
       "package": "com.carrytwoapps.cablivery",
       "adaptiveIcon": {
         "backgroundColor": "#F4F4F0",

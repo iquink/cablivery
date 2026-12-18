@@ -9,6 +9,7 @@ import {
   MonsterEntity,
   PortalPair,
   RepeaterNode,
+  ThreatAttackSource,
 } from '../types/game';
 import {
   DIRECTION_VECTORS,
@@ -22,6 +23,7 @@ import {
   MonsterNavContext,
   canMonsterStepTo,
   directionBetweenNeighbors,
+  findControlledAdjacentThreat,
   findHunterDetectionPath,
   getMonsterKind,
   hasCableJackAt,
@@ -42,7 +44,7 @@ export function cloneMonster(m: MonsterEntity): MonsterEntity {
     id: m.id,
     dir: m.dir,
     pos: { x: m.pos.x, y: m.pos.y },
-    ...(kind === 'HUNTER' ? { kind: 'HUNTER' as const } : {}),
+    ...(kind === 'HUNTER' || kind === 'SENTRY' ? { kind } : {}),
     ...(m.isAlerted ? { isAlerted: true } : {}),
     ...(m.chaseTrail && m.chaseTrail.length > 0
       ? { chaseTrail: m.chaseTrail.map((p) => ({ x: p.x, y: p.y })) }
@@ -52,7 +54,42 @@ export function cloneMonster(m: MonsterEntity): MonsterEntity {
 }
 
 /**
+ * Единая реакция `ALERT → ATTACK` для `SENTRY` и `HUNTER` при появлении игрока на
+ * контролируемой соседней фронтальной клетке (`dist === 1`):
+ * переводит юнит в красное активное состояние с 1-клеточной линией атаки и формирует
+ * `ThreatAttackSource`, чтобы UI отыграл общую фазу телеграфа `ALERT → ATTACK`.
+ */
+export function buildAdjacentThreatAlert(
+  monster: MonsterEntity,
+  kind: 'HUNTER' | 'SENTRY',
+  targetPos: GridPos,
+): {
+  readonly alertedMonster: MonsterEntity;
+  readonly attackSource: ThreatAttackSource;
+} {
+  const pos = { x: monster.pos.x, y: monster.pos.y };
+  const target = { x: targetPos.x, y: targetPos.y };
+  return {
+    alertedMonster: {
+      id: monster.id,
+      pos,
+      dir: monster.dir,
+      kind,
+      isAlerted: true,
+      chaseTrail: [target],
+    },
+    attackSource: {
+      monsterId: monster.id,
+      monsterKind: kind,
+      from: pos,
+      target,
+    },
+  };
+}
+
+/**
  * Вычисляет стартовые рантайм-флаги всех монстров при запуске раунда `PLAY`:
+ * - `SENTRY`: если игрок стартует на контролируемой соседней клетке — переводится в `isAlerted: true`;
  * - `HUNTER`: если игрок уже стоит на прямой линии слежки (`dir`, 1–2 клетки) без преград —
  *   стартует в активном состоянии `isAlerted: true` с заполненным `chaseTrail`;
  * - `PATROL`: если заперт спереди и сзади одновременно — получает `isStalled: true`, чтобы
@@ -65,6 +102,25 @@ export function initializeMonstersForPlay(
 ): MonsterEntity[] {
   return monsters.map((m, idx) => {
     const kind = getMonsterKind(m);
+    if (kind === 'SENTRY') {
+      const adjPath = findControlledAdjacentThreat(
+        m,
+        initialPlayer,
+        idx,
+        initNavCtx,
+      );
+      if (adjPath && adjPath.length >= 2) {
+        return buildAdjacentThreatAlert(m, 'SENTRY', initialPlayer)
+          .alertedMonster;
+      }
+      return {
+        id: m.id,
+        pos: { x: m.pos.x, y: m.pos.y },
+        dir: m.dir,
+        kind: 'SENTRY',
+      };
+    }
+
     if (kind === 'HUNTER') {
       const initPath = findHunterDetectionPath(
         m.pos,
@@ -143,11 +199,14 @@ export interface StepMonstersPhaseResult {
   readonly portals: PortalPair;
   readonly status: GameStatus;
   readonly defeatReason: DefeatReason | null;
+  readonly threatAttackSource: ThreatAttackSource | null;
 }
 
 /**
  * Повторно проверяет луч слежки охотника с новой позиции `pos` в направлении `dir`
  * (после телепортации самого охотника либо по достижении конца оборванного следа).
+ * Если игрок оказался прямо на контролируемой соседней клетке (`dist === 1`),
+ * возвращает `attackSource` для единой реакции `ALERT → ATTACK`.
  */
 function recheckHunterWatchLine(
   monsterId: string,
@@ -156,7 +215,10 @@ function recheckHunterWatchLine(
   nextPlayerPos: GridPos,
   monsterIdx: number,
   navCtx: MonsterNavContext,
-): MonsterEntity {
+): {
+  readonly monster: MonsterEntity;
+  readonly attackSource: ThreatAttackSource | null;
+} {
   const postDetect = findHunterDetectionPath(
     pos,
     dir,
@@ -165,21 +227,38 @@ function recheckHunterWatchLine(
     navCtx,
     HUNTER_DETECTION_RANGE,
   );
-  if (postDetect && postDetect.length >= 2) {
+  if (postDetect && postDetect.length === 2) {
+    const reaction = buildAdjacentThreatAlert(
+      { id: monsterId, pos, dir, kind: 'HUNTER' },
+      'HUNTER',
+      nextPlayerPos,
+    );
     return {
+      monster: reaction.alertedMonster,
+      attackSource: reaction.attackSource,
+    };
+  }
+  if (postDetect && postDetect.length >= 3) {
+    return {
+      monster: {
+        id: monsterId,
+        pos,
+        dir,
+        kind: 'HUNTER',
+        isAlerted: true,
+        chaseTrail: postDetect.slice(1).map((p) => ({ x: p.x, y: p.y })),
+      },
+      attackSource: null,
+    };
+  }
+  return {
+    monster: {
       id: monsterId,
       pos,
       dir,
       kind: 'HUNTER',
-      isAlerted: true,
-      chaseTrail: postDetect.slice(1).map((p) => ({ x: p.x, y: p.y })),
-    };
-  }
-  return {
-    id: monsterId,
-    pos,
-    dir,
-    kind: 'HUNTER',
+    },
+    attackSource: null,
   };
 }
 
@@ -209,6 +288,7 @@ export function stepMonstersPhase(
   } = params;
 
   let portals = params.nextPortals;
+  let threatAttackSource: ThreatAttackSource | null = null;
 
   const buildNavCtx = (): MonsterNavContext => {
     const exitUnlockedNow = isExitUnlocked(
@@ -296,9 +376,41 @@ export function stepMonstersPhase(
     const navCtx = buildNavCtx();
     const kind = getMonsterKind(monster);
 
+    if (kind === 'SENTRY') {
+      // Стационарный часовой не ходит: при появлении игрока на контролируемой соседней клетке
+      // запускает единую реакцию `ALERT → ATTACK` (красный + линия угрозы -> DEFEAT).
+      const adjHit = findControlledAdjacentThreat(
+        monster,
+        nextPlayerPos,
+        i,
+        navCtx,
+      );
+      if (adjHit && adjHit.length >= 2) {
+        const reaction = buildAdjacentThreatAlert(
+          monster,
+          'SENTRY',
+          nextPlayerPos,
+        );
+        nextMonsters[i] = reaction.alertedMonster;
+        if (!threatAttackSource) {
+          threatAttackSource = reaction.attackSource;
+        }
+      } else {
+        nextMonsters[i] = {
+          id: monster.id,
+          pos: { x: monster.pos.x, y: monster.pos.y },
+          dir: monster.dir,
+          kind: 'SENTRY',
+        };
+      }
+      continue;
+    }
+
     if (kind === 'HUNTER') {
-      // 1) Спокойный охотник следит строго вдоль `monster.dir` на 1..2 клетки.
-      //    При обнаружении в этот ход происходит ТОЛЬКО активация (шаг — со следующего хода).
+      // 1) Спокойный охотник следит строго вдоль `monster.dir` на 1..2 клетки:
+      //    - на контролируемой соседней клетке (dist === 1) запускает единую реакцию `ALERT → ATTACK` (DEFEAT),
+      //      не оставаясь в неестественном состоянии «разрыв 0 и преследование»;
+      //    - на дистанции 2 клетки (dist === 2) в этот ход только активируется и начинает погоню со следующего хода.
       if (!monster.isAlerted) {
         const detectPath = findHunterDetectionPath(
           monster.pos,
@@ -308,24 +420,33 @@ export function stepMonstersPhase(
           navCtx,
           HUNTER_DETECTION_RANGE,
         );
-        nextMonsters[i] =
-          detectPath && detectPath.length >= 2
-            ? {
-                id: monster.id,
-                pos: { x: monster.pos.x, y: monster.pos.y },
-                dir: monster.dir,
-                kind: 'HUNTER',
-                isAlerted: true,
-                chaseTrail: detectPath
-                  .slice(1)
-                  .map((p) => ({ x: p.x, y: p.y })),
-              }
-            : {
-                id: monster.id,
-                pos: { x: monster.pos.x, y: monster.pos.y },
-                dir: monster.dir,
-                kind: 'HUNTER',
-              };
+        if (detectPath && detectPath.length === 2) {
+          const reaction = buildAdjacentThreatAlert(
+            monster,
+            'HUNTER',
+            nextPlayerPos,
+          );
+          nextMonsters[i] = reaction.alertedMonster;
+          if (!threatAttackSource) {
+            threatAttackSource = reaction.attackSource;
+          }
+        } else if (detectPath && detectPath.length >= 3) {
+          nextMonsters[i] = {
+            id: monster.id,
+            pos: { x: monster.pos.x, y: monster.pos.y },
+            dir: monster.dir,
+            kind: 'HUNTER',
+            isAlerted: true,
+            chaseTrail: detectPath.slice(1).map((p) => ({ x: p.x, y: p.y })),
+          };
+        } else {
+          nextMonsters[i] = {
+            id: monster.id,
+            pos: { x: monster.pos.x, y: monster.pos.y },
+            dir: monster.dir,
+            kind: 'HUNTER',
+          };
+        }
         continue;
       }
 
@@ -395,7 +516,7 @@ export function stepMonstersPhase(
       const postNavCtx = buildNavCtx();
 
       if (moved.teleported || remainingTrail.length === 0) {
-        nextMonsters[i] = recheckHunterWatchLine(
+        const rechecked = recheckHunterWatchLine(
           monster.id,
           moved.pos,
           stepDir,
@@ -403,6 +524,10 @@ export function stepMonstersPhase(
           i,
           postNavCtx,
         );
+        nextMonsters[i] = rechecked.monster;
+        if (rechecked.attackSource && !threatAttackSource) {
+          threatAttackSource = rechecked.attackSource;
+        }
         continue;
       }
 
@@ -508,11 +633,21 @@ export function stepMonstersPhase(
     }
   }
 
+  if (threatAttackSource !== null) {
+    return {
+      portals,
+      status: 'DEFEAT',
+      defeatReason: 'MONSTER_CAUGHT',
+      threatAttackSource,
+    };
+  }
+
   if (hasMonsterAt(nextMonsters, nextPlayerPos)) {
     return {
       portals,
       status: 'DEFEAT',
       defeatReason: 'MONSTER_CAUGHT',
+      threatAttackSource: null,
     };
   }
 
@@ -527,6 +662,7 @@ export function stepMonstersPhase(
       portals,
       status: 'DEFEAT',
       defeatReason: 'CABLE_CUT',
+      threatAttackSource: null,
     };
   }
 
@@ -534,5 +670,6 @@ export function stepMonstersPhase(
     portals,
     status: 'PLAYING',
     defeatReason: null,
+    threatAttackSource: null,
   };
 }
