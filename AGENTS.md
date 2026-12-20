@@ -21,7 +21,7 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Engine & campaign verification (compiles `scripts/verifyCampaign.ts` + `src/core` and runs all 32 engine/Undo/progression unit assertions + all 28 campaign stages):
+Engine & campaign verification (compiles `scripts/verifyCampaign.ts` + `src/core` and runs all 32 engine/Undo/progression unit assertions + all 35 campaign stages):
 
 ```bash
 ./node_modules/.bin/tsc -p scripts/tsconfig.json --ignoreDeprecations 6.0 --outDir /tmp/cablivery_verify
@@ -68,7 +68,7 @@ Docs: https://docs.expo.dev/eas/index.md
    - `turnEngine.ts` — пошаговый движок (`movePlayer`), закрытие непарных порталов (`clearUnpairedPortalAt`), свободный сброс/подбор катушки (`toggleSpool`), выстрелы порталами (`placePortal`) и стек `Undo` (`extractSnapshot` / `undoGame` с контролем `canUndoGame` и монотонным `undosUsed`).
    - `gridBounds.ts` — вычисление занятых границ, сдвиг координат (`shiftLevelCoordinates`), обрезка карты (`cropLevelToUsedBounds`), нормализация с буфером `+1` (`normalizeLevelWithExpansionMargin`) и безопасный ресайз сетки (`resizeLevelGridSafe`, `ensureEditorWorkspaceGrid`).
    - `levelEditor.ts` — чистые операции конструктора `EDIT` (12 инструментов в сетке 4×3, поворот `PATROL`/`HUNTER`/`SENTRY` на 90°, постановка ящика поверх `EXIT` без удаления сервера, автосоединение мостиков, авторасширение сетки по краям/углам до `20×20`, настройка политики отмен `setLevelUnlimitedUndos` / `setLevelMaxUndos`); реэкспортирует функции из `gridBounds.ts`.
-   - `starterLevel.ts`, `campaignLevels.ts` и `campaignProgression.ts` — фабрики пустого/демо-уровня, 28 этапов сюжетной кампании (документация — в [`docs/levels/`](./docs/levels/README.md)) и чистые правила последовательной GO-прогрессии (`isCampaignStageUnlocked`, `getVisibleCampaignStages`, `resolveTargetCampaignStage`).
+   - `starterLevel.ts`, `campaignLevels.ts` и `campaignProgression.ts` — фабрики пустого/демо-уровня, 35 этапов сюжетной кампании (документация — в [`docs/levels/`](./docs/levels/README.md)) и чистые правила последовательной GO-прогрессии (`isCampaignStageUnlocked`, `getVisibleCampaignStages`, `resolveTargetCampaignStage`).
    - `levelCodec.ts` — компактный кодек шаринга `CABLIVERY:<Base64>` формата `v: 2` (`LEVEL_CODEC_VERSION = 2`, обязательные поля `uu` / `mu`) с собственным `UTF-8 <-> Base64` (для совместимости с Hermes без `btoa`/`Buffer`) и `sanitizeLevelData` (включая `HUNTER` и ящик на `EXIT`).
 5. **`src/storage/`** — локальные хранилища на `AsyncStorage`:
    - `levelStorage.ts` — библиотека `@cablivery_levels` с последовательной очередью транзакций `storageQueue` и верификацией публикации `markLevelVerifiedForPublish`;
@@ -85,12 +85,12 @@ Docs: https://docs.expo.dev/eas/index.md
 8. **`src/hooks/` + `src/components/studio/*` + `src/screens/GameStudioScreen.tsx`**:
    - `useGameStudio.ts` — оркестрация режимов `EDIT`/`PLAY`, дебаунс-автосохранения, верификации публикации и модальных окон.
    - `useThreatAttackSequence.ts` — единый переиспользуемый таймер-контроллер фаз `ALERT → ATTACK → RESOLVED` для `SENTRY` и `HUNTER`, автоматически сбрасываемый при `Undo`, `RESTART`, смене режима и уровня.
-   - `useStudioCampaign.ts` — подсистема прогресса 28 этапов кампании и локальных счётчиков тактических достижений.
+   - `useStudioCampaign.ts` — подсистема прогресса 35 этапов кампании и локальных счётчиков тактических достижений.
    - `useStudioImportShare.ts` — подсистема экспорта `CABLIVERY:...`, публикации в комьюнити, системного шеринга deep-link и импорта кодов.
    - `useCommunityCatalog.ts` — подсистема облачного каталога, вкладок `Новые / Топ / Избранное`, лайков и подписки на deep-link `Linking`.
    - `ModalShell.tsx`, `LevelListCard.tsx`, `SwissIntSlider.tsx`, `LevelRenderErrorBoundary.tsx` — единый каркас модальных окон, унифицированные карточки уровней, тактильный слайдер границ сетки и предохранитель рендера.
-9. **`scripts/`** — `levelSolver.ts` (BFS-решатель поверх `src/core`), `levelBuilder.ts` (генерация/анализ кандидатов), `verifyCampaign.ts` (32 модульные проверки ядра/`Undo`/`SENTRY`/`HUNTER`/прогрессии, валидация всех 28 этапов кампании и бенчмарк объёма карт `20×20`).
-10. **`docs/levels/`** — подробная MD-документация на каждый из 28 этапов кампании ([`docs/levels/README.md`](./docs/levels/README.md)): геометрия, разбор секций, смета/лимит `Undo`, решения, абляции и коды `CABLIVERY:...` `v: 2`.
+9. **`scripts/`** — `levelSolver.ts` (BFS-решатель поверх `src/core`), `levelBuilder.ts` (генерация/анализ кандидатов), `verifyCampaign.ts` (32 модульные проверки ядра/`Undo`/`SENTRY`/`HUNTER`/прогрессии, валидация всех 35 этапов кампании и бенчмарк объёма карт `20×20`).
+10. **`docs/levels/`** — подробная MD-документация на каждый из 35 этапов кампании ([`docs/levels/README.md`](./docs/levels/README.md)): геометрия, разбор секций, смета/лимит `Undo`, решения, абляции и коды `CABLIVERY:...` `v: 2`.
 
 ### Ключевые инварианты (не ломать при доработках)
 - **Инвариант барьеров и мостиков (`barriers ⊆ edges`):** любой управляемый барьер из `LevelData.barriers` обязан одновременно присутствовать в `LevelData.edges` (шлагбаум всегда утапливается в мостик между двумя плитками).

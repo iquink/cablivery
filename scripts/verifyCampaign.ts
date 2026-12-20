@@ -1,8 +1,8 @@
 /**
- * Программный валидатор 28-уровневой сюжетной кампании Cablivery поверх `src/core` и `levelCodec`.
+ * Программный валидатор 35-уровневой сюжетной кампании Cablivery поверх `src/core` и `levelCodec`.
  *
- * Проверяет для каждого из 28 этапов `CAMPAIGN_LEVELS`:
- *  1. Последовательность `id` (`campaign-01..campaign-28`), `order` (`1..28`) и симметрию `RU/EN` заголовков.
+ * Проверяет для каждого из 35 этапов `CAMPAIGN_LEVELS`:
+ *  1. Последовательность `id` (`campaign-01..campaign-35`), `order` (`1..35`) и симметрию `RU/EN` заголовков.
  *  2. Круговое кодирование `encodeLevel -> decodeLevel -> sanitizeLevelData` без потери объектов
  *     и готовность к игре через `validateLevelForPlay`.
  *  3. Разрешимость через `solveLevel` (`fullExplore: false`, с индивидуальным `maxSolveNodes` без обрезки `truncated`).
@@ -12,7 +12,7 @@
  *  5. Необходимость целевой механики каждого этапа (абляции, ловушки софтлока, метрики охотников/порталов и провал маршрута «в лоб»).
  *
  * Режимы запуска после компиляции `npx tsc -p scripts/tsconfig.json`:
- *  - без аргументов или `--existing-campaign`: проверяет все 28 уровней `CAMPAIGN_LEVELS`;
+ *  - без аргументов или `--existing-campaign`: проверяет все 35 уровней `CAMPAIGN_LEVELS`;
  *  - `"CABLIVERY:..."`: декодирует и проверяет произвольный код уровня из командной строки.
  */
 import {
@@ -740,10 +740,178 @@ const STAGE_EXPECTATIONS: Readonly<Record<CampaignStageId, StageExpectation>> = 
     requiresMonsterTeleport: true,
     requiresMinHunterSteps: 5,
   },
+  'campaign-29': {
+    maxSolveNodes: 200_000,
+    ablations: [
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 8)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 8, hardcoreMode: true }),
+        maxNodes: 300_000,
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PORTAL_GUN_PICKED',
+      'PORTAL_PLACED',
+      'TELEPORTED_PLAYER',
+      'SPOOL_PICKED',
+    ],
+    requiresSpoolDrop: true,
+    requiresMinCableJacks: 6,
+  },
+  'campaign-30': {
+    maxSolveNodes: 50_000,
+    ablations: [
+      {
+        name: 'без Патруля (некем активировать A и дожать C)',
+        patch: (lvl) => ({ ...lvl, monsters: [] }),
+      },
+      {
+        name: 'без кнопки B (Патруль не выйдет к C)',
+        patch: (lvl) => ({
+          ...lvl,
+          pressurePlates: lvl.pressurePlates.filter((p) => p.channel !== 'B'),
+        }),
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 3)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 3, hardcoreMode: true }),
+      },
+    ],
+    requiredEvents: ['SPOOL_DROPPED', 'SPOOL_PICKED'],
+    requiresSpoolDrop: true,
+  },
+  'campaign-31': {
+    maxSolveNodes: 50_000,
+    ablations: [
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 13)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 13, hardcoreMode: true }),
+      },
+    ],
+    requiredEvents: ['SPOOL_DROPPED', 'ENEMY_ELIMINATED', 'SPOOL_PICKED'],
+    requiresSpoolDrop: true,
+  },
+  'campaign-32': {
+    maxSolveNodes: 50_000,
+    ablations: [
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 11)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 11, hardcoreMode: true }),
+      },
+    ],
+    requiredEvents: ['SPOOL_DROPPED', 'ENEMY_ELIMINATED', 'SPOOL_PICKED'],
+    requiresSpoolDrop: true,
+  },
+  'campaign-33': {
+    maxSolveNodes: 150_000,
+    ablations: [
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'без Патруля (некем активировать A и дожать C)',
+        patch: (lvl) => ({ ...lvl, monsters: [] }),
+      },
+      {
+        name: 'без кнопки B (Патруль не выйдет к порталу на C)',
+        patch: (lvl) => ({
+          ...lvl,
+          pressurePlates: lvl.pressurePlates.filter((p) => p.channel !== 'B'),
+        }),
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 3)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 3, hardcoreMode: true }),
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PORTAL_GUN_PICKED',
+      'PORTAL_PLACED',
+      'TELEPORTED_PLAYER',
+      'SPOOL_PICKED',
+    ],
+    requiresSpoolDrop: true,
+    requiresCableJacks: true,
+    requiresMonsterTeleport: true,
+  },
+  'campaign-34': {
+    maxSolveNodes: 200_000,
+    ablations: [
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'без Патруля (некем активировать A и дожать C)',
+        patch: (lvl) => ({
+          ...lvl,
+          monsters: lvl.monsters.filter((m) => getMonsterKind(m) !== 'PATROL'),
+        }),
+      },
+      {
+        name: 'без кнопки B (Патруль не выйдет к порталу на C)',
+        patch: (lvl) => ({
+          ...lvl,
+          pressurePlates: lvl.pressurePlates.filter((p) => p.channel !== 'B'),
+        }),
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 3)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 3, hardcoreMode: true }),
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PORTAL_GUN_PICKED',
+      'PORTAL_PLACED',
+      'TELEPORTED_PLAYER',
+      'ENEMY_ELIMINATED',
+      'SPOOL_PICKED',
+    ],
+    requiresSpoolDrop: true,
+    requiresCableJacks: true,
+    requiresMonsterTeleport: true,
+  },
+  'campaign-35': {
+    maxSolveNodes: 200_000,
+    ablations: [
+      {
+        name: 'без Туннельной пушки (portalGunPos = null)',
+        patch: (lvl) => ({ ...lvl, portalGunPos: null }),
+      },
+      {
+        name: 'без Охотника (некем зажать изолированную кнопку C)',
+        patch: (lvl) => ({ ...lvl, monsters: [] }),
+        maxNodes: 200_000,
+      },
+      {
+        name: 'при ужесточении сметы на 1 м (maxCableLength = 3)',
+        patch: (lvl) => ({ ...lvl, maxCableLength: 3, hardcoreMode: true }),
+        maxNodes: 250_000,
+        allowBoundedUnsolved: true,
+      },
+    ],
+    requiredEvents: [
+      'SPOOL_DROPPED',
+      'PORTAL_GUN_PICKED',
+      'PORTAL_PLACED',
+      'SPOOL_PICKED',
+    ],
+    requiresSpoolDrop: true,
+    requiresMonsterTeleport: true,
+    requiresMinHunterSteps: 3,
+  },
 };
 
 const DEFAULT_SOLVE_LIMIT = 200_000;
-const EXPECTED_CAMPAIGN_COUNT = 28;
+const EXPECTED_CAMPAIGN_COUNT = 35;
 
 function applyStep(state: GameState, action: GameAction): GameState {
   if (action.type === 'MOVE') return movePlayer(state, action.direction);
