@@ -119,6 +119,12 @@ export interface ShellTheme {
   readonly dangerSurface: string;
   readonly orangeAccent: string;
   readonly blueAccent: string;
+  /** Фон вокруг плиток изометрического поля (светлая бумага в Light, затемнённый графит в Dark). */
+  readonly boardBackdrop: string;
+  /** Внешний контур нижнего 3D-торца плиток для читаемости границ на затемнённом фоне. */
+  readonly boardSlabRim: string;
+  /** Контур пустых пунктирных слотов конструктора `EDIT` поверх фона поля. */
+  readonly boardGhostStroke: string;
 }
 
 /** Светлая тема оболочки в классической эстетике чертёжной бумаги Swiss minimalism. */
@@ -153,6 +159,9 @@ export const LIGHT_SHELL_THEME: ShellTheme = {
   dangerSurface: '#FFFFFF',
   orangeAccent: '#FF5500',
   blueAccent: '#0066FF',
+  boardBackdrop: '#F4F4F0',
+  boardSlabRim: '#111111',
+  boardGhostStroke: '#9E9E96',
 };
 
 /**
@@ -191,6 +200,9 @@ export const DARK_SHELL_THEME: ShellTheme = {
   dangerSurface: '#281A1A',
   orangeAccent: '#FF6B24',
   blueAccent: '#3388FF',
+  boardBackdrop: '#1A1D24',
+  boardSlabRim: '#4E5566',
+  boardGhostStroke: '#7B8292',
 };
 
 export const SHELL_THEMES: Readonly<Record<ThemeMode, ShellTheme>> = {

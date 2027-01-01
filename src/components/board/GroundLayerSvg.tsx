@@ -11,6 +11,7 @@ import {
 import {
   CableSegment,
   CrateEntity,
+  CrateMoveOption,
   EditorTool,
   GridDirection,
   GridPos,
@@ -57,6 +58,10 @@ export interface GroundLayerSvgProps {
   readonly hh: number;
   readonly slabDepth: number;
   readonly bridgeDepth: number;
+  /** Внешний контур нижнего 3D-торца плиток (усиливает читаемость границ на тёмном фоне). */
+  readonly boardSlabRim?: string;
+  /** Цвет пунктирной разметки пустых слотов в `EDIT`. */
+  readonly ghostStroke?: string;
   readonly tiles: readonly GridPos[];
   readonly emptyEditSlots: readonly GridPos[];
   readonly groundItems: readonly GroundRenderItem[];
@@ -76,11 +81,16 @@ export interface GroundLayerSvgProps {
   readonly portals: PortalPair;
   readonly selectedPortalColor: PortalColor | null;
   readonly validPortalTargets: readonly GridPos[];
+  /** Координаты монстров, подсвеченных ярко-красным контуром при прицеливании радиопульта взлома. */
+  readonly hackTargetPositions?: readonly GridPos[];
   /** Полупрозрачная крестовина прострела `Tunnel Gun` по 4 направлениям при выборе портала. */
   readonly portalAimCrosshair?: PortalAimCrosshair | null;
   /** Доступные направления первого шага на первом уровне кампании (мигающие стрелки на соседних клетках). */
   readonly firstMoveHintDirections?: readonly GridDirection[];
   readonly firstMoveHintPulse?: number;
+  /** Доступные направления перемещения соседних ящиков (вперёд/назад) с мигающей чёрной стрелкой. */
+  readonly crateMoveOptions?: readonly CrateMoveOption[];
+  readonly crateArrowPulse?: number;
   readonly playerPos?: GridPos | null;
   readonly selectedEdgeStart: GridPos | null;
   readonly cablePath: readonly CableSegment[];
@@ -111,6 +121,8 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
   hh,
   slabDepth,
   bridgeDepth,
+  boardSlabRim = SWISS_COLORS.ink,
+  ghostStroke = SWISS_COLORS.ghostStroke,
   tiles,
   emptyEditSlots,
   groundItems,
@@ -130,9 +142,12 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
   portals,
   selectedPortalColor,
   validPortalTargets,
+  hackTargetPositions = [],
   portalAimCrosshair = null,
   firstMoveHintDirections = [],
   firstMoveHintPulse = 1,
+  crateMoveOptions = [],
+  crateArrowPulse = 1,
   playerPos = null,
   selectedEdgeStart,
   cablePath,
@@ -182,8 +197,8 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
         <Polygon
           points={pointsAttr(slabBase)}
           fill={SWISS_COLORS.ink}
-          stroke={SWISS_COLORS.ink}
-          strokeWidth={2}
+          stroke={boardSlabRim}
+          strokeWidth={boardSlabRim === SWISS_COLORS.ink ? 2 : 1.8}
           strokeLinejoin="round"
         />
         <Polygon
@@ -324,7 +339,7 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
               key={`ghost-${slot.x}-${slot.y}`}
               points={pointsAttr(diamondPoints(wx, wy, hw * 0.9, hh * 0.9))}
               fill="none"
-              stroke={SWISS_COLORS.ghostStroke}
+              stroke={ghostStroke}
               strokeWidth={1.2}
               strokeDasharray="3,3"
             />
@@ -535,6 +550,84 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
           );
         })()}
 
+      {/* 4.7. Мигающие чёрные стрелки доступного движения ящика (вперёд / назад, клик по стрелке) */}
+      {mode === 'PLAY' &&
+        selectedPortalColor === null &&
+        crateMoveOptions.length > 0 && (() => {
+          const arrowOpacity = 0.34 + 0.66 * crateArrowPulse;
+          const fillOpacity = 0.05 + 0.11 * crateArrowPulse;
+          const nudge = (crateArrowPulse - 0.5) * 4;
+          return (
+            <G key="crate-move-arrows">
+              {crateMoveOptions.map((opt) => {
+                const vec = DIRECTION_VECTORS[opt.direction];
+                const fromW = gridToWorld(
+                  opt.arrowPos.x - vec.x,
+                  opt.arrowPos.y - vec.y,
+                  baseStepX,
+                );
+                const toW = gridToWorld(
+                  opt.arrowPos.x,
+                  opt.arrowPos.y,
+                  baseStepX,
+                );
+                const dx = toW.wx - fromW.wx;
+                const dy = toW.wy - fromW.wy;
+                const len = Math.max(1, Math.hypot(dx, dy));
+                const ux = dx / len;
+                const uy = dy / len;
+                const px = -uy;
+                const py = ux;
+                const cx = toW.wx + ux * nudge;
+                const cy = toW.wy + uy * nudge;
+                const tipLen = Math.max(7.5, hw * 0.28);
+                const wingSide = Math.max(6, hh * 0.42);
+                const notchBack = tipLen * 0.32;
+
+                const arrowPoly = pointsAttr([
+                  [cx + ux * tipLen * 0.62, cy + uy * tipLen * 0.62],
+                  [
+                    cx - ux * tipLen * 0.58 + px * wingSide,
+                    cy - uy * tipLen * 0.58 + py * wingSide,
+                  ],
+                  [cx - ux * notchBack, cy - uy * notchBack],
+                  [
+                    cx - ux * tipLen * 0.58 - px * wingSide,
+                    cy - uy * tipLen * 0.58 - py * wingSide,
+                  ],
+                ]);
+
+                return (
+                  <G
+                    key={`crate-arrow-${opt.kind}-${opt.crateId}-${opt.direction}`}
+                  >
+                    <Polygon
+                      points={pointsAttr(
+                        diamondPoints(toW.wx, toW.wy, hw * 0.8, hh * 0.8),
+                      )}
+                      fill={SWISS_COLORS.ink}
+                      fillOpacity={fillOpacity}
+                      stroke={SWISS_COLORS.ink}
+                      strokeWidth={1.7}
+                      strokeOpacity={arrowOpacity * 0.72}
+                      strokeDasharray="4,3"
+                    />
+                    <Polygon
+                      points={arrowPoly}
+                      fill={SWISS_COLORS.ink}
+                      fillOpacity={arrowOpacity}
+                      stroke={SWISS_COLORS.white}
+                      strokeWidth={1.6}
+                      strokeLinejoin="round"
+                      strokeOpacity={arrowOpacity * 0.92}
+                    />
+                  </G>
+                );
+              })}
+            </G>
+          );
+        })()}
+
       {/* 5. Пунктирная подсветка доступных для выстрела клеток портальной пушки */}
       {mode === 'PLAY' &&
         selectedPortalColor !== null &&
@@ -573,6 +666,25 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
             })}
           </G>
         )}
+
+      {/* 5.5. Ярко-красный контур плиток доступных целей одноразового радиопульта взлома */}
+      {mode === 'PLAY' && hackTargetPositions.length > 0 && (
+        <G key="hack-remote-targets">
+          {hackTargetPositions.map((tgt) => {
+            const { wx: cx, wy: cy } = gridToWorld(tgt.x, tgt.y, baseStepX);
+            return (
+              <Polygon
+                key={`hack-target-${tgt.x}-${tgt.y}`}
+                points={pointsAttr(diamondPoints(cx, cy, hw * 0.86, hh * 0.86))}
+                fill={SWISS_COLORS.hunterPathLine}
+                fillOpacity={0.14}
+                stroke={SWISS_COLORS.hunterPathLine}
+                strokeWidth={2.6}
+              />
+            );
+          })}
+        </G>
+      )}
 
       {/* 6. Трасса кабеля, стартовый щиток и парные муфты портальных переходов */}
       {mode === 'PLAY' &&

@@ -1,16 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { G } from 'react-native-svg';
+import Svg, { Circle, G, Line, Polygon, Rect } from 'react-native-svg';
 import { GestureDetector } from 'react-native-gesture-handler';
 import {
   BarrierEdge,
   CableSegment,
   CrateEntity,
+  CrateMoveOption,
   EdgeKey,
   EditorTool,
   EliminatedMonsterInfo,
   GridDirection,
   GridPos,
+  InvisibilityState,
   MonsterEntity,
   PortalColor,
   PortalPair,
@@ -24,6 +26,8 @@ import { ThreatAttackPhase } from '../../hooks/useThreatAttackSequence';
 import { ONBOARDING_ANIMATION_SPEED } from '../../storage/onboardingStorage';
 import { HOLOGRAM_DISSOLVE_MS } from './entities/HologramDissolveSvg';
 import { BOARD_COLORS } from '../../theme/swissTheme';
+import { CONTROL_HEIGHTS } from '../../theme/spacing';
+import { useAppPreferences } from '../../i18n';
 import {
   getActiveChannels,
   getMonsterKind,
@@ -70,6 +74,12 @@ export interface IsoBoardProps {
   readonly portals: PortalPair;
   readonly hasPortalGun?: boolean;
   readonly portalGunPos?: GridPos | null;
+  readonly hasHackRemote?: boolean;
+  readonly hackRemotePos?: GridPos | null;
+  readonly hasInvisibility?: boolean;
+  readonly invisibilityPos?: GridPos | null;
+  readonly invisibilityState?: InvisibilityState;
+  readonly onPressInvisibility?: () => void;
   readonly hasSpool?: boolean;
   readonly spoolPos?: GridPos | null;
   readonly cablePath?: readonly CableSegment[];
@@ -81,8 +91,16 @@ export interface IsoBoardProps {
   readonly lastEliminatedMonster?: EliminatedMonsterInfo | null;
   readonly selectedPortalColor: PortalColor | null;
   readonly validPortalTargets: readonly GridPos[];
+  /** Активен ли режим прицеливания одноразового радиопульта взлома. */
+  readonly selectedHackRemote?: boolean;
+  /** ID монстров, подсвеченных ярко-красным контуром при выборе радиопульта. */
+  readonly hackTargetIds?: readonly string[];
+  /** Позиции монстров, подсвеченных ярко-красным контуром при выборе радиопульта. */
+  readonly hackTargetPositions?: readonly GridPos[];
   /** Доступные направления первого шага на первом уровне кампании (мигающие стрелки). */
   readonly firstMoveHintDirections?: readonly GridDirection[];
+  /** Доступные направления сдвига/отката соседних ящиков (мигающие чёрные стрелки). */
+  readonly crateMoveOptions?: readonly CrateMoveOption[];
   readonly activeEditorTool: EditorTool;
   readonly onSwipeDirection?: (direction: GridDirection) => void;
   readonly onTapCell?: (pos: GridPos) => void;
@@ -125,6 +143,12 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   portals,
   hasPortalGun = false,
   portalGunPos = null,
+  hasHackRemote = false,
+  hackRemotePos = null,
+  hasInvisibility = false,
+  invisibilityPos = null,
+  invisibilityState = 'NONE',
+  onPressInvisibility,
   hasSpool = true,
   spoolPos = null,
   cablePath = [],
@@ -136,7 +160,11 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   lastEliminatedMonster = null,
   selectedPortalColor,
   validPortalTargets,
+  selectedHackRemote = false,
+  hackTargetIds = [],
+  hackTargetPositions = [],
   firstMoveHintDirections = [],
+  crateMoveOptions = [],
   activeEditorTool,
   onSwipeDirection,
   onTapCell,
@@ -144,6 +172,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   onLongPressCell,
   onToggleEdge,
 }) => {
+  const { shellTheme } = useAppPreferences();
   const adjacentTilePairs = useMemo(
     () => buildAdjacentTilePairs(tiles, edges, barriers),
     [tiles, edges, barriers],
@@ -251,6 +280,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       cablePath,
       spoolPos,
       portalGunPos: hasPortalGun ? null : portalGunPos,
+      hackRemotePos: hasHackRemote ? null : hackRemotePos,
+      invisibilityPos: hasInvisibility ? null : invisibilityPos,
       blockedExitPos: isExitVisuallyLocked ? null : exitPos,
     };
     const paths: GridPos[][] = [];
@@ -283,6 +314,10 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     spoolPos,
     hasPortalGun,
     portalGunPos,
+    hasHackRemote,
+    hackRemotePos,
+    hasInvisibility,
+    invisibilityPos,
     isExitVisuallyLocked,
     exitPos,
   ]);
@@ -391,16 +426,22 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     lastEliminatedMonster?.turn,
   ]);
 
-  // Мигание стрелок на доступных соседних клетках в первый ход первого уровня кампании
+  // Мигание стрелок на доступных соседних клетках (первый ход + стрелки движения ящиков)
   const [firstMoveHintPulse, setFirstMoveHintPulse] = useState<number>(1);
   const showFirstMoveHints =
     mode === 'PLAY' &&
     !isVictory &&
     playerPos !== null &&
     firstMoveHintDirections.length > 0;
+  const showCrateMoveArrows =
+    mode === 'PLAY' &&
+    !isVictory &&
+    selectedPortalColor === null &&
+    !selectedHackRemote &&
+    crateMoveOptions.length > 0;
 
   useEffect(() => {
-    if (!showFirstMoveHints) {
+    if (!showFirstMoveHints && !showCrateMoveArrows) {
       setFirstMoveHintPulse(1);
       return;
     }
@@ -423,7 +464,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
         cancelAnimationFrame(rafId);
       }
     };
-  }, [showFirstMoveHints]);
+  }, [showFirstMoveHints, showCrateMoveArrows]);
 
   // Полупрозрачная крестовина прострела Tunnel Gun по 4 направлениям при активном выборе портала
   const portalAimCrosshair = useMemo(
@@ -477,6 +518,10 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
         spoolPos,
         hasPortalGun,
         portalGunPos,
+        hasHackRemote,
+        hackRemotePos,
+        hasInvisibility,
+        invisibilityPos,
         exitPos,
         exitChannel,
         isExitLocked: isExitVisuallyLocked,
@@ -498,6 +543,10 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       spoolPos,
       hasPortalGun,
       portalGunPos,
+      hasHackRemote,
+      hackRemotePos,
+      hasInvisibility,
+      invisibilityPos,
       exitPos,
       exitChannel,
       isExitVisuallyLocked,
@@ -541,9 +590,17 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   const bridgeDepth = Math.max(3.4, slabDepth * 0.72);
 
   return (
-    <View style={styles.outerWrap} onLayout={handleLayout}>
+    <View
+      style={[styles.outerWrap, { backgroundColor: shellTheme.boardBackdrop }]}
+      onLayout={handleLayout}
+    >
       <GestureDetector gesture={composedGesture}>
-        <View style={styles.container}>
+        <View
+          style={[
+            styles.container,
+            { backgroundColor: shellTheme.boardBackdrop },
+          ]}
+        >
           <Svg width={boardSize.w} height={boardSize.h}>
             <G
               transform={`translate(${translateX.toFixed(2)}, ${translateY.toFixed(2)}) scale(${zoom.toFixed(4)})`}
@@ -557,6 +614,8 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 hh={hh}
                 slabDepth={slabDepth}
                 bridgeDepth={bridgeDepth}
+                boardSlabRim={shellTheme.boardSlabRim}
+                ghostStroke={shellTheme.boardGhostStroke}
                 tiles={tiles}
                 emptyEditSlots={emptyEditSlots}
                 groundItems={groundItems}
@@ -576,11 +635,18 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 portals={portals}
                 selectedPortalColor={selectedPortalColor}
                 validPortalTargets={validPortalTargets}
+                hackTargetPositions={
+                  mode === 'PLAY' && selectedHackRemote
+                    ? hackTargetPositions
+                    : []
+                }
                 portalAimCrosshair={portalAimCrosshair}
                 firstMoveHintDirections={
                   showFirstMoveHints ? firstMoveHintDirections : []
                 }
                 firstMoveHintPulse={firstMoveHintPulse}
+                crateMoveOptions={showCrateMoveArrows ? crateMoveOptions : []}
+                crateArrowPulse={firstMoveHintPulse}
                 playerPos={playerPos}
                 selectedEdgeStart={selectedEdgeStart}
                 cablePath={cablePath}
@@ -601,6 +667,13 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 hh={hh}
                 hasSpool={hasSpool}
                 hasPortalGun={hasPortalGun}
+                hasHackRemote={hasHackRemote}
+                hackTargetIds={
+                  mode === 'PLAY' && selectedHackRemote ? hackTargetIds : []
+                }
+                invisibilityState={
+                  mode === 'PLAY' ? invisibilityState : 'NONE'
+                }
                 isVictory={mode === 'PLAY' && isVictory}
                 victoryCableProgress={victoryCableProgress}
                 matrixTick={matrixTick}
@@ -618,12 +691,131 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
         </View>
       </GestureDetector>
 
-      <Pressable onPress={handleResetCamera} style={styles.cameraPill}>
-        <Text style={styles.cameraPillText}>{zoomPercent}% · ⌖</Text>
+      <Pressable
+        onPress={handleResetCamera}
+        style={[
+          styles.cameraPill,
+          mode === 'PLAY' && hasInvisibility && !isVictory
+            ? styles.cameraPillShiftedForNinja
+            : undefined,
+          {
+            backgroundColor: shellTheme.surface,
+            borderColor: shellTheme.borderStrong,
+          },
+        ]}
+      >
+        <Text
+          style={[styles.cameraPillText, { color: shellTheme.textPrimary }]}
+        >
+          {zoomPercent}% · ⌖
+        </Text>
       </Pressable>
+
+      {/* Квадратная кнопка бонуса невидимости «ниндзя» без подписей (2× от обычной кнопки управления) */}
+      {mode === 'PLAY' && hasInvisibility && !isVictory && (
+        <Pressable
+          onPress={onPressInvisibility}
+          accessibilityRole="button"
+          accessibilityLabel="Ninja invisibility"
+          style={[
+            styles.ninjaActionButton,
+            {
+              backgroundColor:
+                invisibilityState === 'ACTIVE'
+                  ? BOARD_COLORS.ink
+                  : shellTheme.surface,
+              borderColor:
+                invisibilityState === 'ARMED'
+                  ? BOARD_COLORS.ink
+                  : shellTheme.borderStrong,
+              borderWidth: invisibilityState === 'ARMED' ? 3.5 : 2,
+            },
+          ]}
+        >
+          <Svg width={34} height={34} viewBox="0 0 34 34">
+            {/* Хвостики повязки ниндзя */}
+            <Line
+              x1={7}
+              y1={14}
+              x2={2.5}
+              y2={10}
+              stroke={
+                invisibilityState === 'ACTIVE'
+                  ? BOARD_COLORS.white
+                  : shellTheme.textPrimary
+              }
+              strokeWidth={2.4}
+              strokeLinecap="round"
+            />
+            <Line
+              x1={7}
+              y1={17.5}
+              x2={3}
+              y2={20}
+              stroke={
+                invisibilityState === 'ACTIVE'
+                  ? BOARD_COLORS.white
+                  : shellTheme.textPrimary
+              }
+              strokeWidth={2}
+              strokeLinecap="round"
+            />
+            {/* Силуэт головы/маски ниндзя */}
+            <Rect
+              x={7}
+              y={7}
+              width={20}
+              height={20}
+              rx={4}
+              fill={
+                invisibilityState === 'ACTIVE'
+                  ? BOARD_COLORS.white
+                  : BOARD_COLORS.ink
+              }
+              stroke={
+                invisibilityState === 'ACTIVE'
+                  ? BOARD_COLORS.white
+                  : shellTheme.borderStrong
+              }
+              strokeWidth={1.6}
+            />
+            {/* Прорезь маски */}
+            <Polygon
+              points="10,14 24,14 22.5,20 11.5,20"
+              fill={
+                invisibilityState === 'ACTIVE'
+                  ? BOARD_COLORS.ink
+                  : BOARD_COLORS.white
+              }
+            />
+            <Circle
+              cx={14.2}
+              cy={17}
+              r={1.7}
+              fill={
+                invisibilityState === 'ACTIVE'
+                  ? BOARD_COLORS.white
+                  : BOARD_COLORS.ink
+              }
+            />
+            <Circle
+              cx={19.8}
+              cy={17}
+              r={1.7}
+              fill={
+                invisibilityState === 'ACTIVE'
+                  ? BOARD_COLORS.white
+                  : BOARD_COLORS.ink
+              }
+            />
+          </Svg>
+        </Pressable>
+      )}
     </View>
   );
 };
+
+const NINJA_BTN_SIZE = CONTROL_HEIGHTS.iconSm * 2;
 
 const styles = StyleSheet.create({
   outerWrap: {
@@ -646,6 +838,18 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: BOARD_COLORS.ink,
     backgroundColor: BOARD_COLORS.white,
+  },
+  cameraPillShiftedForNinja: {
+    right: NINJA_BTN_SIZE + 20,
+  },
+  ninjaActionButton: {
+    position: 'absolute',
+    top: 8,
+    right: 12,
+    width: NINJA_BTN_SIZE,
+    height: NINJA_BTN_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cameraPillText: {
     fontSize: 10,

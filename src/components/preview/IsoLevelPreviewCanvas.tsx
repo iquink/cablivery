@@ -132,6 +132,10 @@ export const IsoLevelPreviewCanvas: React.FC<IsoLevelPreviewCanvasProps> = ({
         spoolPos: null,
         hasPortalGun: false,
         portalGunPos: level.portalGunPos,
+        hasHackRemote: false,
+        hackRemotePos: level.hackRemotePos ?? null,
+        hasInvisibility: false,
+        invisibilityPos: level.invisibilityPos ?? null,
         exitPos: level.exitPos,
         exitChannel: level.exitChannel,
         // В статическом предпросмотре показываем сервер поднятым, чтобы точка финиша сразу читалась на схеме
@@ -180,6 +184,7 @@ export const IsoLevelPreviewCanvas: React.FC<IsoLevelPreviewCanvasProps> = ({
         {
           height,
           borderColor: shellTheme.borderStrong,
+          backgroundColor: shellTheme.boardBackdrop,
         },
       ]}
     >
@@ -196,6 +201,8 @@ export const IsoLevelPreviewCanvas: React.FC<IsoLevelPreviewCanvasProps> = ({
             hh={hh}
             slabDepth={slabDepth}
             bridgeDepth={bridgeDepth}
+            boardSlabRim={shellTheme.boardSlabRim}
+            ghostStroke={shellTheme.boardGhostStroke}
             tiles={level.tiles}
             emptyEditSlots={[]}
             groundItems={groundItems}

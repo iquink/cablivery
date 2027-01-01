@@ -112,6 +112,14 @@ export function resizeLevelGrid(
       level.portalGunPos && hasTile(tiles, level.portalGunPos)
         ? { ...level.portalGunPos }
         : null,
+    hackRemotePos:
+      level.hackRemotePos && hasTile(tiles, level.hackRemotePos)
+        ? { ...level.hackRemotePos }
+        : null,
+    invisibilityPos:
+      level.invisibilityPos && hasTile(tiles, level.invisibilityPos)
+        ? { ...level.invisibilityPos }
+        : null,
     crates: level.crates.filter((c) => hasTile(tiles, c.pos)),
     walls: level.walls.filter((w) => hasTile(tiles, w)),
     monsters: level.monsters.filter((m) => hasTile(tiles, m.pos)),
@@ -158,6 +166,12 @@ export function shiftLevelCoordinates(
     exitPos: level.exitPos ? shiftPos(level.exitPos, dx, dy) : null,
     portalGunPos: level.portalGunPos
       ? shiftPos(level.portalGunPos, dx, dy)
+      : null,
+    hackRemotePos: level.hackRemotePos
+      ? shiftPos(level.hackRemotePos, dx, dy)
+      : null,
+    invisibilityPos: level.invisibilityPos
+      ? shiftPos(level.invisibilityPos, dx, dy)
       : null,
     crates: level.crates.map((c) => ({
       ...c,
@@ -215,6 +229,8 @@ export function computeUsedLevelBounds(
   visit(level.playerStart);
   visit(level.exitPos);
   visit(level.portalGunPos);
+  visit(level.hackRemotePos);
+  visit(level.invisibilityPos);
   for (const c of level.crates) visit(c.pos);
   for (const w of level.walls) visit(w);
   for (const m of level.monsters) visit(m.pos);

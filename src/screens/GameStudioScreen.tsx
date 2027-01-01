@@ -210,6 +210,32 @@ export const GameStudioScreen: React.FC = () => {
                     ? studio.gameState.portalGunPos
                     : studio.editorLevel.portalGunPos
                 }
+                hasHackRemote={
+                  studio.mode === 'PLAY'
+                    ? studio.gameState.hasHackRemote
+                    : false
+                }
+                hackRemotePos={
+                  studio.mode === 'PLAY'
+                    ? studio.gameState.hackRemotePos
+                    : (studio.editorLevel.hackRemotePos ?? null)
+                }
+                hasInvisibility={
+                  studio.mode === 'PLAY'
+                    ? studio.gameState.hasInvisibility
+                    : false
+                }
+                invisibilityPos={
+                  studio.mode === 'PLAY'
+                    ? studio.gameState.invisibilityPos
+                    : (studio.editorLevel.invisibilityPos ?? null)
+                }
+                invisibilityState={
+                  studio.mode === 'PLAY'
+                    ? studio.gameState.invisibilityState
+                    : 'NONE'
+                }
+                onPressInvisibility={studio.handlePressInvisibility}
                 hasSpool={
                   studio.mode === 'PLAY' ? studio.gameState.hasSpool : true
                 }
@@ -235,7 +261,13 @@ export const GameStudioScreen: React.FC = () => {
                   studio.mode === 'PLAY' ? studio.selectedPortalColor : null
                 }
                 validPortalTargets={studio.validPortalTargets}
+                selectedHackRemote={
+                  studio.mode === 'PLAY' && studio.selectedHackRemote
+                }
+                hackTargetIds={studio.hackTargetIds}
+                hackTargetPositions={studio.hackTargetPositions}
                 firstMoveHintDirections={studio.firstMoveHintDirections}
+                crateMoveOptions={studio.crateMoveOptions}
                 activeEditorTool={studio.activeEditorTool}
                 onSwipeDirection={studio.handleSwipeDirection}
                 onTapCell={studio.handleTapCell}
@@ -270,7 +302,9 @@ export const GameStudioScreen: React.FC = () => {
             <PlayDeck
               gameState={studio.gameState}
               selectedPortalColor={studio.selectedPortalColor}
+              selectedHackRemote={studio.selectedHackRemote}
               onTogglePortalButton={studio.handleTogglePortalButton}
+              onToggleHackRemote={studio.handleToggleHackRemote}
             />
           ) : (
             <EditPalette

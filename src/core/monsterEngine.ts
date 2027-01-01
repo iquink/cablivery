@@ -184,6 +184,10 @@ export interface StepMonstersPhaseParams {
   readonly nextRepeaters: readonly RepeaterNode[];
   readonly nextPortals: PortalPair;
   readonly nextPortalGunPos: GridPos | null;
+  readonly nextHackRemotePos?: GridPos | null;
+  readonly nextInvisibilityPos?: GridPos | null;
+  /** `true`, если игрок совершил ход в активном режиме невидимости «ниндзя» (обход монстров без обрыва кабеля). */
+  readonly playerInvisible?: boolean;
   readonly nextCablePath: readonly CableSegment[];
   readonly nextCableJacks: readonly GridPos[];
   readonly getPairedPortalExit: (
@@ -282,6 +286,9 @@ export function stepMonstersPhase(
     nextMonsters,
     nextRepeaters,
     nextPortalGunPos,
+    nextHackRemotePos = null,
+    nextInvisibilityPos = null,
+    playerInvisible = false,
     nextCablePath,
     nextCableJacks,
     getPairedPortalExit,
@@ -331,6 +338,8 @@ export function stepMonstersPhase(
       cablePath: nextCablePath,
       spoolPos: state.spoolPos,
       portalGunPos: nextPortalGunPos,
+      hackRemotePos: nextHackRemotePos,
+      invisibilityPos: nextInvisibilityPos,
       blockedExitPos: exitEmergedNow ? state.exitPos : null,
     };
   };
@@ -348,6 +357,8 @@ export function stepMonstersPhase(
       const exitBusy =
         samePos(nextPlayerPos, monsterJump.exit) ||
         samePos(nextPortalGunPos, monsterJump.exit) ||
+        samePos(nextHackRemotePos, monsterJump.exit) ||
+        samePos(nextInvisibilityPos, monsterJump.exit) ||
         samePos(blockedExitPos, monsterJump.exit) ||
         hasWallAt(state.walls, monsterJump.exit) ||
         hasCrateAt(nextCrates, monsterJump.exit) ||
@@ -378,14 +389,15 @@ export function stepMonstersPhase(
     const kind = getMonsterKind(monster);
 
     if (kind === 'SENTRY') {
-      // Стационарный часовой не ходит: при появлении игрока на контролируемой соседней клетке
-      // запускает единую реакцию `ALERT → ATTACK` (красный + линия угрозы -> DEFEAT).
-      const adjHit = findControlledAdjacentThreat(
-        monster,
-        nextPlayerPos,
-        i,
-        navCtx,
-      );
+      // В режиме невидимости «ниндзя» сторож не замечает и не атакует игрока в этот ход
+      const adjHit = playerInvisible
+        ? null
+        : findControlledAdjacentThreat(
+            monster,
+            nextPlayerPos,
+            i,
+            navCtx,
+          );
       if (adjHit && adjHit.length >= 2) {
         const reaction = buildAdjacentThreatAlert(
           monster,
@@ -413,14 +425,16 @@ export function stepMonstersPhase(
       //      не оставаясь в неестественном состоянии «разрыв 0 и преследование»;
       //    - на дистанции 2 клетки (dist === 2) в этот ход только активируется и начинает погоню со следующего хода.
       if (!monster.isAlerted) {
-        const detectPath = findHunterDetectionPath(
-          monster.pos,
-          monster.dir,
-          nextPlayerPos,
-          i,
-          navCtx,
-          HUNTER_DETECTION_RANGE,
-        );
+        const detectPath = playerInvisible
+          ? null
+          : findHunterDetectionPath(
+              monster.pos,
+              monster.dir,
+              nextPlayerPos,
+              i,
+              navCtx,
+              HUNTER_DETECTION_RANGE,
+            );
         if (detectPath && detectPath.length === 2) {
           const reaction = buildAdjacentThreatAlert(
             monster,
@@ -460,7 +474,7 @@ export function stepMonstersPhase(
       const trailTip =
         trail.length > 0 ? trail[trail.length - 1] : monster.pos;
 
-      if (samePos(prevPlayerPos, trailTip)) {
+      if (!playerInvisible && samePos(prevPlayerPos, trailTip)) {
         const existingIdx = trail.findIndex((p) =>
           samePos(p, phase1PlayerPos),
         );
@@ -468,7 +482,7 @@ export function stepMonstersPhase(
           existingIdx >= 0
             ? trail.slice(0, existingIdx + 1)
             : [...trail, { x: phase1PlayerPos.x, y: phase1PlayerPos.y }];
-      } else if (!playerTeleported) {
+      } else if (!playerInvisible && !playerTeleported) {
         const rejoinIdx = trail.findIndex((p) => samePos(p, nextPlayerPos));
         if (rejoinIdx >= 0) {
           trail = trail.slice(0, rejoinIdx + 1);
@@ -517,6 +531,15 @@ export function stepMonstersPhase(
       const postNavCtx = buildNavCtx();
 
       if (moved.teleported || remainingTrail.length === 0) {
+        if (playerInvisible) {
+          nextMonsters[i] = {
+            id: monster.id,
+            pos: moved.pos,
+            dir: stepDir,
+            kind: 'HUNTER',
+          };
+          continue;
+        }
         const rechecked = recheckHunterWatchLine(
           monster.id,
           moved.pos,
@@ -697,6 +720,16 @@ export function stepMonstersPhase(
         isStalled: true,
       };
     }
+  }
+
+  if (playerInvisible) {
+    // Бонус невидимости на 1 ход («ниндзя») позволяет пройти мимо монстра без перехвата и без обрыва кабеля
+    return {
+      portals,
+      status: 'PLAYING',
+      defeatReason: null,
+      threatAttackSource: null,
+    };
   }
 
   if (threatAttackSource !== null) {

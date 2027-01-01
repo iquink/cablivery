@@ -115,6 +115,18 @@ export type ElevatedRenderItem =
       readonly pos: GridPos;
     }
   | {
+      readonly kind: 'HACK_REMOTE';
+      readonly depth: number;
+      readonly tie: number;
+      readonly pos: GridPos;
+    }
+  | {
+      readonly kind: 'INVISIBILITY';
+      readonly depth: number;
+      readonly tie: number;
+      readonly pos: GridPos;
+    }
+  | {
       readonly kind: 'PLAYER';
       readonly depth: number;
       readonly tie: number;
@@ -333,6 +345,10 @@ export function buildElevatedRenderItems(params: {
   readonly spoolPos: GridPos | null;
   readonly hasPortalGun: boolean;
   readonly portalGunPos: GridPos | null;
+  readonly hasHackRemote?: boolean;
+  readonly hackRemotePos?: GridPos | null;
+  readonly hasInvisibility?: boolean;
+  readonly invisibilityPos?: GridPos | null;
   readonly exitPos: GridPos | null;
   readonly exitChannel: SignalChannel | null;
   readonly isExitLocked: boolean;
@@ -353,6 +369,10 @@ export function buildElevatedRenderItems(params: {
     spoolPos,
     hasPortalGun,
     portalGunPos,
+    hasHackRemote = false,
+    hackRemotePos = null,
+    hasInvisibility = false,
+    invisibilityPos = null,
     exitPos,
     exitChannel,
     isExitLocked,
@@ -426,6 +446,34 @@ export function buildElevatedRenderItems(params: {
       depth: portalGunPos.x + portalGunPos.y,
       tie: portalGunPos.x + 0.015,
       pos: portalGunPos,
+    });
+  }
+
+  const showHackRemoteOnFloor =
+    hackRemotePos !== null &&
+    hasTile(tiles, hackRemotePos) &&
+    (mode === 'EDIT' || !hasHackRemote);
+
+  if (showHackRemoteOnFloor && hackRemotePos) {
+    items.push({
+      kind: 'HACK_REMOTE',
+      depth: hackRemotePos.x + hackRemotePos.y,
+      tie: hackRemotePos.x + 0.016,
+      pos: hackRemotePos,
+    });
+  }
+
+  const showInvisibilityOnFloor =
+    invisibilityPos !== null &&
+    hasTile(tiles, invisibilityPos) &&
+    (mode === 'EDIT' || !hasInvisibility);
+
+  if (showInvisibilityOnFloor && invisibilityPos) {
+    items.push({
+      kind: 'INVISIBILITY',
+      depth: invisibilityPos.x + invisibilityPos.y,
+      tie: invisibilityPos.x + 0.017,
+      pos: invisibilityPos,
     });
   }
 

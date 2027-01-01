@@ -33,10 +33,14 @@ import {
 import {
   ALL_DIRECTIONS,
   createGameStateFromLevel,
+  getValidHackTargets,
   getValidPortalTargets,
   movePlayer,
   placePortal,
+  pullCrate,
+  stepInvisibilityActivation,
   toggleSpool,
+  useHackRemote,
 } from '../src/core';
 
 export interface SolveOptions {
@@ -68,6 +72,9 @@ export interface SolveResult {
 const STATIC_BASE_ACTIONS: readonly GameAction[] = Object.freeze([
   ...ALL_DIRECTIONS.map(
     (direction): GameAction => Object.freeze({ type: 'MOVE', direction }),
+  ),
+  ...ALL_DIRECTIONS.map(
+    (direction): GameAction => Object.freeze({ type: 'PULL_CRATE', direction }),
   ),
   Object.freeze({ type: 'TOGGLE_SPOOL' } as const),
 ]);
@@ -108,6 +115,12 @@ export function stateKey(s: GameState): string {
   key += s.spoolPos ? `${s.spoolPos.x},${s.spoolPos.y};` : '-;';
   key += s.hasPortalGun ? '1;' : '0;';
   key += s.portalGunPos ? `${s.portalGunPos.x},${s.portalGunPos.y};` : '-;';
+  if (s.hasHackRemote || s.hackRemotePos) {
+    key += `hr:${s.hasHackRemote ? 1 : 0}:${s.hackRemotePos ? `${s.hackRemotePos.x},${s.hackRemotePos.y}` : '-'};`;
+  }
+  if (s.hasInvisibility || s.invisibilityPos || s.invisibilityState !== 'NONE') {
+    key += `inv:${s.hasInvisibility ? 1 : 0}:${s.invisibilityState[0]}:${s.invisibilityPos ? `${s.invisibilityPos.x},${s.invisibilityPos.y}` : '-'};`;
+  }
   key += s.portals.orange ? `${s.portals.orange.x},${s.portals.orange.y};` : '-;';
   key += s.portals.blue ? `${s.portals.blue.x},${s.portals.blue.y};` : '-;';
   key += `${s.cableLength};`;
@@ -199,10 +212,16 @@ function applyAction(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'MOVE':
       return movePlayer(state, action.direction);
+    case 'PULL_CRATE':
+      return pullCrate(state, action.direction);
     case 'TOGGLE_SPOOL':
       return toggleSpool(state);
     case 'PLACE_PORTAL':
       return placePortal(state, action.color, action.target);
+    case 'USE_HACK_REMOTE':
+      return useHackRemote(state, action.target);
+    case 'STEP_INVISIBILITY':
+      return stepInvisibilityActivation(state);
     default:
       return state;
   }
@@ -275,6 +294,11 @@ export function solveLevel(
     const key = stateKey(next);
     let idx = seen.get(key);
     if (idx === undefined) {
+      // Если кратчайшая победа на глубине D уже найдена (и не запрошен fullExplore),
+      // непобедные потомки той же глубины D никогда не будут раскрываться — не тратим на них лимит узлов.
+      if (!fullExplore && firstWin >= 0 && next.status !== 'VICTORY') {
+        return;
+      }
       if (states.length >= maxNodes) {
         truncated = true;
         return;
@@ -342,6 +366,27 @@ export function solveLevel(
             registerTransition(head, next, null, color, target.x, target.y);
           }
         }
+      }
+    }
+
+    if (state.hasHackRemote) {
+      const hackTargets = getValidHackTargets(state);
+      for (let t = 0; t < hackTargets.length; t += 1) {
+        const target = hackTargets[t].pos;
+        const next = useHackRemote(state, target);
+        if (next !== state) {
+          registerTransition(head, next, {
+            type: 'USE_HACK_REMOTE',
+            target: { x: target.x, y: target.y },
+          });
+        }
+      }
+    }
+
+    if (state.hasInvisibility && state.invisibilityState !== 'ACTIVE') {
+      const next = stepInvisibilityActivation(state);
+      if (next !== state) {
+        registerTransition(head, next, { type: 'STEP_INVISIBILITY' });
       }
     }
   }
@@ -446,9 +491,16 @@ export function formatActions(
   return actions
     .map((a) => {
       if (a.type === 'MOVE') return table[a.direction];
+      if (a.type === 'PULL_CRATE') return `[тянуть ${table[a.direction]}]`;
       if (a.type === 'TOGGLE_SPOOL') return '[катушка]';
       if (a.type === 'PLACE_PORTAL') {
         return `[${a.color === 'ORANGE' ? 'оранж' : 'синий'}@${a.target.x},${a.target.y}]`;
+      }
+      if (a.type === 'USE_HACK_REMOTE') {
+        return `[взлом@${a.target.x},${a.target.y}]`;
+      }
+      if (a.type === 'STEP_INVISIBILITY') {
+        return '[ниндзя]';
       }
       return '?';
     })

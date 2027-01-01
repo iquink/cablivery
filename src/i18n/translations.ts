@@ -80,6 +80,9 @@ export interface Translations {
     readonly portalSelectedStatus: string;
     readonly portalPlacedStatus: (x: number, y: number) => string;
     readonly portalNotPlacedStatus: string;
+    readonly hackRemoteTitle: string;
+    readonly hackRemoteReadyStatus: string;
+    readonly hackRemoteAimStatus: (targetsCount: number) => string;
   };
 
   readonly playHints: {
@@ -342,6 +345,8 @@ export interface Translations {
     readonly decodeErrors: Readonly<Record<LevelDecodeErrorCode, string>>;
     readonly decodeErrorFallback: string;
     readonly portalGunNeedsFreeTile: string;
+    readonly hackRemoteNeedsFreeTile: string;
+    readonly invisibilityNeedsFreeTile: string;
     readonly entityClearedAt: (x: number, y: number) => string;
     readonly shareOpenFailed: string;
     readonly importedAndSaved: (title: string) => string;
@@ -356,12 +361,18 @@ export interface Translations {
     readonly carouselTitle: string;
     readonly swipeTitle: string;
     readonly swipeCaption: string;
+    readonly exitServerTitle: string;
+    readonly exitServerCaption: string;
     readonly cameraTitle: string;
     readonly cameraCaption: string;
     readonly spoolTitle: string;
     readonly spoolCaption: string;
+    readonly crateTitle: string;
+    readonly crateCaption: string;
     readonly portalGunTitle: string;
     readonly portalGunCaption: string;
+    readonly ninjaTitle: string;
+    readonly ninjaCaption: string;
     readonly portalMiniOrange: string;
     readonly portalMiniBlue: string;
     readonly prevSlideA11y: string;
@@ -428,7 +439,7 @@ const RU_TRANSLATIONS: Translations = {
     },
     EDGE: {
       label: 'Мостик',
-      hint: 'ТАП МЕЖДУ ПЛИТКАМИ: ПУСТО → МОСТИК → БАРЬЕР A → B → C → ПУСТО',
+      hint: 'ТАП МЕЖДУ ПЛИТКАМИ: МОСТИК → ПРОПАСТЬ → БАРЬЕР A → B → C → МОСТИК',
     },
     PLAYER: {
       label: 'Старт',
@@ -449,6 +460,14 @@ const RU_TRANSLATIONS: Translations = {
     PORTAL_GUN: {
       label: 'Тунн. пушка',
       hint: 'ТАП ПО СВОБОДНОЙ ПЛИТКЕ: ПОСТАВИТЬ / ПЕРЕНЕСТИ / УБРАТЬ ТУННЕЛЬНУЮ ПУШКУ',
+    },
+    HACK_REMOTE: {
+      label: 'Пульт',
+      hint: 'ТАП ПО СВОБОДНОЙ ПЛИТКЕ: ОДНОРАЗОВЫЙ РАДИОПУЛЬТ ВЗЛОМА МОНСТРА',
+    },
+    INVISIBILITY: {
+      label: 'Ниндзя',
+      hint: 'ТАП ПО СВОБОДНОЙ ПЛИТКЕ: БОНУС НЕВИДИМОСТИ НА 1 ХОД',
     },
     CRATE: {
       label: 'Ящик',
@@ -493,6 +512,12 @@ const RU_TRANSLATIONS: Translations = {
     portalSelectedStatus: '● ВЫБРАН ДЛЯ ВЫСТРЕЛА',
     portalPlacedStatus: (x, y) => `УСТАНОВЛЕН (${x}, ${y})`,
     portalNotPlacedStatus: 'НЕ УСТАНОВЛЕН',
+    hackRemoteTitle: 'РАДИОПУЛЬТ ВЗЛОМА · 1×',
+    hackRemoteReadyStatus: 'НАЖМИТЕ И ВЫБЕРИТЕ ЦЕЛЬ (1 МОНСТР)',
+    hackRemoteAimStatus: (count) =>
+      count > 0
+        ? `● ТАП ПО МОНСТРУ С КРАСНЫМ КОНТУРОМ (${count})`
+        : 'НЕТ ДОСТУПНЫХ ЦЕЛЕЙ НА КАРТЕ',
   },
 
   playHints: {
@@ -906,6 +931,10 @@ const RU_TRANSLATIONS: Translations = {
     decodeErrorFallback: 'Ошибка чтения кода уровня',
     portalGunNeedsFreeTile:
       'Туннельную пушку можно ставить только на свободную плитку пола',
+    hackRemoteNeedsFreeTile:
+      'Радиопульт взлома можно ставить только на свободную плитку пола',
+    invisibilityNeedsFreeTile:
+      'Бонус невидимости можно ставить только на свободную плитку пола',
     entityClearedAt: (x, y) => `Объект убран с клетки (${x}, ${y})`,
     shareOpenFailed: 'Не удалось открыть системное меню отправки',
     importedAndSaved: (title) => `Импортирован и сохранён: ${title}`,
@@ -937,12 +966,18 @@ const RU_TRANSLATIONS: Translations = {
     carouselTitle: 'КАК ИГРАТЬ',
     swipeTitle: 'ПЕРВЫЙ ШАГ · СВАЙП',
     swipeCaption: 'Свайпайте в нужном направлении, чтобы двигаться и тянуть кабель.',
+    exitServerTitle: 'СЕРВЕР · ПОДКЛЮЧЕНИЕ',
+    exitServerCaption: 'Свайпните с катушкой в сторону открытого сервера, чтобы подключить линию.',
     cameraTitle: 'КАМЕРА · ЗУМ И ОБЗОР',
     cameraCaption: 'Двумя пальцами приближайте и перемещайте карту.',
     spoolTitle: 'КАТУШКА · ТАП ПО ПОЛЮ',
     spoolCaption: 'Тап по полю оставляет или забирает катушку. Без неё можно ходить без провода.',
+    crateTitle: 'ЯЩИК · ВПЕРЁД И НАЗАД',
+    crateCaption: 'Нажимайте на мигающие чёрные стрелки, чтобы толкать ящик вперёд или тянуть его на себя (налегке).',
     portalGunTitle: 'ТУННЕЛЬНАЯ ПУШКА',
     portalGunCaption: 'Выберите портал, поставьте пару на карте и шагните в проход.',
+    ninjaTitle: 'НЕВИДИМОСТЬ · НИНДЗЯ',
+    ninjaCaption: 'Нажмите квадратную кнопку дважды (контур → маска), чтобы безопасно пройти мимо монстра на 1 ход.',
     portalMiniOrange: 'ОРАНЖ.',
     portalMiniBlue: 'СИНИЙ',
     prevSlideA11y: 'Предыдущая подсказка',
@@ -992,7 +1027,7 @@ const EN_TRANSLATIONS: Translations = {
     },
     EDGE: {
       label: 'Bridge',
-      hint: 'TAP BETWEEN TILES: NONE → BRIDGE → BARRIER A → B → C → NONE',
+      hint: 'TAP BETWEEN TILES: BRIDGE → GAP → BARRIER A → B → C → BRIDGE',
     },
     PLAYER: {
       label: 'Start',
@@ -1013,6 +1048,14 @@ const EN_TRANSLATIONS: Translations = {
     PORTAL_GUN: {
       label: 'Tunnel Gun',
       hint: 'TAP FREE TILE: PLACE / MOVE / REMOVE TUNNEL GUN',
+    },
+    HACK_REMOTE: {
+      label: 'Remote',
+      hint: 'TAP FREE TILE: ONE-USE RADIO MONSTER HACK REMOTE',
+    },
+    INVISIBILITY: {
+      label: 'Ninja',
+      hint: 'TAP FREE TILE: 1-TURN INVISIBILITY BONUS (NINJA)',
     },
     CRATE: {
       label: 'Crate',
@@ -1056,6 +1099,12 @@ const EN_TRANSLATIONS: Translations = {
     portalSelectedStatus: '● SELECTED TO FIRE',
     portalPlacedStatus: (x, y) => `PLACED (${x}, ${y})`,
     portalNotPlacedStatus: 'NOT PLACED',
+    hackRemoteTitle: 'HACK REMOTE · 1×',
+    hackRemoteReadyStatus: 'TAP TO TARGET ANY 1 MONSTER (RADIO)',
+    hackRemoteAimStatus: (count) =>
+      count > 0
+        ? `● TAP RED-OUTLINED MONSTER (${count})`
+        : 'NO MONSTER TARGETS ON BOARD',
   },
 
   playHints: {
@@ -1467,6 +1516,10 @@ const EN_TRANSLATIONS: Translations = {
     decodeErrorFallback: 'Failed to read level code',
     portalGunNeedsFreeTile:
       'Tunnel Gun can only be placed on an empty floor tile',
+    hackRemoteNeedsFreeTile:
+      'Hack remote can only be placed on an empty floor tile',
+    invisibilityNeedsFreeTile:
+      'Invisibility bonus can only be placed on an empty floor tile',
     entityClearedAt: (x, y) => `Cleared entity at (${x}, ${y})`,
     shareOpenFailed: 'Could not open system Share sheet',
     importedAndSaved: (title) => `Imported and saved: ${title}`,
@@ -1498,12 +1551,18 @@ const EN_TRANSLATIONS: Translations = {
     carouselTitle: 'HOW TO PLAY',
     swipeTitle: 'FIRST STEP · SWIPE',
     swipeCaption: 'Swipe in any direction to move and lay cable.',
+    exitServerTitle: 'EXIT SERVER · PLUG IN',
+    exitServerCaption: 'Swipe toward the unlocked server with the spool to connect the cable.',
     cameraTitle: 'CAMERA · ZOOM & PAN',
     cameraCaption: 'Use two fingers to zoom and pan around the board.',
     spoolTitle: 'SPOOL · TAP BOARD',
     spoolCaption: 'Tap the board to drop or pick up the spool. Walk freely without cable.',
+    crateTitle: 'CRATE · PUSH & PULL',
+    crateCaption: 'Tap blinking black arrows to push a crate forward or pull it back (without the spool).',
     portalGunTitle: 'TUNNEL GUN',
     portalGunCaption: 'Select a portal, place a pair on the map, and step through.',
+    ninjaTitle: 'INVISIBILITY · NINJA',
+    ninjaCaption: 'Tap the square button twice (outline → ninja mask) to pass by a monster safely for 1 turn.',
     portalMiniOrange: 'ORANGE',
     portalMiniBlue: 'BLUE',
     prevSlideA11y: 'Previous tip',

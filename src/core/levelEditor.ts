@@ -88,6 +88,8 @@ export function removeEntitiesAt(level: LevelData, pos: GridPos): LevelData {
     samePos(level.playerStart, pos) ||
     samePos(level.exitPos, pos) ||
     samePos(level.portalGunPos, pos) ||
+    samePos(level.hackRemotePos, pos) ||
+    samePos(level.invisibilityPos, pos) ||
     hasCrateAt(level.crates, pos) ||
     hasWallAt(level.walls, pos) ||
     hasMonsterAt(level.monsters, pos) ||
@@ -104,6 +106,12 @@ export function removeEntitiesAt(level: LevelData, pos: GridPos): LevelData {
     playerStart: samePos(level.playerStart, pos) ? null : level.playerStart,
     exitPos: samePos(level.exitPos, pos) ? null : level.exitPos,
     portalGunPos: samePos(level.portalGunPos, pos) ? null : level.portalGunPos,
+    hackRemotePos: samePos(level.hackRemotePos, pos)
+      ? null
+      : level.hackRemotePos,
+    invisibilityPos: samePos(level.invisibilityPos, pos)
+      ? null
+      : level.invisibilityPos,
     crates: level.crates.filter((c) => !samePos(c.pos, pos)),
     walls: level.walls.filter((w) => !samePos(w, pos)),
     monsters: level.monsters.filter((m) => !samePos(m.pos, pos)),
@@ -227,6 +235,8 @@ function applyEditorTileTapCore(
     const occupied =
       samePos(level.playerStart, pos) ||
       samePos(level.exitPos, pos) ||
+      samePos(level.hackRemotePos, pos) ||
+      samePos(level.invisibilityPos, pos) ||
       hasCrateAt(level.crates, pos) ||
       hasWallAt(level.walls, pos) ||
       hasMonsterAt(level.monsters, pos) ||
@@ -238,6 +248,60 @@ function applyEditorTileTapCore(
     }
 
     return { ...level, portalGunPos: { x: pos.x, y: pos.y } };
+  }
+
+  // Одноразовый радиопульт взлома размещается только на существующей и свободной плитке пола
+  if (tool === 'HACK_REMOTE') {
+    if (samePos(level.hackRemotePos, pos)) {
+      return { ...level, hackRemotePos: null };
+    }
+    if (!hasTile(level.tiles, pos)) {
+      return level;
+    }
+
+    const occupied =
+      samePos(level.playerStart, pos) ||
+      samePos(level.exitPos, pos) ||
+      samePos(level.portalGunPos, pos) ||
+      samePos(level.invisibilityPos, pos) ||
+      hasCrateAt(level.crates, pos) ||
+      hasWallAt(level.walls, pos) ||
+      hasMonsterAt(level.monsters, pos) ||
+      hasRepeaterPosAt(level.repeaters, pos) ||
+      getPressurePlateAt(level.pressurePlates, pos) !== null;
+
+    if (occupied) {
+      return level;
+    }
+
+    return { ...level, hackRemotePos: { x: pos.x, y: pos.y } };
+  }
+
+  // Бонус невидимости на 1 ход («ниндзя») размещается только на свободной плитке пола
+  if (tool === 'INVISIBILITY') {
+    if (samePos(level.invisibilityPos, pos)) {
+      return { ...level, invisibilityPos: null };
+    }
+    if (!hasTile(level.tiles, pos)) {
+      return level;
+    }
+
+    const occupied =
+      samePos(level.playerStart, pos) ||
+      samePos(level.exitPos, pos) ||
+      samePos(level.portalGunPos, pos) ||
+      samePos(level.hackRemotePos, pos) ||
+      hasCrateAt(level.crates, pos) ||
+      hasWallAt(level.walls, pos) ||
+      hasMonsterAt(level.monsters, pos) ||
+      hasRepeaterPosAt(level.repeaters, pos) ||
+      getPressurePlateAt(level.pressurePlates, pos) !== null;
+
+    if (occupied) {
+      return level;
+    }
+
+    return { ...level, invisibilityPos: { x: pos.x, y: pos.y } };
   }
 
   // Все остальные инструменты при тапе по пустому слоту автоматически укладывают плитку пола
@@ -318,6 +382,12 @@ function applyEditorTileTapCore(
         portalGunPos: samePos(withTile.portalGunPos, pos)
           ? null
           : withTile.portalGunPos,
+        hackRemotePos: samePos(withTile.hackRemotePos, pos)
+          ? null
+          : withTile.hackRemotePos,
+        invisibilityPos: samePos(withTile.invisibilityPos, pos)
+          ? null
+          : withTile.invisibilityPos,
         walls: withTile.walls.filter((w) => !samePos(w, pos)),
         repeaters: withTile.repeaters.filter((r) => !samePos(r, pos)),
         spoolStands: withTile.spoolStands.filter((s) => !samePos(s, pos)),
@@ -339,8 +409,12 @@ function applyEditorTileTapCore(
           crates: withTile.crates.filter((c) => !samePos(c.pos, pos)),
         };
       }
-      // Запрещено ставить деревянный ящик поверх неподобранной Tunnel Gun
-      if (samePos(withTile.portalGunPos, pos)) {
+      // Запрещено ставить деревянный ящик поверх неподобранной Tunnel Gun, радиопульта или бонуса невидимости
+      if (
+        samePos(withTile.portalGunPos, pos) ||
+        samePos(withTile.hackRemotePos, pos) ||
+        samePos(withTile.invisibilityPos, pos)
+      ) {
         return level;
       }
       // Ящик может располагаться поверх нажимной плиты, розетки-репитера или сервера EXIT
@@ -475,7 +549,11 @@ export function applyEditorTileTap(
 
 /**
  * Циклическое переключение ребра между соседними плитками `a` и `b` (инструмент `EDGE` / `Bridge`):
- * `NONE (пропасть) -> BRIDGE (мостик) -> BARRIER A -> BARRIER B -> BARRIER C -> NONE`.
+ * `BRIDGE (мостик) -> NONE (пропасть) -> BARRIER A -> BARRIER B -> BARRIER C -> BRIDGE`.
+ *
+ * Первый тап по установленному мостику сразу ставит пропасть (`NONE`), а последующие тапы
+ * последовательно переключают управляемые барьеры `A / B / C` (с автоматическим соблюдением
+ * инварианта `barriers ⊆ edges`) и затем возвращают обычный мостик.
  */
 export function applyEditorEdgeToggle(
   level: LevelData,
@@ -496,15 +574,15 @@ export function applyEditorEdgeToggle(
     ? level.edges
     : [...level.edges, key];
 
-  if (currentState.kind === 'NONE') {
+  if (currentState.kind === 'BRIDGE') {
     return {
       ...level,
-      edges: ensureBridgeEdges,
+      edges: level.edges.filter((k) => k !== key),
       barriers: level.barriers.filter((br) => br.key !== key),
     };
   }
 
-  if (currentState.kind === 'BRIDGE') {
+  if (currentState.kind === 'NONE') {
     return {
       ...level,
       edges: ensureBridgeEdges,
@@ -537,7 +615,7 @@ export function applyEditorEdgeToggle(
 
   return {
     ...level,
-    edges: level.edges.filter((k) => k !== key),
+    edges: ensureBridgeEdges,
     barriers: level.barriers.filter((br) => br.key !== key),
   };
 }

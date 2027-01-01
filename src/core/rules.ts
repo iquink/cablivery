@@ -513,6 +513,8 @@ export function isCellBlockedForCrate(
   portalGunPos: GridPos | null,
   ignoreCrateId?: string,
   blockedExitPos: GridPos | null = null,
+  hackRemotePos: GridPos | null = null,
+  invisibilityPos: GridPos | null = null,
 ): boolean {
   return (
     hasWallAt(walls, pos) ||
@@ -521,6 +523,8 @@ export function isCellBlockedForCrate(
     hasSurfaceCableAt(cablePath, pos) ||
     samePos(spoolPos, pos) ||
     samePos(portalGunPos, pos) ||
+    samePos(hackRemotePos, pos) ||
+    samePos(invisibilityPos, pos) ||
     samePos(blockedExitPos, pos)
   );
 }
@@ -578,6 +582,8 @@ export function getValidPortalTargets(
           samePos(candidate, state.exitPos) ||
           hasRepeaterNodeAt(state.repeaters, candidate) ||
           samePos(candidate, state.portalGunPos) ||
+          samePos(candidate, state.hackRemotePos) ||
+          samePos(candidate, state.invisibilityPos) ||
           samePos(candidate, otherColorPortal) ||
           samePos(candidate, sameColorPortal) ||
           samePos(candidate, state.spoolPos) ||
@@ -594,6 +600,18 @@ export function getValidPortalTargets(
   }
 
   return targets;
+}
+
+/**
+ * Возвращает список всех доступных целей одноразового радиопульта взлома:
+ * радиоканал работает без привязки к оптике/линии видимости — доступны все живые монстры на карте,
+ * но использовать пульт можно только после подбора (`hasHackRemote === true`) и строго на одного монстра.
+ */
+export function getValidHackTargets(state: GameState): MonsterEntity[] {
+  if (state.status !== 'PLAYING' || !state.hasHackRemote) {
+    return [];
+  }
+  return state.monsters;
 }
 
 // ============================================================================
@@ -693,6 +711,10 @@ export interface MonsterNavContext {
   readonly spoolPos?: GridPos | null;
   /** Клетка с неподобранной `Tunnel Gun` (пока не подобрана — непроходимое препятствие для багов). */
   readonly portalGunPos?: GridPos | null;
+  /** Клетка с неподобранным радиопультом взлома (непроходимое препятствие для багов до подбора). */
+  readonly hackRemotePos?: GridPos | null;
+  /** Клетка с неподобранным бонусом невидимости «ниндзя» (непроходимое препятствие для багов до подбора). */
+  readonly invisibilityPos?: GridPos | null;
   /** Клетка разблокированного (выехавшего) сервера `EXIT` (`null`, пока сервер скрыт под полом). */
   readonly blockedExitPos?: GridPos | null;
 }
@@ -731,6 +753,8 @@ export function canMonsterStepTo(
   }
   if (
     samePos(ctx.portalGunPos, to) ||
+    samePos(ctx.hackRemotePos, to) ||
+    samePos(ctx.invisibilityPos, to) ||
     samePos(ctx.blockedExitPos, to) ||
     hasWallAt(ctx.walls, to) ||
     hasCrateAt(ctx.crates, to)

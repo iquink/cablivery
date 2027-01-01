@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActiveCommunityMeta,
   CommunityLevel,
+  CrateMoveOption,
   EditorTool,
   GameState,
   GridDirection,
@@ -25,24 +26,32 @@ import {
   MIN_MAX_UNDOS,
   applyEditorEdgeToggle,
   applyEditorTileTapWithShift,
+  areOrthogonalNeighbors,
   cloneLevelData,
   countConnectedRepeaters,
   createGameStateFromLevel,
   createStarterLevel,
   getActiveChannels,
+  getAvailableCrateMoves,
+  getValidHackTargets,
   getValidPortalTargets,
   hasSpoolStandAt,
+  isEdgePassable,
+  isExitServerEmerged,
   isHardcoreBudgetActive,
   movePlayer,
   normalizeLevelWithExpansionMargin,
   placePortal,
+  pullCrate,
   removeEntitiesAt,
   resizeLevelGridSafe,
   samePos,
   setLevelMaxUndos,
   setLevelUnlimitedUndos,
+  stepInvisibilityActivation,
   toggleSpool,
   undoGame,
+  useHackRemote,
   validateLevelForPlay,
 } from '../core';
 import { loadCampaignProgress } from '../storage/campaignStorage';
@@ -124,6 +133,7 @@ export function useGameStudio() {
   const [manualResizeSeq, setManualResizeSeq] = useState<number>(0);
   const [selectedPortalColor, setSelectedPortalColor] =
     useState<PortalColor | null>(null);
+  const [selectedHackRemote, setSelectedHackRemote] = useState<boolean>(false);
   const [playRoundSeq, setPlayRoundSeq] = useState<number>(1);
   const [saveIndicator, setSaveIndicator] =
     useState<SaveIndicatorState>('SAVED');
@@ -246,6 +256,7 @@ export function useGameStudio() {
       setEditorLevel(cloned);
       setEditOriginShift({ x: 0, y: 0 });
       setSelectedPortalColor(null);
+      setSelectedHackRemote(false);
       setSaveIndicator('SAVED');
       setActiveScreen('GAME');
 
@@ -353,6 +364,7 @@ export function useGameStudio() {
       setEditorLevel(cloned);
       setEditOriginShift({ x: 0, y: 0 });
       setSelectedPortalColor(null);
+      setSelectedHackRemote(false);
       setSaveIndicator('SAVED');
       // startFreshPlayRound полностью сбрасывает ход, кабель, порталы, стек Undo и маркеры раунда
       startFreshPlayRound(cloned);
@@ -785,15 +797,71 @@ export function useGameStudio() {
     return getValidPortalTargets(gameState, selectedPortalColor);
   }, [mode, selectedPortalColor, gameState]);
 
+  const validHackTargets = useMemo(() => {
+    if (mode !== 'PLAY' || !selectedHackRemote) {
+      return [];
+    }
+    return getValidHackTargets(gameState);
+  }, [mode, selectedHackRemote, gameState]);
+
+  const hackTargetIds = useMemo(
+    () => validHackTargets.map((m) => m.id),
+    [validHackTargets],
+  );
+
+  const hackTargetPositions = useMemo(
+    () => validHackTargets.map((m) => m.pos),
+    [validHackTargets],
+  );
+
+  const crateMoveOptions = useMemo<CrateMoveOption[]>(() => {
+    if (mode !== 'PLAY' || selectedPortalColor !== null || selectedHackRemote) {
+      return [];
+    }
+    return getAvailableCrateMoves(gameState);
+  }, [mode, selectedPortalColor, selectedHackRemote, gameState]);
+
   const handleSwipeDirection = useCallback((direction: GridDirection) => {
     setSelectedPortalColor(null);
+    setSelectedHackRemote(false);
     setGameState((prev) => movePlayer(prev, direction));
   }, []);
 
   const handleTapCell = useCallback(
     (pos: GridPos) => {
       if (mode === 'PLAY') {
+        if (selectedHackRemote) {
+          setGameState((prev) => {
+            const next = useHackRemote(prev, pos);
+            if (next !== prev) {
+              setSelectedHackRemote(false);
+            }
+            return next;
+          });
+          return;
+        }
+
         if (!selectedPortalColor) {
+          // Если активна 1-я стадия невидимости (`ARMED`, чёрный контур), тап по игроку переводит в режим «ниндзя»
+          if (
+            gameState.invisibilityState === 'ARMED' &&
+            samePos(pos, gameState.playerPos)
+          ) {
+            setGameState((prev) => stepInvisibilityActivation(prev));
+            return;
+          }
+          // Клик по мигающей чёрной стрелке соседнего ящика толкает его вперёд или тянет назад
+          const matchedCrateMove = crateMoveOptions.find((opt) =>
+            samePos(opt.arrowPos, pos),
+          );
+          if (matchedCrateMove) {
+            setGameState((prev) =>
+              matchedCrateMove.kind === 'PUSH'
+                ? movePlayer(prev, matchedCrateMove.direction)
+                : pullCrate(prev, matchedCrateMove.direction),
+            );
+            return;
+          }
           // Тап по полю без активного прицела портала свободно кладёт или подбирает катушку под игроком
           setGameState((prev) => toggleSpool(prev));
           return;
@@ -821,11 +889,19 @@ export function useGameStudio() {
         scheduleAutosave(result.level);
       } else if (activeEditorTool === 'PORTAL_GUN') {
         showTemporaryBanner(t.messages.portalGunNeedsFreeTile);
+      } else if (activeEditorTool === 'HACK_REMOTE') {
+        showTemporaryBanner(t.messages.hackRemoteNeedsFreeTile);
+      } else if (activeEditorTool === 'INVISIBILITY') {
+        showTemporaryBanner(t.messages.invisibilityNeedsFreeTile);
       }
     },
     [
       mode,
       selectedPortalColor,
+      selectedHackRemote,
+      gameState.invisibilityState,
+      gameState.playerPos,
+      crateMoveOptions,
       activeEditorTool,
       scheduleAutosave,
       showTemporaryBanner,
@@ -864,26 +940,47 @@ export function useGameStudio() {
 
   const handleUndo = useCallback(() => {
     setSelectedPortalColor(null);
+    setSelectedHackRemote(false);
     setGameState((prev) => undoGame(prev));
   }, []);
 
   const handleRestart = useCallback(() => {
     setSelectedPortalColor(null);
+    setSelectedHackRemote(false);
     startFreshPlayRound(editorLevel);
   }, [editorLevel, startFreshPlayRound]);
 
   const handleTapOutsideCellInPlay = useCallback(() => {
-    if (mode !== 'PLAY' || selectedPortalColor) return;
+    if (mode !== 'PLAY') return;
+    if (selectedHackRemote) {
+      setSelectedHackRemote(false);
+      return;
+    }
+    if (selectedPortalColor) return;
     setGameState((prev) => toggleSpool(prev));
-  }, [mode, selectedPortalColor]);
+  }, [mode, selectedPortalColor, selectedHackRemote]);
 
   const handleTogglePortalButton = useCallback(
     (color: PortalColor) => {
       if (gameState.status !== 'PLAYING' || !gameState.hasPortalGun) return;
+      setSelectedHackRemote(false);
       setSelectedPortalColor((prev) => (prev === color ? null : color));
     },
     [gameState.status, gameState.hasPortalGun],
   );
+
+  const handleToggleHackRemote = useCallback(() => {
+    if (gameState.status !== 'PLAYING' || !gameState.hasHackRemote) return;
+    setSelectedPortalColor(null);
+    setSelectedHackRemote((prev) => !prev);
+  }, [gameState.status, gameState.hasHackRemote]);
+
+  const handlePressInvisibility = useCallback(() => {
+    if (gameState.status !== 'PLAYING' || !gameState.hasInvisibility) return;
+    setSelectedPortalColor(null);
+    setSelectedHackRemote(false);
+    setGameState((prev) => stepInvisibilityActivation(prev));
+  }, [gameState.status, gameState.hasInvisibility]);
 
   const handleOpenSettingsModal = useCallback(() => {
     closeAllModals();
@@ -1283,11 +1380,43 @@ export function useGameStudio() {
     ) {
       nextTip = 'PORTAL_GUN';
     } else if (
+      !isOnboardingSeen(onboardingState, 'NINJA') &&
+      gameState.hasInvisibility &&
+      gameState.lastEvent === 'INVISIBILITY_PICKED'
+    ) {
+      nextTip = 'NINJA';
+    } else if (
       !isOnboardingSeen(onboardingState, 'SWIPE') &&
       activeCampaignStage?.id === 'campaign-01' &&
       gameState.turnCount === 0
     ) {
       nextTip = 'SWIPE';
+    } else if (
+      !isOnboardingSeen(onboardingState, 'EXIT_SERVER') &&
+      gameState.exitPos !== null &&
+      areOrthogonalNeighbors(gameState.playerPos, gameState.exitPos) &&
+      isEdgePassable(
+        gameState.edges,
+        gameState.barriers,
+        gameState.playerPos,
+        gameState.exitPos,
+        gameState.pressurePlates,
+        gameState.playerPos,
+        gameState.crates,
+        gameState.monsters,
+        gameState.cablePath,
+      ) &&
+      isExitServerEmerged(
+        gameState.exitPos,
+        gameState.repeaters,
+        gameState.exitChannel,
+        gameState.pressurePlates,
+        gameState.playerPos,
+        gameState.crates,
+        gameState.monsters,
+      )
+    ) {
+      nextTip = 'EXIT_SERVER';
     } else if (
       !isOnboardingSeen(onboardingState, 'CAMERA') &&
       activeCampaignStage?.id === 'campaign-02' &&
@@ -1307,6 +1436,14 @@ export function useGameStudio() {
         hasSpoolStandAt(gameState.spoolStands, gameState.playerPos))
     ) {
       nextTip = 'SPOOL';
+    } else if (
+      !isOnboardingSeen(onboardingState, 'CRATE') &&
+      activeCampaignStage !== null &&
+      gameState.crates.some((crate) =>
+        areOrthogonalNeighbors(gameState.playerPos, crate.pos),
+      )
+    ) {
+      nextTip = 'CRATE';
     }
 
     if (!nextTip) {
@@ -1389,6 +1526,7 @@ export function useGameStudio() {
     editOriginShift,
     manualResizeSeq,
     selectedPortalColor,
+    selectedHackRemote,
     playRoundSeq,
     saveIndicator,
     bannerMessage,
@@ -1429,6 +1567,9 @@ export function useGameStudio() {
     isDeepLinkLoading: community.isDeepLinkLoading,
     deepLinkErrorCode: community.deepLinkErrorCode,
     validPortalTargets,
+    hackTargetIds,
+    hackTargetPositions,
+    crateMoveOptions,
     firstMoveHintDirections,
     onboardingTipKind,
     onboardingCarouselMode,
@@ -1475,6 +1616,8 @@ export function useGameStudio() {
     handleRestart,
     handleTapOutsideCellInPlay,
     handleTogglePortalButton,
+    handleToggleHackRemote,
+    handlePressInvisibility,
     handleOpenSettingsModal,
     handleChangeGridDimension,
     handleChangeExitChannel,

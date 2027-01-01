@@ -109,6 +109,9 @@ export interface PressurePlate {
   readonly channel: SignalChannel;
 }
 
+/** Стадия активации бонуса невидимости на 1 ход («ниндзя»): не выбран / чёрный контур / режим ниндзя. */
+export type InvisibilityState = 'NONE' | 'ARMED' | 'ACTIVE';
+
 /** Подвижный деревянный ящик (Sokoban-механика: толкается игроком, удерживает кнопки, телепортируется). */
 export interface CrateEntity {
   readonly id: string;
@@ -186,6 +189,10 @@ export interface LevelData {
   readonly exitPos: GridPos | null;
   readonly exitChannel: SignalChannel | null;
   readonly portalGunPos: GridPos | null;
+  /** Позиция одноразового радиопульта взлома монстра (опционально для обратной совместимости). */
+  readonly hackRemotePos?: GridPos | null;
+  /** Позиция бонуса невидимости на 1 ход «ниндзя» (опционально для обратной совместимости). */
+  readonly invisibilityPos?: GridPos | null;
   readonly crates: CrateEntity[];
   readonly walls: GridPos[];
   readonly monsters: MonsterEntity[];
@@ -214,12 +221,12 @@ export interface ThreatAttackSource {
   readonly target: GridPos;
 }
 
-/** Данные только что уничтоженного сбоку/сзади часового или охотника для эффекта растворения голограммы. */
+/** Данные только что уничтоженного врага (сбоку/сзади либо радиопультом взлома) для эффекта голограммы. */
 export interface EliminatedMonsterInfo {
   readonly id: string;
   readonly pos: GridPos;
   readonly dir: GridDirection;
-  readonly kind: TacticalThreatKind;
+  readonly kind: MonsterKind;
   readonly turn: number;
 }
 
@@ -228,11 +235,17 @@ export type GameStepEvent =
   | 'INIT'
   | 'MOVED'
   | 'PUSHED_CRATE'
+  | 'PULLED_CRATE'
   | 'ENEMY_ELIMINATED'
   | 'TELEPORTED_PLAYER'
   | 'TELEPORTED_CRATE'
   | 'PORTAL_PLACED'
   | 'PORTAL_GUN_PICKED'
+  | 'HACK_REMOTE_PICKED'
+  | 'MONSTER_HACKED'
+  | 'INVISIBILITY_PICKED'
+  | 'INVISIBILITY_ARMED'
+  | 'INVISIBILITY_ACTIVATED'
   | 'SPOOL_DROPPED'
   | 'SPOOL_PICKED'
   | 'EXIT_LOCKED_REPEATERS'
@@ -252,6 +265,11 @@ export interface GameSnapshot {
   readonly portals: PortalPair;
   readonly hasPortalGun: boolean;
   readonly portalGunPos: GridPos | null;
+  readonly hasHackRemote: boolean;
+  readonly hackRemotePos: GridPos | null;
+  readonly hasInvisibility: boolean;
+  readonly invisibilityPos: GridPos | null;
+  readonly invisibilityState: InvisibilityState;
   readonly hasSpool: boolean;
   readonly spoolPos: GridPos | null;
   readonly cablePath: CableSegment[];
@@ -292,10 +310,22 @@ export interface GameState extends GameSnapshot {
   readonly history: GameSnapshot[];
 }
 
+/** Доступное действие перемещения соседнего деревянного ящика (толчок вперёд или откат назад). */
+export interface CrateMoveOption {
+  readonly kind: 'PUSH' | 'PULL';
+  readonly crateId: string;
+  readonly cratePos: GridPos;
+  readonly direction: GridDirection;
+  readonly arrowPos: GridPos;
+}
+
 /** Дискретные действия игрока в режиме `PLAY` (удобно для редьюсерного вызова `applyGameAction`). */
 export type GameAction =
   | { readonly type: 'MOVE'; readonly direction: GridDirection }
+  | { readonly type: 'PULL_CRATE'; readonly direction: GridDirection }
   | { readonly type: 'PLACE_PORTAL'; readonly color: PortalColor; readonly target: GridPos }
+  | { readonly type: 'USE_HACK_REMOTE'; readonly target: GridPos }
+  | { readonly type: 'STEP_INVISIBILITY' }
   | { readonly type: 'TOGGLE_SPOOL' }
   | { readonly type: 'UNDO' }
   | { readonly type: 'RESTART'; readonly level: LevelData };
@@ -309,6 +339,8 @@ export type EditorTool =
   | 'REPEATER'
   | 'BUTTON'
   | 'PORTAL_GUN'
+  | 'HACK_REMOTE'
+  | 'INVISIBILITY'
   | 'CRATE'
   | 'WALL'
   | 'MONSTER'

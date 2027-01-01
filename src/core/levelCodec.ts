@@ -75,6 +75,10 @@ interface CompactLevelPayload {
   x: [number, number] | null;
   xc?: SignalChannel;
   pg?: [number, number];
+  /** Координата одноразового радиопульта взлома (`hackRemotePos`). */
+  hr?: [number, number];
+  /** Координата бонуса невидимости на 1 ход «ниндзя» (`invisibilityPos`). */
+  inv?: [number, number];
   c?: [number, number][];
   wl?: [number, number][];
   m?: ShortMonsterTuple[];
@@ -512,6 +516,57 @@ export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
     }
   }
 
+  let hackRemotePos: GridPos | null = null;
+  if (raw.hackRemotePos) {
+    const hrCandidate = {
+      x: Math.floor(Number(raw.hackRemotePos.x)),
+      y: Math.floor(Number(raw.hackRemotePos.y)),
+    };
+    const overlapsEntity =
+      samePos(playerStart, hrCandidate) ||
+      samePos(exitPos, hrCandidate) ||
+      samePos(portalGunPos, hrCandidate) ||
+      hasWallAt(walls, hrCandidate) ||
+      hasCrateAt(crates, hrCandidate) ||
+      hasMonsterAt(monsters, hrCandidate) ||
+      hasRepeaterPosAt(repeaters, hrCandidate) ||
+      getPressurePlateAt(pressurePlates, hrCandidate) !== null;
+
+    if (
+      isInBounds(hrCandidate, width, height) &&
+      hasTile(tiles, hrCandidate) &&
+      !overlapsEntity
+    ) {
+      hackRemotePos = hrCandidate;
+    }
+  }
+
+  let invisibilityPos: GridPos | null = null;
+  if (raw.invisibilityPos) {
+    const invCandidate = {
+      x: Math.floor(Number(raw.invisibilityPos.x)),
+      y: Math.floor(Number(raw.invisibilityPos.y)),
+    };
+    const overlapsEntity =
+      samePos(playerStart, invCandidate) ||
+      samePos(exitPos, invCandidate) ||
+      samePos(portalGunPos, invCandidate) ||
+      samePos(hackRemotePos, invCandidate) ||
+      hasWallAt(walls, invCandidate) ||
+      hasCrateAt(crates, invCandidate) ||
+      hasMonsterAt(monsters, invCandidate) ||
+      hasRepeaterPosAt(repeaters, invCandidate) ||
+      getPressurePlateAt(pressurePlates, invCandidate) !== null;
+
+    if (
+      isInBounds(invCandidate, width, height) &&
+      hasTile(tiles, invCandidate) &&
+      !overlapsEntity
+    ) {
+      invisibilityPos = invCandidate;
+    }
+  }
+
   const exitChannel: SignalChannel | null = isValidSignalChannel(raw.exitChannel)
     ? raw.exitChannel
     : null;
@@ -536,6 +591,8 @@ export function sanitizeLevelData(raw: Partial<LevelData>): LevelData {
     exitPos,
     exitChannel,
     portalGunPos,
+    ...(hackRemotePos ? { hackRemotePos } : {}),
+    ...(invisibilityPos ? { invisibilityPos } : {}),
     crates,
     walls,
     monsters,
@@ -571,6 +628,12 @@ export function encodeLevel(level: LevelData, title?: string): string {
     ...(level.exitChannel ? { xc: level.exitChannel } : {}),
     ...(level.portalGunPos
       ? { pg: [level.portalGunPos.x, level.portalGunPos.y] }
+      : {}),
+    ...(level.hackRemotePos
+      ? { hr: [level.hackRemotePos.x, level.hackRemotePos.y] }
+      : {}),
+    ...(level.invisibilityPos
+      ? { inv: [level.invisibilityPos.x, level.invisibilityPos.y] }
       : {}),
     ...(level.crates.length > 0
       ? { c: level.crates.map((c) => [c.pos.x, c.pos.y]) }
@@ -723,6 +786,8 @@ export function decodeLevel(rawInput: string): DecodedLevelResult {
     exitPos: asSingleCoord(obj.x),
     exitChannel: isValidSignalChannel(obj.xc) ? obj.xc : null,
     portalGunPos: asSingleCoord(obj.pg),
+    hackRemotePos: asSingleCoord(obj.hr),
+    invisibilityPos: asSingleCoord(obj.inv),
     crates: asCoordPairs(obj.c).map(([x, y], idx) => ({
       id: `crate-${idx}-${x}-${y}`,
       pos: { x, y },

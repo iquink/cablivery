@@ -13,6 +13,8 @@ export interface MonsterCubeSvgProps {
   readonly hh: number;
   /** `true`, если этот юнит прямо сейчас выполняет фазу `ALERT` или `ATTACK` единой реакции. */
   readonly isThreatAttacking?: boolean;
+  /** `true`, если активен режим прицеливания радиопульта взлома — обводит цель ярко-красным контуром. */
+  readonly isHackTarget?: boolean;
 }
 
 /** Возвращает изометрический вектор направления `(ux, uy)` и перпендикуляр `(px, py)` для шеврона. */
@@ -87,6 +89,7 @@ export const MonsterCubeSvg: React.FC<MonsterCubeSvgProps> = ({
   hw,
   hh,
   isThreatAttacking = false,
+  isHackTarget = false,
 }) => {
   const g = getCubeGeometry(monster.pos, baseStepX, hw, hh);
   const kind = getMonsterKind(monster);
@@ -198,6 +201,28 @@ export const MonsterCubeSvg: React.FC<MonsterCubeSvgProps> = ({
 
         {/* Идентичная стрелка направления, как у PATROL и HUNTER */}
         <Polygon points={pointsAttr(chevronPts)} fill={SWISS_COLORS.white} />
+
+        {/* Ярко-красный контур доступной цели одноразового радиопульта взлома */}
+        {isHackTarget && (
+          <G>
+            <Path
+              d={`M ${g.cx - rx} ${topY} L ${g.cx - rx} ${baseY} A ${rx} ${ry} 0 0 0 ${g.cx + rx} ${baseY} L ${g.cx + rx} ${topY}`}
+              fill="none"
+              stroke={SWISS_COLORS.hunterPathLine}
+              strokeWidth={3.2}
+              strokeLinejoin="round"
+            />
+            <Ellipse
+              cx={g.cx}
+              cy={topY}
+              rx={rx + 1}
+              ry={ry + 1}
+              fill="none"
+              stroke={SWISS_COLORS.hunterPathLine}
+              strokeWidth={3}
+            />
+          </G>
+        )}
       </G>
     );
   }
@@ -300,6 +325,33 @@ export const MonsterCubeSvg: React.FC<MonsterCubeSvgProps> = ({
         />
       )}
       <Polygon points={pointsAttr(chevronPts)} fill={indicatorColor} />
+
+      {/* Ярко-красный контур доступной цели одноразового радиопульта взлома */}
+      {isHackTarget && (
+        <G>
+          <Polygon
+            points={pointsAttr([
+              g.topFace[0],
+              g.topFace[1],
+              g.rightFace[2],
+              g.rightFace[3],
+              g.leftFace[3],
+              g.leftFace[0],
+            ])}
+            fill="none"
+            stroke={SWISS_COLORS.hunterPathLine}
+            strokeWidth={3.2}
+            strokeLinejoin="round"
+          />
+          <Polygon
+            points={pointsAttr(g.topFace)}
+            fill="none"
+            stroke={SWISS_COLORS.hunterPathLine}
+            strokeWidth={2.2}
+            strokeLinejoin="round"
+          />
+        </G>
+      )}
     </G>
   );
 };

@@ -41,6 +41,7 @@ import {
   pointsAttr,
 } from '../board/isoMath';
 import { buildPortalAimCrosshair } from '../board/sceneGraph';
+import { ExitServerSvg } from '../board/entities/ExitServerSvg';
 import { UiIconButton } from '../ui';
 import { ModalShell } from './ModalShell';
 
@@ -388,6 +389,79 @@ function renderMiniPlayer(
   );
 }
 
+/** Отрисовка деревянного ящика в мини-диораме онбординга. */
+function renderMiniCrate(
+  fx: number,
+  fy: number,
+  originX: number,
+  originY: number,
+  stepX: number,
+) {
+  const hw = stepX * TILE_RATIO;
+  const hh = stepX * 0.5 * TILE_RATIO;
+  const w = gridToWorld(fx, fy, stepX);
+  const cx = originX + w.wx;
+  const baseCy = originY + w.wy + hh * 0.06;
+  const cw = hw * 0.66;
+  const ch = hh * 0.66;
+  const wallH = cw * 0.58;
+  const topMidY = baseCy - wallH;
+
+  const topFace: [number, number][] = [
+    [cx, topMidY - ch],
+    [cx + cw, topMidY],
+    [cx, topMidY + ch],
+    [cx - cw, topMidY],
+  ];
+  const leftFace: [number, number][] = [
+    [cx - cw, topMidY],
+    [cx, topMidY + ch],
+    [cx, baseCy + ch],
+    [cx - cw, baseCy],
+  ];
+  const rightFace: [number, number][] = [
+    [cx, topMidY + ch],
+    [cx + cw, topMidY],
+    [cx + cw, baseCy],
+    [cx, baseCy + ch],
+  ];
+
+  return (
+    <G>
+      <Polygon
+        points={pointsAttr(leftFace)}
+        fill={SWISS_COLORS.crateLeft}
+        stroke={SWISS_COLORS.ink}
+        strokeWidth={1.4}
+        strokeLinejoin="round"
+      />
+      <Polygon
+        points={pointsAttr(rightFace)}
+        fill={SWISS_COLORS.crateRight}
+        stroke={SWISS_COLORS.ink}
+        strokeWidth={1.4}
+        strokeLinejoin="round"
+      />
+      <Polygon
+        points={pointsAttr(topFace)}
+        fill={SWISS_COLORS.crateTop}
+        stroke={SWISS_COLORS.ink}
+        strokeWidth={1.4}
+        strokeLinejoin="round"
+      />
+      <Line
+        x1={cx - cw * 0.56}
+        y1={topMidY}
+        x2={cx + cw * 0.56}
+        y2={topMidY}
+        stroke={SWISS_COLORS.crateBrace}
+        strokeWidth={1.3}
+        strokeLinecap="round"
+      />
+    </G>
+  );
+}
+
 /** Отрисовка сброшенной на пол катушки (совпадает с `ElevatedLayerSvg.renderDroppedSpool`). */
 function renderMiniDroppedSpool(
   gx: number,
@@ -595,7 +669,7 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
     };
     rafId = requestAnimationFrame(tick);
 
-    return () => {
+  return () => {
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
       }
@@ -616,11 +690,17 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
   const sceneTitle =
     activeKind === 'SWIPE'
       ? t.onboarding.swipeTitle
-      : activeKind === 'CAMERA'
-        ? t.onboarding.cameraTitle
-        : activeKind === 'SPOOL'
-          ? t.onboarding.spoolTitle
-          : t.onboarding.portalGunTitle;
+      : activeKind === 'EXIT_SERVER'
+        ? t.onboarding.exitServerTitle
+        : activeKind === 'CAMERA'
+          ? t.onboarding.cameraTitle
+          : activeKind === 'SPOOL'
+            ? t.onboarding.spoolTitle
+            : activeKind === 'CRATE'
+              ? t.onboarding.crateTitle
+              : activeKind === 'NINJA'
+                ? t.onboarding.ninjaTitle
+                : t.onboarding.portalGunTitle;
 
   const modalTitle = carousel ? t.onboarding.carouselTitle : sceneTitle;
 
@@ -674,7 +754,7 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
     const sw2FingerX = sw2StartX + ux2 * sw2Len * smoothstep(0, 1, sw2Phase);
     const sw2FingerY = sw2StartY + uy2 * sw2Len * smoothstep(0, 1, sw2Phase);
 
-    return (
+  return (
       <View style={styles.sceneWrap}>
         <View style={styles.stageCard}>
           <Svg
@@ -910,6 +990,166 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
     );
   };
 
+  const renderExitServerScene = () => {
+    const stepX = 40;
+    const originX = 96;
+    const originY = 74;
+    const hw = stepX * TILE_RATIO;
+    const hh = stepX * 0.5 * TILE_RATIO;
+
+    const p0 = gridToWorld(0, 0, stepX);
+    const p1 = gridToWorld(1, 0, stepX);
+
+    const invSqrt5 = 1 / Math.sqrt(5);
+    const ux = 2 * invSqrt5;
+    const uy = 1 * invSqrt5;
+
+    // 0.00..0.34: свайп в сторону разблокированного сервера (+X)
+    // 0.34..0.52: доводка кабеля в порт сервера (монтажник остаётся перед сервером)
+    // 0.52..1.00: зелёный поток символов («Матрица») на мониторе сервера
+    const swipePhase = clamp((progress - 0.06) / 0.28, 0, 1);
+    const swipeVisible = progress >= 0.06 && progress <= 0.38;
+    const swipeOpacity = swipeVisible ? Math.sin(swipePhase * Math.PI) : 0;
+    const swipeLen = 48;
+    const swStartX = 166;
+    const swStartY = 26;
+    const swFingerX = swStartX + ux * swipeLen * smoothstep(0, 1, swipePhase);
+    const swFingerY = swStartY + uy * swipeLen * smoothstep(0, 1, swipePhase);
+
+    const cableT = smoothstep(0.32, 0.52, progress);
+    const isPlugged = progress >= 0.36;
+    const matrixTick = Math.floor(progress * 26);
+
+    const arrowPulse =
+      0.32 + 0.68 * (0.5 + 0.5 * Math.sin(progress * Math.PI * 10));
+
+  return (
+      <View style={styles.sceneWrap}>
+        <View style={styles.stageCard}>
+          <Svg
+            width="100%"
+            height="100%"
+            viewBox="0 0 260 154"
+            preserveAspectRatio="xMidYMid meet"
+          >
+            {renderMiniTile(0, 0, originX, originY, stepX, 'ex-t0')}
+            {renderMiniBridgeX(0, 0, originX, originY, stepX, 'ex-bx')}
+            {renderMiniTile(1, 0, originX, originY, stepX, 'ex-t1')}
+
+            {/* Подсветка направления свайпа к серверу до подключения */}
+            {cableT < 0.7 && (
+              <G opacity={arrowPulse * (1 - cableT)}>
+                <Polyline
+                  points={makeAlignedChevron(
+                    originX + (p0.wx + p1.wx) * 0.5,
+                    originY + (p0.wy + p1.wy) * 0.5,
+                    ux,
+                    uy,
+                    7,
+                    5.5,
+                    2,
+                  )}
+                  fill="none"
+                  stroke={SWISS_COLORS.orangePortal}
+                  strokeWidth={2.6}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </G>
+            )}
+
+            {/* Доводка кабеля от игрока в порт выехавшего сервера */}
+            {cableT > 0.02 && (
+              <Line
+                x1={originX + p0.wx}
+                y1={originY + p0.wy}
+                x2={originX + p0.wx + (p1.wx - p0.wx) * cableT}
+                y2={originY + p0.wy + (p1.wy - p0.wy) * cableT}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={3.8}
+                strokeLinecap="round"
+              />
+            )}
+
+            {/* Монтажник остаётся перед сервером (1:1 с игровой логикой победы) */}
+            {renderMiniPlayer(0, 0, originX, originY, stepX, true)}
+
+            {/* Настоящий векторный сервер EXIT с зелёным экраном «Матрицы» */}
+            <G transform={`translate(${originX}, ${originY})`}>
+              <ExitServerSvg
+                pos={{ x: 1, y: 0 }}
+                exitChannel={null}
+                revealProgress={1}
+                mode="PLAY"
+                baseStepX={stepX}
+                hw={hw}
+                hh={hh}
+                isVictory={isPlugged}
+                victoryCableProgress={cableT}
+                matrixTick={matrixTick}
+              />
+            </G>
+
+            {/* Жест свайпа строго вдоль оси (+X) в свободном поле */}
+            {swipeOpacity > 0.02 && (
+              <G opacity={swipeOpacity}>
+                <Line
+                  x1={swStartX}
+                  y1={swStartY}
+                  x2={swFingerX}
+                  y2={swFingerY}
+                  stroke={SWISS_COLORS.orangePortal}
+                  strokeWidth={2.6}
+                  strokeLinecap="round"
+                  strokeDasharray="4,3"
+                />
+                <Polyline
+                  points={makeAlignedChevron(
+                    swStartX + ux * swipeLen,
+                    swStartY + uy * swipeLen,
+                    ux,
+                    uy,
+                    6,
+                    4.5,
+                    0,
+                  )}
+                  fill="none"
+                  stroke={SWISS_COLORS.orangePortal}
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeOpacity={0.7}
+                />
+                <Circle
+                  cx={swFingerX}
+                  cy={swFingerY}
+                  r={10}
+                  fill={SWISS_COLORS.orangePortal}
+                  fillOpacity={0.18}
+                  stroke={SWISS_COLORS.orangePortal}
+                  strokeWidth={1.8}
+                />
+                <Circle
+                  cx={swFingerX}
+                  cy={swFingerY}
+                  r={4}
+                  fill={SWISS_COLORS.white}
+                  stroke={SWISS_COLORS.ink}
+                  strokeWidth={1.6}
+                />
+              </G>
+            )}
+          </Svg>
+        </View>
+        <View style={styles.captionSlot}>
+          <Text numberOfLines={3} style={styles.captionText}>
+            {t.onboarding.exitServerCaption}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+
   const renderCameraScene = () => {
     const stepX = 26;
     const centerX = 130;
@@ -952,7 +1192,7 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
       [2, 2],
     ];
 
-    return (
+  return (
       <View style={styles.sceneWrap}>
         <View style={styles.stageCard}>
           <Svg
@@ -1115,7 +1355,7 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
     const fieldTapX = 198;
     const fieldTapY = 42;
 
-    return (
+  return (
       <View style={styles.sceneWrap}>
         <View style={styles.stageCard}>
           <Svg
@@ -1172,6 +1412,110 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
         <View style={styles.captionSlot}>
           <Text numberOfLines={3} style={styles.captionText}>
             {t.onboarding.spoolCaption}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+
+  const renderCrateScene = () => {
+    const stepX = 34;
+    const originX = 76;
+    const originY = 58;
+    const hw = stepX * TILE_RATIO;
+    const hh = stepX * 0.5 * TILE_RATIO;
+
+    const invSqrt5 = 1 / Math.sqrt(5);
+    const uxFwd = 2 * invSqrt5;
+    const uyFwd = 1 * invSqrt5;
+    const uxBack = -uxFwd;
+    const uyBack = -uyFwd;
+
+    // Две фазы в одном цикле на 4-клеточной полосе (0,0)-(1,0)-(2,0)-(3,0):
+    // 0.00..0.50: игрок на (1,0), ящик на (2,0) — тап по чёрной стрелке на (3,0) толкает ящик вперёд -> игрок (2,0), ящик (3,0)
+    // 0.50..1.00: игрок налегке на (2,0), ящик на (3,0) — тап по чёрной стрелке на (1,0) вытягивает ящик назад -> игрок (1,0), ящик (2,0)
+    const isPushPhase = progress < 0.5;
+    const local = isPushPhase ? progress / 0.5 : (progress - 0.5) / 0.5;
+    const moveT = smoothstep(0.42, 0.78, local);
+    const tapPhase =
+      local >= 0.2 && local <= 0.44 ? (local - 0.2) / 0.24 : 0;
+    const pulse = 0.34 + 0.66 * (0.5 + 0.5 * Math.sin(progress * Math.PI * 12));
+
+    const playerFx = isPushPhase ? 1 + moveT : 2 - moveT;
+    const crateFx = isPushPhase ? 2 + moveT : 3 - moveT;
+
+    const arrowTileX = isPushPhase ? 3 : 1;
+    const arrowW = gridToWorld(arrowTileX, 0, stepX);
+    const ax = originX + arrowW.wx;
+    const ay = originY + arrowW.wy;
+    const ux = isPushPhase ? uxFwd : uxBack;
+    const uy = isPushPhase ? uyFwd : uyBack;
+    const px = -uy;
+    const py = ux;
+    const showArrow = moveT < 0.25;
+
+    const tipLen = 7.5;
+    const wingSide = 5.5;
+    const arrowPoly = pointsAttr([
+      [ax + ux * tipLen * 0.62, ay + uy * tipLen * 0.62],
+      [
+        ax - ux * tipLen * 0.58 + px * wingSide,
+        ay - uy * tipLen * 0.58 + py * wingSide,
+      ],
+      [ax - ux * tipLen * 0.2, ay - uy * tipLen * 0.2],
+      [
+        ax - ux * tipLen * 0.58 - px * wingSide,
+        ay - uy * tipLen * 0.58 - py * wingSide,
+      ],
+    ]);
+
+  return (
+      <View style={styles.sceneWrap}>
+        <View style={styles.stageCard}>
+          <Svg
+            width="100%"
+            height="100%"
+            viewBox="0 0 260 154"
+            preserveAspectRatio="xMidYMid meet"
+          >
+            {renderMiniTile(0, 0, originX, originY, stepX, 'cr-t0')}
+            {renderMiniBridgeX(0, 0, originX, originY, stepX, 'cr-b0')}
+            {renderMiniTile(1, 0, originX, originY, stepX, 'cr-t1')}
+            {renderMiniBridgeX(1, 0, originX, originY, stepX, 'cr-b1')}
+            {renderMiniTile(2, 0, originX, originY, stepX, 'cr-t2')}
+            {renderMiniBridgeX(2, 0, originX, originY, stepX, 'cr-b2')}
+            {renderMiniTile(3, 0, originX, originY, stepX, 'cr-t3')}
+
+            {showArrow && (
+              <G opacity={pulse * (1 - moveT * 3)}>
+                <Polygon
+                  points={pointsAttr(diamondPoints(ax, ay, hw * 0.8, hh * 0.8))}
+                  fill={SWISS_COLORS.ink}
+                  fillOpacity={0.09}
+                  stroke={SWISS_COLORS.ink}
+                  strokeWidth={1.6}
+                  strokeDasharray="3.5,2.5"
+                />
+                <Polygon
+                  points={arrowPoly}
+                  fill={SWISS_COLORS.ink}
+                  stroke={SWISS_COLORS.white}
+                  strokeWidth={1.4}
+                  strokeLinejoin="round"
+                />
+              </G>
+            )}
+
+            {renderMiniDroppedSpool(0, 0, originX, originY, stepX)}
+            {renderMiniPlayer(playerFx, 0, originX, originY, stepX, false)}
+            {renderMiniCrate(crateFx, 0, originX, originY, stepX)}
+
+            {renderTapRipple(ax, ay, tapPhase, SWISS_COLORS.ink)}
+          </Svg>
+        </View>
+        <View style={styles.captionSlot}>
+          <Text numberOfLines={3} style={styles.captionText}>
+            {t.onboarding.crateCaption}
           </Text>
         </View>
       </View>
@@ -1251,7 +1595,7 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
     const jackHalf = Math.max(4.4, hw * 0.165);
     const innerJackHalf = jackHalf * 0.56;
 
-    return (
+  return (
       <View style={styles.sceneWrap}>
         <View style={styles.stageCard}>
           <View style={styles.portalSvgSlot}>
@@ -1334,7 +1678,7 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
                 const w = gridToWorld(tgt.x, tgt.y, stepX);
                 const cx = originX + w.wx;
                 const cy = originY + w.wy;
-                return (
+  return (
                   <G key={`pg-tgt-${tgt.x}-${tgt.y}`}>
                     <Polygon
                       points={pointsAttr(
@@ -1387,7 +1731,7 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
                 idx % 2 === 0
                   ? SWISS_COLORS.orangePortal
                   : SWISS_COLORS.bluePortal;
-              return (
+  return (
                 <G key={`pg-jack-${jackPos.x}-${jackPos.y}`}>
                   <Rect
                     x={cx - jackHalf}
@@ -1516,6 +1860,294 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
     );
   };
 
+  const renderNinjaScene = () => {
+    const stepX = 35;
+    const originX = 76;
+    const originY = 66;
+    const hw = stepX * TILE_RATIO;
+    const hh = stepX * 0.5 * TILE_RATIO;
+
+    // Фазы одного цикла бонуса «ниндзя»:
+    // 0.00..0.14: игрок с катушкой на (0,0), патруль на (1,1) смотрит вверх на (1,0)
+    // 0.14..0.34: 1-й тап по квадратной 2× кнопке справа сверху -> чёрный контур вокруг игрока (ARMED)
+    // 0.34..0.54: 2-й тап -> режим «ниндзя» (объёмная маска на кубе, ACTIVE)
+    // 0.54..0.80: шаг игрока (0,0)->(1,0) с укладкой кабеля; патруль проходит на (1,0) мимо без обрыва
+    // 0.80..1.00: бонус сбрасывается (игрок снова обычный, кабель цел)
+    const tap1Phase =
+      progress >= 0.1 && progress <= 0.24 ? (progress - 0.1) / 0.14 : 0;
+    const tap2Phase =
+      progress >= 0.32 && progress <= 0.46 ? (progress - 0.32) / 0.14 : 0;
+    const moveT = smoothstep(0.56, 0.78, progress);
+
+    const isArmed = progress >= 0.18 && progress < 0.38;
+    const isNinja = progress >= 0.38 && progress < 0.82;
+
+    const p0 = gridToWorld(0, 0, stepX);
+    const p1 = gridToWorld(1, 0, stepX);
+    const p2 = gridToWorld(2, 0, stepX);
+
+    const playerFx = moveT;
+    const playerW = gridToWorld(playerFx, 0, stepX);
+    const pcx = originX + playerW.wx;
+    const pBaseCy = originY + playerW.wy + hh * 0.06;
+    const pcw = hw * 0.66;
+    const pch = hh * 0.66;
+    const pWallH = pcw * 0.58;
+    const pTopMidY = pBaseCy - pWallH;
+
+    // Патрульный баг на (1,1) рядом с трассой
+    const monW = gridToWorld(1, 1, stepX);
+    const mcx = originX + monW.wx;
+    const mBaseCy = originY + monW.wy + hh * 0.06;
+    const mTopMidY = mBaseCy - pWallH;
+
+    const btnX = 212;
+    const btnY = 12;
+    const btnSize = 34;
+
+    return (
+      <View style={styles.sceneWrap}>
+        <View style={styles.stageCard}>
+          <Svg
+            width="100%"
+            height="100%"
+            viewBox="0 0 260 154"
+            preserveAspectRatio="xMidYMid meet"
+          >
+            {renderMiniTile(0, 0, originX, originY, stepX, 'nj-t0')}
+            {renderMiniBridgeX(0, 0, originX, originY, stepX, 'nj-b0')}
+            {renderMiniTile(1, 0, originX, originY, stepX, 'nj-t1')}
+            {renderMiniBridgeX(1, 0, originX, originY, stepX, 'nj-b1')}
+            {renderMiniTile(2, 0, originX, originY, stepX, 'nj-t2')}
+            {renderMiniBridgeY(1, 0, originX, originY, stepX, 'nj-by')}
+            {renderMiniTile(1, 1, originX, originY, stepX, 'nj-t3')}
+
+            {moveT > 0.02 && (
+              <Line
+                x1={originX + p0.wx}
+                y1={originY + p0.wy}
+                x2={originX + p0.wx + (p1.wx - p0.wx) * moveT}
+                y2={originY + p0.wy + (p1.wy - p0.wy) * moveT}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={3.6}
+                strokeLinecap="round"
+              />
+            )}
+
+            {/* Стартовый щиток */}
+            <Rect
+              x={originX + p0.wx - 3}
+              y={originY + p0.wy - 3}
+              width={6}
+              height={6}
+              fill={SWISS_COLORS.white}
+              stroke={SWISS_COLORS.ink}
+              strokeWidth={1.4}
+            />
+
+            {/* Игрок: обычный / чёрный контур (1-й тап) / объёмная маска ниндзя (2-й тап) */}
+            {isArmed && (
+              <Polygon
+                points={pointsAttr(
+                  diamondPoints(pcx, pBaseCy, hw * 0.84, hh * 0.84),
+                )}
+                fill={SWISS_COLORS.ink}
+                fillOpacity={0.11}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={2.4}
+              />
+            )}
+
+            {renderMiniPlayer(playerFx, 0, originX, originY, stepX, true)}
+
+            {isArmed && (
+              <Polygon
+                points={pointsAttr([
+                  [pcx, pTopMidY - pch],
+                  [pcx + pcw, pTopMidY],
+                  [pcx + pcw, pBaseCy],
+                  [pcx, pBaseCy + pch],
+                  [pcx - pcw, pBaseCy],
+                  [pcx - pcw, pTopMidY],
+                ])}
+                fill="none"
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={3.6}
+                strokeLinejoin="round"
+              />
+            )}
+
+            {isNinja && (
+              <G>
+                <Line
+                  x1={pcx - pcw}
+                  y1={pTopMidY + pWallH * 0.14}
+                  x2={pcx - pcw * 1.62}
+                  y2={pTopMidY - pWallH * 0.28}
+                  stroke={SWISS_COLORS.ink}
+                  strokeWidth={2.8}
+                  strokeLinecap="round"
+                />
+                <Polygon
+                  points={pointsAttr([
+                    [pcx, pTopMidY - pch],
+                    [pcx + pcw, pTopMidY],
+                    [pcx, pTopMidY + pch],
+                    [pcx - pcw, pTopMidY],
+                  ])}
+                  fill={SWISS_COLORS.ink}
+                  stroke={SWISS_COLORS.ink}
+                  strokeWidth={1.6}
+                />
+                <Polygon
+                  points={pointsAttr([
+                    [pcx - pcw, pTopMidY],
+                    [pcx, pTopMidY + pch],
+                    [pcx, pTopMidY + pch + pWallH * 0.44],
+                    [pcx - pcw, pTopMidY + pWallH * 0.44],
+                  ])}
+                  fill={SWISS_COLORS.ink}
+                />
+                <Polygon
+                  points={pointsAttr([
+                    [pcx, pTopMidY + pch],
+                    [pcx + pcw, pTopMidY],
+                    [pcx + pcw, pTopMidY + pWallH * 0.44],
+                    [pcx, pTopMidY + pch + pWallH * 0.44],
+                  ])}
+                  fill="#23262E"
+                />
+                <Polygon
+                  points={pointsAttr([
+                    [pcx - pcw * 0.44, pTopMidY - pch * 0.14],
+                    [pcx + pcw * 0.44, pTopMidY - pch * 0.14],
+                    [pcx + pcw * 0.34, pTopMidY + pch * 0.28],
+                    [pcx - pcw * 0.34, pTopMidY + pch * 0.28],
+                  ])}
+                  fill={SWISS_COLORS.white}
+                />
+                <Circle cx={pcx - pcw * 0.16} cy={pTopMidY + pch * 0.06} r={1.6} fill={SWISS_COLORS.ink} />
+                <Circle cx={pcx + pcw * 0.16} cy={pTopMidY + pch * 0.06} r={1.6} fill={SWISS_COLORS.ink} />
+              </G>
+            )}
+
+            {/* Сторож/баг на соседней клетке (1,1), мимо которого проходит ниндзя */}
+            <G>
+              <Polygon
+                points={pointsAttr([
+                  [mcx - pcw, mTopMidY],
+                  [mcx, mTopMidY + pch],
+                  [mcx, mBaseCy + pch],
+                  [mcx - pcw, mBaseCy],
+                ])}
+                fill={SWISS_COLORS.hunterCalmLeft}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+              />
+              <Polygon
+                points={pointsAttr([
+                  [mcx, mTopMidY + pch],
+                  [mcx + pcw, mTopMidY],
+                  [mcx + pcw, mBaseCy],
+                  [mcx, mBaseCy + pch],
+                ])}
+                fill={SWISS_COLORS.hunterCalmRight}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+              />
+              <Polygon
+                points={pointsAttr([
+                  [mcx, mTopMidY - pch],
+                  [mcx + pcw, mTopMidY],
+                  [mcx, mTopMidY + pch],
+                  [mcx - pcw, mTopMidY],
+                ])}
+                fill={SWISS_COLORS.hunterCalmTop}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={1.6}
+              />
+              {/* Шеврон взгляда вверх-вправо в сторону (1,0) */}
+              <Polygon
+                points={pointsAttr([
+                  [mcx + pcw * 0.44, mTopMidY - pch * 0.44],
+                  [mcx - pcw * 0.14, mTopMidY - pch * 0.24],
+                  [mcx, mTopMidY],
+                  [mcx + pcw * 0.24, mTopMidY + pch * 0.14],
+                ])}
+                fill={SWISS_COLORS.white}
+              />
+            </G>
+
+            {/* Квадратная кнопка ниндзя в правом верхнем углу (без подписей) */}
+            <G>
+              <Rect
+                x={btnX}
+                y={btnY}
+                width={btnSize}
+                height={btnSize}
+                fill={isNinja ? SWISS_COLORS.ink : SWISS_COLORS.white}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={isArmed ? 3 : 2}
+              />
+              <Rect
+                x={btnX + 8}
+                y={btnY + 8}
+                width={18}
+                height={18}
+                rx={3.5}
+                fill={isNinja ? SWISS_COLORS.white : SWISS_COLORS.ink}
+              />
+              <Polygon
+                points={`${btnX + 10.5},${btnY + 14.5} ${btnX + 23.5},${btnY + 14.5} ${btnX + 22},${btnY + 19.5} ${btnX + 12},${btnY + 19.5}`}
+                fill={isNinja ? SWISS_COLORS.ink : SWISS_COLORS.white}
+              />
+              <Circle
+                cx={btnX + 14.5}
+                cy={btnY + 17}
+                r={1.4}
+                fill={isNinja ? SWISS_COLORS.white : SWISS_COLORS.ink}
+              />
+              <Circle
+                cx={btnX + 19.5}
+                cy={btnY + 17}
+                r={1.4}
+                fill={isNinja ? SWISS_COLORS.white : SWISS_COLORS.ink}
+              />
+            </G>
+
+            {renderTapRipple(
+              btnX + btnSize * 0.5,
+              btnY + btnSize * 0.5,
+              tap1Phase,
+              SWISS_COLORS.ink,
+            )}
+            {renderTapRipple(
+              btnX + btnSize * 0.5,
+              btnY + btnSize * 0.5,
+              tap2Phase,
+              SWISS_COLORS.orangePortal,
+            )}
+
+            {/* Подсказка безопасного шага на (2,0) */}
+            {moveT >= 0.9 && (
+              <Circle
+                cx={originX + p2.wx}
+                cy={originY + p2.wy}
+                r={3}
+                fill={SWISS_COLORS.greenTop}
+              />
+            )}
+          </Svg>
+        </View>
+        <View style={styles.captionSlot}>
+          <Text numberOfLines={3} style={styles.captionText}>
+            {t.onboarding.ninjaCaption}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+
   return (
     <ModalShell
       visible={activeKind !== null}
@@ -1543,9 +2175,12 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
       )}
 
       {activeKind === 'SWIPE' && renderSwipeScene()}
+      {activeKind === 'EXIT_SERVER' && renderExitServerScene()}
       {activeKind === 'CAMERA' && renderCameraScene()}
       {activeKind === 'SPOOL' && renderSpoolScene()}
+      {activeKind === 'CRATE' && renderCrateScene()}
       {activeKind === 'PORTAL_GUN' && renderPortalGunScene()}
+      {activeKind === 'NINJA' && renderNinjaScene()}
 
       {carousel && (
         <View style={styles.carouselNavRow}>
@@ -1560,7 +2195,7 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
           <View style={styles.carouselDotsRow}>
             {ONBOARDING_CAROUSEL_ORDER.map((itemKind, idx) => {
               const isCurrent = idx === slideIndex;
-              return (
+  return (
                 <Pressable
                   key={itemKind}
                   onPress={() => setSlideIndex(idx)}

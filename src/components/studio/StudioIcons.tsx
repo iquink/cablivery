@@ -30,7 +30,7 @@ export interface ToggleableIconProps extends StudioIconProps {
   readonly filled?: boolean;
 }
 
-/** Фиксированный порядок 12 инструментов конструктора `EDIT` в нижней палитре (сетка 4×3). */
+/** Фиксированный порядок инструментов конструктора `EDIT` в нижней палитре. */
 export const EDITOR_TOOL_ORDER: readonly EditorTool[] = [
   'TILE',
   'EDGE',
@@ -39,6 +39,8 @@ export const EDITOR_TOOL_ORDER: readonly EditorTool[] = [
   'REPEATER',
   'BUTTON',
   'PORTAL_GUN',
+  'HACK_REMOTE',
+  'INVISIBILITY',
   'CRATE',
   'WALL',
   'MONSTER',
@@ -213,6 +215,84 @@ export const ToolIcon: React.FC<{
           />
           <Circle cx={6} cy={9} r={2} fill={BOARD_COLORS.orangePortal} />
           <Circle cx={9.8} cy={9} r={2} fill={BOARD_COLORS.bluePortal} />
+        </Svg>
+      );
+    case 'HACK_REMOTE':
+      return (
+        <Svg width={18} height={18} viewBox="0 0 18 18">
+          <Line
+            x1={11.5}
+            y1={7.5}
+            x2={11.5}
+            y2={3.5}
+            stroke={stroke}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+          <Path
+            d="M 8.5 3.8 Q 11.5 1.2 14.5 3.8"
+            fill="none"
+            stroke={BOARD_COLORS.hunterPathLine}
+            strokeWidth={1.4}
+            strokeLinecap="round"
+          />
+          <Rect
+            x={3.5}
+            y={7}
+            width={11}
+            height={8.5}
+            rx={1.5}
+            fill={invFill}
+            stroke={stroke}
+            strokeWidth={1.6}
+          />
+          <Circle cx={7.5} cy={11.2} r={2.2} fill={BOARD_COLORS.hunterPathLine} />
+          <Line
+            x1={11.2}
+            y1={10}
+            x2={12.8}
+            y2={10}
+            stroke={stroke}
+            strokeWidth={1.3}
+          />
+          <Line
+            x1={11.2}
+            y1={12.4}
+            x2={12.8}
+            y2={12.4}
+            stroke={stroke}
+            strokeWidth={1.3}
+          />
+        </Svg>
+      );
+    case 'INVISIBILITY':
+      return (
+        <Svg width={18} height={18} viewBox="0 0 18 18">
+          <Line
+            x1={4}
+            y1={7.5}
+            x2={1.5}
+            y2={5.2}
+            stroke={stroke}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+          <Rect
+            x={4}
+            y={3.5}
+            width={11}
+            height={11}
+            rx={2.2}
+            fill={BOARD_COLORS.ink}
+            stroke={stroke}
+            strokeWidth={1.4}
+          />
+          <Polygon
+            points="5.8,7.3 13.2,7.3 12.2,10.7 6.8,10.7"
+            fill={BOARD_COLORS.white}
+          />
+          <Circle cx={8} cy={9} r={0.95} fill={BOARD_COLORS.ink} />
+          <Circle cx={11} cy={9} r={0.95} fill={BOARD_COLORS.ink} />
         </Svg>
       );
     case 'CRATE':

@@ -58,6 +58,7 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
           width: size,
           height: size,
           borderColor: shellTheme.borderStrong,
+          backgroundColor: shellTheme.boardBackdrop,
         },
       ]}
     >
@@ -68,6 +69,8 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
           const isPlayer = samePos(t, level.playerStart);
           const isExit = samePos(t, level.exitPos);
           const isPortalGun = samePos(t, level.portalGunPos);
+          const isHackRemote = samePos(t, level.hackRemotePos ?? null);
+          const isInvisibility = samePos(t, level.invisibilityPos ?? null);
           const isRepeater = hasRepeaterPosAt(level.repeaters, t);
           const plate = getPressurePlateAt(level.pressurePlates, t);
           const isCrate = hasCrateAt(level.crates, t);
@@ -137,6 +140,27 @@ export const MiniLevelPreview: React.FC<MiniLevelPreviewProps> = ({
                     fill={BOARD_COLORS.bluePortal}
                   />
                 </G>
+              )}
+              {isHackRemote && (
+                <Circle
+                  cx={sx}
+                  cy={sy}
+                  r={Math.max(1.4, hw * 0.3)}
+                  fill={BOARD_COLORS.hunterPathLine}
+                  stroke={BOARD_COLORS.ink}
+                  strokeWidth={0.7}
+                />
+              )}
+              {isInvisibility && (
+                <Rect
+                  x={sx - Math.max(1.6, hw * 0.32)}
+                  y={sy - Math.max(1.2, hh * 0.3)}
+                  width={Math.max(3.2, hw * 0.64)}
+                  height={Math.max(2.4, hh * 0.6)}
+                  fill={BOARD_COLORS.ink}
+                  stroke={BOARD_COLORS.white}
+                  strokeWidth={0.7}
+                />
               )}
               {isPlayer && (
                 <Circle

@@ -2,6 +2,7 @@ import {
   BarrierEdge,
   CableSegment,
   CrateEntity,
+  CrateMoveOption,
   DefeatReason,
   EdgeKey,
   EliminatedMonsterInfo,
@@ -12,6 +13,7 @@ import {
   GameStepEvent,
   GridDirection,
   GridPos,
+  InvisibilityState,
   LevelData,
   MonsterEntity,
   PortalColor,
@@ -20,9 +22,11 @@ import {
   ThreatAttackSource,
 } from '../types/game';
 import {
+  ALL_DIRECTIONS,
   DIRECTION_VECTORS,
   addUniquePos,
   isInBounds,
+  oppositeDirection,
   samePos,
 } from './grid';
 import { cropLevelToUsedBounds } from './gridBounds';
@@ -82,6 +86,12 @@ export function cloneLevelData(level: LevelData): LevelData {
     portalGunPos: level.portalGunPos
       ? { x: level.portalGunPos.x, y: level.portalGunPos.y }
       : null,
+    hackRemotePos: level.hackRemotePos
+      ? { x: level.hackRemotePos.x, y: level.hackRemotePos.y }
+      : null,
+    invisibilityPos: level.invisibilityPos
+      ? { x: level.invisibilityPos.x, y: level.invisibilityPos.y }
+      : null,
     crates: level.crates.map((c) => ({
       id: c.id,
       pos: { x: c.pos.x, y: c.pos.y },
@@ -136,6 +146,13 @@ function extractSnapshot(state: GameState): GameSnapshot {
     },
     hasPortalGun: state.hasPortalGun,
     portalGunPos: state.portalGunPos ? { ...state.portalGunPos } : null,
+    hasHackRemote: state.hasHackRemote,
+    hackRemotePos: state.hackRemotePos ? { ...state.hackRemotePos } : null,
+    hasInvisibility: state.hasInvisibility,
+    invisibilityPos: state.invisibilityPos
+      ? { ...state.invisibilityPos }
+      : null,
+    invisibilityState: state.invisibilityState,
     hasSpool: state.hasSpool,
     spoolPos: state.spoolPos ? { ...state.spoolPos } : null,
     cablePath: state.cablePath.map((seg) => ({
@@ -191,6 +208,32 @@ export function createGameStateFromLevel(level: LevelData): GameState {
       ? { x: cloned.portalGunPos.x, y: cloned.portalGunPos.y }
       : null;
 
+  const playerStartsOnHackRemote =
+    cloned.hackRemotePos !== null &&
+    cloned.hackRemotePos !== undefined &&
+    hasTile(cloned.tiles, cloned.hackRemotePos) &&
+    samePos(cloned.hackRemotePos, initialPlayer);
+
+  const initialHackRemotePos: GridPos | null =
+    cloned.hackRemotePos &&
+    hasTile(cloned.tiles, cloned.hackRemotePos) &&
+    !playerStartsOnHackRemote
+      ? { x: cloned.hackRemotePos.x, y: cloned.hackRemotePos.y }
+      : null;
+
+  const playerStartsOnInvisibility =
+    cloned.invisibilityPos !== null &&
+    cloned.invisibilityPos !== undefined &&
+    hasTile(cloned.tiles, cloned.invisibilityPos) &&
+    samePos(cloned.invisibilityPos, initialPlayer);
+
+  const initialInvisibilityPos: GridPos | null =
+    cloned.invisibilityPos &&
+    hasTile(cloned.tiles, cloned.invisibilityPos) &&
+    !playerStartsOnInvisibility
+      ? { x: cloned.invisibilityPos.x, y: cloned.invisibilityPos.y }
+      : null;
+
   const initialExitEmerged = isExitServerEmerged(
     cloned.exitPos,
     initialRepeaters,
@@ -215,6 +258,8 @@ export function createGameStateFromLevel(level: LevelData): GameState {
     cablePath: [],
     spoolPos: null,
     portalGunPos: initialPortalGunPos,
+    hackRemotePos: initialHackRemotePos,
+    invisibilityPos: initialInvisibilityPos,
     blockedExitPos: initialExitEmerged ? cloned.exitPos : null,
   };
 
@@ -287,6 +332,11 @@ export function createGameStateFromLevel(level: LevelData): GameState {
     portals: { orange: null, blue: null },
     hasPortalGun: playerStartsOnGun,
     portalGunPos: initialPortalGunPos,
+    hasHackRemote: playerStartsOnHackRemote,
+    hackRemotePos: initialHackRemotePos,
+    hasInvisibility: playerStartsOnInvisibility,
+    invisibilityPos: initialInvisibilityPos,
+    invisibilityState: 'NONE',
     hasSpool: true,
     spoolPos: null,
     cablePath: [],
@@ -392,6 +442,83 @@ export function placePortal(
     threatAttackSource: null,
     lastEliminatedMonster: null,
     lastEvent: 'PORTAL_PLACED',
+  };
+}
+
+/**
+ * Применяет одноразовый радиопульт взлома строго на одного монстра на клетке `target`:
+ * работает по радиоканалу без линии видимости (`getValidHackTargets`), мгновенно устраняет
+ * выбранного монстра и расходует заряд пульта (`hasHackRemote = false`).
+ * Привязывается к текущему ходу-движению без сдвига `turnCount` и откатывается через `undoGame`.
+ */
+export function useHackRemote(state: GameState, target: GridPos): GameState {
+  if (state.status !== 'PLAYING' || !state.hasHackRemote) {
+    return state;
+  }
+
+  const targetIdx = state.monsters.findIndex((m) => samePos(m.pos, target));
+  if (targetIdx < 0) {
+    return state;
+  }
+
+  const targetMonster = state.monsters[targetIdx];
+  const nextMonsters = state.monsters
+    .filter((_, idx) => idx !== targetIdx)
+    .map(cloneMonster);
+
+  return {
+    ...state,
+    monsters: nextMonsters,
+    hasHackRemote: false,
+    threatAttackSource: null,
+    lastEliminatedMonster: {
+      id: targetMonster.id,
+      pos: { x: targetMonster.pos.x, y: targetMonster.pos.y },
+      dir: targetMonster.dir,
+      kind: getMonsterKind(targetMonster),
+      turn: state.turnCount,
+    },
+    lastEvent: 'MONSTER_HACKED',
+  };
+}
+
+/**
+ * Двушаговая активация бонуса невидимости на 1 ход («ниндзя»):
+ * 1-е нажатие (`NONE -> ARMED`): включает чёрный контур вокруг игрока;
+ * 2-е нажатие/тап (`ARMED -> ACTIVE`): переводит в режим «ниндзя» (объёмная маска на кубе);
+ * повторный тап из `ACTIVE` снимает активацию до начала хода (`ACTIVE -> NONE`).
+ * После прохода (одного хода) состояние сбрасывается в `NONE`, а заряд расходуется.
+ */
+export function stepInvisibilityActivation(state: GameState): GameState {
+  if (state.status !== 'PLAYING' || !state.hasInvisibility) {
+    return state;
+  }
+
+  if (state.invisibilityState === 'NONE') {
+    return {
+      ...state,
+      invisibilityState: 'ARMED',
+      threatAttackSource: null,
+      lastEliminatedMonster: null,
+      lastEvent: 'INVISIBILITY_ARMED',
+    };
+  }
+
+  if (state.invisibilityState === 'ARMED') {
+    return {
+      ...state,
+      invisibilityState: 'ACTIVE',
+      threatAttackSource: null,
+      lastEliminatedMonster: null,
+      lastEvent: 'INVISIBILITY_ACTIVATED',
+    };
+  }
+
+  return {
+    ...state,
+    invisibilityState: 'NONE',
+    threatAttackSource: null,
+    lastEliminatedMonster: null,
   };
 }
 
@@ -538,6 +665,16 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
   let nextPortalGunPos: GridPos | null = state.portalGunPos
     ? { x: state.portalGunPos.x, y: state.portalGunPos.y }
     : null;
+  let nextHasHackRemote = state.hasHackRemote;
+  let nextHackRemotePos: GridPos | null = state.hackRemotePos
+    ? { x: state.hackRemotePos.x, y: state.hackRemotePos.y }
+    : null;
+  const isNinjaStealth = state.invisibilityState === 'ACTIVE';
+  let nextHasInvisibility = isNinjaStealth ? false : state.hasInvisibility;
+  let nextInvisibilityPos: GridPos | null = state.invisibilityPos
+    ? { x: state.invisibilityPos.x, y: state.invisibilityPos.y }
+    : null;
+  const nextInvisibilityState: InvisibilityState = 'NONE';
   const nextCablePath: CableSegment[] = state.cablePath.map((seg) => ({
     from: { x: seg.from.x, y: seg.from.y },
     to: { x: seg.to.x, y: seg.to.y },
@@ -585,6 +722,8 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
         nextPortalGunPos,
         undefined,
         blockedExitBefore,
+        nextHackRemotePos,
+        nextInvisibilityPos,
       );
 
     if (!canPush) {
@@ -630,6 +769,8 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
             nextPortalGunPos,
             pushedCrate.id,
             blockedExitBefore,
+            nextHackRemotePos,
+            nextInvisibilityPos,
           );
         if (!previewExitOccupied) {
           cratesForExitCheck = nextCrates.map((c, idx) =>
@@ -715,6 +856,26 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
       stepEvent = 'PORTAL_GUN_PICKED';
     }
 
+    if (
+      !nextHasHackRemote &&
+      nextHackRemotePos !== null &&
+      samePos(nextPlayerPos, nextHackRemotePos)
+    ) {
+      nextHasHackRemote = true;
+      nextHackRemotePos = null;
+      stepEvent = 'HACK_REMOTE_PICKED';
+    }
+
+    if (
+      !nextHasInvisibility &&
+      nextInvisibilityPos !== null &&
+      samePos(nextPlayerPos, nextInvisibilityPos)
+    ) {
+      nextHasInvisibility = true;
+      nextInvisibilityPos = null;
+      stepEvent = 'INVISIBILITY_PICKED';
+    }
+
     const monsterAtNextIdx = nextMonsters.findIndex((m) =>
       samePos(m.pos, nextPlayerPos),
     );
@@ -736,7 +897,7 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
           turn: state.turnCount + 1,
         };
         stepEvent = 'ENEMY_ELIMINATED';
-      } else {
+      } else if (!isNinjaStealth) {
         nextStatus = 'DEFEAT';
         nextDefeatReason = 'MONSTER_CAUGHT';
       }
@@ -765,6 +926,8 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
             nextPortalGunPos,
             pushedCrate.id,
             blockedExitBefore,
+            nextHackRemotePos,
+            nextInvisibilityPos,
           );
 
         if (!exitOccupied) {
@@ -820,6 +983,26 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
           nextPortalGunPos = null;
           stepEvent = 'PORTAL_GUN_PICKED';
         }
+
+        if (
+          !nextHasHackRemote &&
+          nextHackRemotePos !== null &&
+          samePos(nextPlayerPos, nextHackRemotePos)
+        ) {
+          nextHasHackRemote = true;
+          nextHackRemotePos = null;
+          stepEvent = 'HACK_REMOTE_PICKED';
+        }
+
+        if (
+          !nextHasInvisibility &&
+          nextInvisibilityPos !== null &&
+          samePos(nextPlayerPos, nextInvisibilityPos)
+        ) {
+          nextHasInvisibility = true;
+          nextInvisibilityPos = null;
+          stepEvent = 'INVISIBILITY_PICKED';
+        }
       }
     }
   }
@@ -837,6 +1020,9 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
       nextRepeaters,
       nextPortals,
       nextPortalGunPos,
+      nextHackRemotePos,
+      nextInvisibilityPos,
+      playerInvisible: isNinjaStealth,
       nextCablePath,
       nextCableJacks,
       getPairedPortalExit,
@@ -884,6 +1070,11 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
     portals: nextPortals,
     hasPortalGun: nextHasPortalGun,
     portalGunPos: nextPortalGunPos,
+    hasHackRemote: nextHasHackRemote,
+    hackRemotePos: nextHackRemotePos,
+    hasInvisibility: nextHasInvisibility,
+    invisibilityPos: nextInvisibilityPos,
+    invisibilityState: nextInvisibilityState,
     cablePath: nextCablePath,
     cableJacks: nextCableJacks,
     cableLength: nextCableLength,
@@ -930,6 +1121,13 @@ export function undoGame(state: GameState): GameState {
     },
     hasPortalGun: previous.hasPortalGun,
     portalGunPos: previous.portalGunPos ? { ...previous.portalGunPos } : null,
+    hasHackRemote: previous.hasHackRemote,
+    hackRemotePos: previous.hackRemotePos ? { ...previous.hackRemotePos } : null,
+    hasInvisibility: previous.hasInvisibility,
+    invisibilityPos: previous.invisibilityPos
+      ? { ...previous.invisibilityPos }
+      : null,
+    invisibilityState: previous.invisibilityState,
     hasSpool: previous.hasSpool,
     spoolPos: previous.spoolPos ? { ...previous.spoolPos } : null,
     cablePath: previous.cablePath.map((seg) => ({
@@ -949,13 +1147,423 @@ export function undoGame(state: GameState): GameState {
   };
 }
 
+/**
+ * Выполняет откат (вытягивание) соседнего деревянного ящика назад в направлении `direction`:
+ * игрок отступает на свободную клетку `behindPos = playerPos + vec(direction)`, а ящик с клетки
+ * `cratePos = playerPos - vec(direction)` переносится на освободившуюся `playerPos`.
+ *
+ * Инварианты безопасности:
+ * - если катушка в руках (`hasSpool === true`), шаг назад проложил бы кабель через `playerPos`,
+ *   поэтому постановка ящика на `playerPos` запрещена (ящик нельзя ставить поверх `cablePath`);
+ * - без катушки (`hasSpool === false`) клетка `playerPos` проверяется через `isCellBlockedForCrate`
+ *   (запрещены существующий `cablePath`, сброшенная `spoolPos`, выехавший `EXIT` и лежащая `Tunnel Gun`;
+ *   нажимные плиты, репитеры и заблокированный `EXIT` разрешены);
+ * - после сдвига выполняются стандартные фазы 2–4 (порталы, ход багов, проверка `EXIT`) и запись
+ *   снимка в стек `history` для полной обратимости `Undo`.
+ */
+export function pullCrate(
+  state: GameState,
+  direction: GridDirection,
+): GameState {
+  if (state.status !== 'PLAYING') {
+    return state;
+  }
+
+  // С катушкой в руках отход назад проложил бы наземный кабель через `playerPos`,
+  // что несовместимо с постановкой ящика на ту же клетку.
+  if (state.hasSpool) {
+    return state;
+  }
+
+  const vec = DIRECTION_VECTORS[direction];
+  const crateDir = oppositeDirection(direction);
+  const crateVec = DIRECTION_VECTORS[crateDir];
+  const cratePos: GridPos = {
+    x: state.playerPos.x + crateVec.x,
+    y: state.playerPos.y + crateVec.y,
+  };
+  const behindPos: GridPos = {
+    x: state.playerPos.x + vec.x,
+    y: state.playerPos.y + vec.y,
+  };
+
+  const crateToPull = findCrateAt(state.crates, cratePos);
+  if (!crateToPull) {
+    return state;
+  }
+
+  // Проверяем проходимость обоих мостиков: от ящика к игроку и от игрока к клетке отхода `behindPos`
+  if (
+    !isEdgePassable(
+      state.edges,
+      state.barriers,
+      cratePos,
+      state.playerPos,
+      state.pressurePlates,
+      state.playerPos,
+      state.crates,
+      state.monsters,
+      state.cablePath,
+    ) ||
+    !isInBounds(behindPos, state.width, state.height) ||
+    !hasTile(state.tiles, behindPos) ||
+    !isEdgePassable(
+      state.edges,
+      state.barriers,
+      state.playerPos,
+      behindPos,
+      state.pressurePlates,
+      state.playerPos,
+      state.crates,
+      state.monsters,
+      state.cablePath,
+    )
+  ) {
+    return state;
+  }
+
+  const exitEmergedBefore = isExitServerEmerged(
+    state.exitPos,
+    state.repeaters,
+    state.exitChannel,
+    state.pressurePlates,
+    state.playerPos,
+    state.crates,
+    state.monsters,
+  );
+  const blockedExitBefore: GridPos | null = exitEmergedBefore
+    ? state.exitPos
+    : null;
+
+  // Клетка отхода игрока `behindPos` должна быть свободной от стен, других ящиков, монстров и выехавшего EXIT
+  if (
+    hasWallAt(state.walls, behindPos) ||
+    hasCrateAt(state.crates, behindPos) ||
+    hasMonsterAt(state.monsters, behindPos) ||
+    samePos(behindPos, blockedExitBefore)
+  ) {
+    return state;
+  }
+
+  // Клетка `playerPos`, куда встанет ящик, обязана проходить все ограничения для ящиков (`cablePath`, `spoolPos`, `EXIT`, `Tunnel Gun`)
+  if (
+    isCellBlockedForCrate(
+      state.playerPos,
+      state.walls,
+      state.crates,
+      state.monsters,
+      state.repeaters,
+      state.spoolStands,
+      state.cablePath,
+      state.spoolPos,
+      state.portalGunPos,
+      crateToPull.id,
+      blockedExitBefore,
+      state.hackRemotePos,
+      state.invisibilityPos,
+    )
+  ) {
+    return state;
+  }
+
+  const nextCrates: CrateEntity[] = state.crates.map((c) =>
+    c.id === crateToPull.id
+      ? { id: c.id, pos: { x: state.playerPos.x, y: state.playerPos.y } }
+      : { id: c.id, pos: { x: c.pos.x, y: c.pos.y } },
+  );
+  const nextMonsters: MonsterEntity[] = state.monsters.map(cloneMonster);
+  const nextRepeaters: RepeaterNode[] = state.repeaters.map((r) => ({
+    id: r.id,
+    pos: { x: r.pos.x, y: r.pos.y },
+    isConnected: r.isConnected,
+  }));
+  let nextPortals: PortalPair = {
+    orange: state.portals.orange ? { ...state.portals.orange } : null,
+    blue: state.portals.blue ? { ...state.portals.blue } : null,
+  };
+  let nextHasPortalGun = state.hasPortalGun;
+  let nextPortalGunPos: GridPos | null = state.portalGunPos
+    ? { x: state.portalGunPos.x, y: state.portalGunPos.y }
+    : null;
+  let nextHasHackRemote = state.hasHackRemote;
+  let nextHackRemotePos: GridPos | null = state.hackRemotePos
+    ? { x: state.hackRemotePos.x, y: state.hackRemotePos.y }
+    : null;
+  const isNinjaStealth = state.invisibilityState === 'ACTIVE';
+  let nextHasInvisibility = isNinjaStealth ? false : state.hasInvisibility;
+  let nextInvisibilityPos: GridPos | null = state.invisibilityPos
+    ? { x: state.invisibilityPos.x, y: state.invisibilityPos.y }
+    : null;
+  const nextInvisibilityState: InvisibilityState = 'NONE';
+  const nextCablePath: CableSegment[] = state.cablePath.map((seg) => ({
+    from: { x: seg.from.x, y: seg.from.y },
+    to: { x: seg.to.x, y: seg.to.y },
+  }));
+  const nextCableJacks: GridPos[] = state.cableJacks.map((j) => ({
+    x: j.x,
+    y: j.y,
+  }));
+
+  const phase1PlayerPos: GridPos = { x: behindPos.x, y: behindPos.y };
+  let nextPlayerPos: GridPos = phase1PlayerPos;
+  let playerTeleported = false;
+  let stepEvent: GameStepEvent = 'PULLED_CRATE';
+
+  // Закрываем непарные порталы на клетках приземления ящика и игрока
+  nextPortals = clearUnpairedPortalAt(nextPortals, state.playerPos);
+  nextPortals = clearUnpairedPortalAt(nextPortals, nextPlayerPos);
+
+  if (
+    !nextHasPortalGun &&
+    nextPortalGunPos !== null &&
+    samePos(nextPlayerPos, nextPortalGunPos)
+  ) {
+    nextHasPortalGun = true;
+    nextPortalGunPos = null;
+    stepEvent = 'PORTAL_GUN_PICKED';
+  }
+
+  if (
+    !nextHasHackRemote &&
+    nextHackRemotePos !== null &&
+    samePos(nextPlayerPos, nextHackRemotePos)
+  ) {
+    nextHasHackRemote = true;
+    nextHackRemotePos = null;
+    stepEvent = 'HACK_REMOTE_PICKED';
+  }
+
+  if (
+    !nextHasInvisibility &&
+    nextInvisibilityPos !== null &&
+    samePos(nextPlayerPos, nextInvisibilityPos)
+  ) {
+    nextHasInvisibility = true;
+    nextInvisibilityPos = null;
+    stepEvent = 'INVISIBILITY_PICKED';
+  }
+
+  // --- Фаза 2: парные порталы для вытянутого ящика и затем для игрока ---
+  const pulledIdx = nextCrates.findIndex((c) => c.id === crateToPull.id);
+  const pulledCrate = nextCrates[pulledIdx];
+  const crateJump = getPairedPortalExit(nextPortals, pulledCrate.pos);
+  if (crateJump) {
+    const exitOccupied =
+      samePos(nextPlayerPos, crateJump.exit) ||
+      isCellBlockedForCrate(
+        crateJump.exit,
+        state.walls,
+        nextCrates,
+        nextMonsters,
+        nextRepeaters,
+        state.spoolStands,
+        nextCablePath,
+        state.spoolPos,
+        nextPortalGunPos,
+        pulledCrate.id,
+        blockedExitBefore,
+        nextHackRemotePos,
+        nextInvisibilityPos,
+      );
+    if (!exitOccupied) {
+      nextCrates[pulledIdx] = {
+        ...pulledCrate,
+        pos: { x: crateJump.exit.x, y: crateJump.exit.y },
+      };
+      nextPortals = { orange: null, blue: null };
+      stepEvent = 'TELEPORTED_CRATE';
+    }
+  }
+
+  const playerJump = getPairedPortalExit(nextPortals, nextPlayerPos);
+  if (playerJump) {
+    const exitOccupied =
+      hasWallAt(state.walls, playerJump.exit) ||
+      hasCrateAt(nextCrates, playerJump.exit) ||
+      hasMonsterAt(nextMonsters, playerJump.exit);
+    if (!exitOccupied) {
+      nextPlayerPos = { x: playerJump.exit.x, y: playerJump.exit.y };
+      playerTeleported = true;
+      nextPortals = { orange: null, blue: null };
+      stepEvent = 'TELEPORTED_PLAYER';
+
+      if (
+        !nextHasPortalGun &&
+        nextPortalGunPos !== null &&
+        samePos(nextPlayerPos, nextPortalGunPos)
+      ) {
+        nextHasPortalGun = true;
+        nextPortalGunPos = null;
+        stepEvent = 'PORTAL_GUN_PICKED';
+      }
+
+      if (
+        !nextHasHackRemote &&
+        nextHackRemotePos !== null &&
+        samePos(nextPlayerPos, nextHackRemotePos)
+      ) {
+        nextHasHackRemote = true;
+        nextHackRemotePos = null;
+        stepEvent = 'HACK_REMOTE_PICKED';
+      }
+
+      if (
+        !nextHasInvisibility &&
+        nextInvisibilityPos !== null &&
+        samePos(nextPlayerPos, nextInvisibilityPos)
+      ) {
+        nextHasInvisibility = true;
+        nextInvisibilityPos = null;
+        stepEvent = 'INVISIBILITY_PICKED';
+      }
+    }
+  }
+
+  // --- Фаза 3: ход монстров-багов и проверка аварий ---
+  const phase3 = stepMonstersPhase({
+    state,
+    prevPlayerPos: state.playerPos,
+    phase1PlayerPos,
+    nextPlayerPos,
+    playerTeleported,
+    nextCrates,
+    nextMonsters,
+    nextRepeaters,
+    nextPortals,
+    nextPortalGunPos,
+    nextHackRemotePos,
+    nextInvisibilityPos,
+    playerInvisible: isNinjaStealth,
+    nextCablePath,
+    nextCableJacks,
+    getPairedPortalExit,
+    clearUnpairedPortalAt,
+  });
+
+  const nextStatus = phase3.status;
+  const nextDefeatReason = phase3.defeatReason;
+  const nextThreatAttackSource = phase3.threatAttackSource;
+  nextPortals = phase3.portals;
+
+  // --- Фаза 4: информационный статус, если игрок налегке отступил на EXIT ---
+  if (
+    nextStatus === 'PLAYING' &&
+    state.exitPos !== null &&
+    samePos(nextPlayerPos, state.exitPos)
+  ) {
+    if (!areAllRepeatersConnected(nextRepeaters)) {
+      stepEvent = 'EXIT_LOCKED_REPEATERS';
+    } else if (
+      !isExitChannelSatisfied(
+        state.exitChannel,
+        state.pressurePlates,
+        nextPlayerPos,
+        nextCrates,
+        nextMonsters,
+      )
+    ) {
+      stepEvent = 'EXIT_LOCKED_CHANNEL';
+    } else {
+      stepEvent = 'EXIT_WITHOUT_SPOOL';
+    }
+  }
+
+  const snapshot = extractSnapshot(state);
+
+  return {
+    ...state,
+    playerPos: nextPlayerPos,
+    crates: nextCrates,
+    monsters: nextMonsters,
+    repeaters: nextRepeaters,
+    portals: nextPortals,
+    hasPortalGun: nextHasPortalGun,
+    portalGunPos: nextPortalGunPos,
+    hasHackRemote: nextHasHackRemote,
+    hackRemotePos: nextHackRemotePos,
+    hasInvisibility: nextHasInvisibility,
+    invisibilityPos: nextInvisibilityPos,
+    invisibilityState: nextInvisibilityState,
+    cablePath: nextCablePath,
+    cableJacks: nextCableJacks,
+    status: nextStatus,
+    defeatReason: nextDefeatReason,
+    threatAttackSource: nextThreatAttackSource,
+    lastEliminatedMonster: null,
+    turnCount: state.turnCount + 1,
+    lastEvent: stepEvent,
+    history: [...state.history, snapshot],
+  };
+}
+
+/**
+ * Возвращает список всех доступных перемещений соседних с игроком деревянных ящиков
+ * (толчок вперёд `PUSH` и откат назад `PULL`) с гарантированно уникальными координатами
+ * `arrowPos` (расстояние `2` для `PUSH` и `1` для `PULL`), проверенными через реальное ядро.
+ */
+export function getAvailableCrateMoves(state: GameState): CrateMoveOption[] {
+  if (state.status !== 'PLAYING' || state.crates.length === 0) {
+    return [];
+  }
+
+  const options: CrateMoveOption[] = [];
+
+  for (const dir of ALL_DIRECTIONS) {
+    const vec = DIRECTION_VECTORS[dir];
+    const adjPos: GridPos = {
+      x: state.playerPos.x + vec.x,
+      y: state.playerPos.y + vec.y,
+    };
+    const crate = findCrateAt(state.crates, adjPos);
+    if (!crate) continue;
+
+    // 1. Толчок ящика вперёд по `dir`
+    if (movePlayer(state, dir) !== state) {
+      options.push({
+        kind: 'PUSH',
+        crateId: crate.id,
+        cratePos: crate.pos,
+        direction: dir,
+        arrowPos: {
+          x: adjPos.x + vec.x,
+          y: adjPos.y + vec.y,
+        },
+      });
+    }
+
+    // 2. Вытягивание ящика назад в сторону `pullDir = oppositeDirection(dir)`
+    const pullDir = oppositeDirection(dir);
+    if (pullCrate(state, pullDir) !== state) {
+      const pullVec = DIRECTION_VECTORS[pullDir];
+      options.push({
+        kind: 'PULL',
+        crateId: crate.id,
+        cratePos: crate.pos,
+        direction: pullDir,
+        arrowPos: {
+          x: state.playerPos.x + pullVec.x,
+          y: state.playerPos.y + pullVec.y,
+        },
+      });
+    }
+  }
+
+  return options;
+}
+
 /** Единая редьюсерная точка входа для всех игровых команд режима `PLAY`. */
 export function applyGameAction(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'MOVE':
       return movePlayer(state, action.direction);
+    case 'PULL_CRATE':
+      return pullCrate(state, action.direction);
     case 'PLACE_PORTAL':
       return placePortal(state, action.color, action.target);
+    case 'USE_HACK_REMOTE':
+      return useHackRemote(state, action.target);
+    case 'STEP_INVISIBILITY':
+      return stepInvisibilityActivation(state);
     case 'TOGGLE_SPOOL':
       return toggleSpool(state);
     case 'UNDO':

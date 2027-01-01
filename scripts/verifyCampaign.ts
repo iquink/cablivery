@@ -21,6 +21,7 @@ import {
   CampaignLevelEntry,
   DEFAULT_MAX_UNDOS,
   MAX_GRID_SIZE,
+  applyEditorEdgeToggle,
   applyEditorTileTap,
   applyEditorTileTapWithShift,
   areAllRepeatersConnected,
@@ -35,10 +36,13 @@ import {
   encodeLevel,
   encodeUtf8ToBase64,
   findHunterDetectionPath,
+  getAvailableCrateMoves,
   getCampaignStageAccess,
   getCampaignUnlockSummary,
+  getEdgeState,
   getMonsterKind,
   getRemainingUndos,
+  getValidHackTargets,
   getValidPortalTargets,
   getVisibleCampaignStages,
   getVisibleHunterTrail,
@@ -51,6 +55,7 @@ import {
   movePlayer,
   normalizeLevelWithExpansionMargin,
   placePortal,
+  pullCrate,
   removeEntitiesAt,
   resizeLevelGrid,
   resizeLevelGridSafe,
@@ -59,8 +64,10 @@ import {
   sanitizeLevelData,
   setLevelMaxUndos,
   setLevelUnlimitedUndos,
+  stepInvisibilityActivation,
   toggleSpool,
   undoGame,
+  useHackRemote,
   validateLevelForPlay,
 } from '../src/core';
 import {
@@ -491,7 +498,7 @@ const STAGE_EXPECTATIONS: Readonly<Record<CampaignStageId, StageExpectation>> = 
     requiresCableJacks: true,
   },
   'campaign-23': {
-    maxSolveNodes: 500_000,
+    maxSolveNodes: 3_000_000,
     ablations: [
       {
         name: 'без ящика С1 (crate@(1,0) удалён)',
@@ -3955,6 +3962,236 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       crateBlockedOnSpoolOnlyOk &&
       sentryOnSpoolOk,
       'сброшенная катушка не скрывает игрока от HUNTER/SENTRY и не блокирует погоню/PATROL (CABLE_CUT, ALERT->ATTACK, запрет ящика и Undo OK)',
+    );
+  }
+
+  // 34) Новый порядок переключения мостика в редакторе `EDIT`:
+  //     BRIDGE -> NONE (пропасть на 1-й тап) -> BARRIER A -> BARRIER B -> BARRIER C -> BRIDGE,
+  //     инвариант `barriers ⊆ edges`, кодек `v: 2` и валидация.
+  {
+    const a: GridPos = { x: 0, y: 0 };
+    const b: GridPos = { x: 1, y: 0 };
+    const e0 = buildRectTestLevel(3, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 2, y: 1 },
+    });
+    const e1 = applyEditorEdgeToggle(e0, a, b); // BRIDGE -> NONE (1-й тап ставит пропасть)
+    const e2 = applyEditorEdgeToggle(e1, a, b); // NONE -> BARRIER A
+    const e3 = applyEditorEdgeToggle(e2, a, b); // BARRIER A -> BARRIER B
+    const e4 = applyEditorEdgeToggle(e3, a, b); // BARRIER B -> BARRIER C
+    const e5 = applyEditorEdgeToggle(e4, a, b); // BARRIER C -> BRIDGE
+    const keyAB = makeEdgeKey(a, b);
+    const decodedE2 = decodeLevel(encodeLevel(e2, 'edge-a')).data;
+
+    const edgeOrderOk =
+      getEdgeState(e0.edges, e0.barriers, a, b).kind === 'BRIDGE' &&
+      getEdgeState(e1.edges, e1.barriers, a, b).kind === 'NONE' &&
+      !e1.edges.includes(keyAB) &&
+      getEdgeState(e2.edges, e2.barriers, a, b).kind === 'BARRIER' &&
+      (getEdgeState(e2.edges, e2.barriers, a, b) as { kind: 'BARRIER'; channel: string }).channel === 'A' &&
+      e2.edges.includes(keyAB) &&
+      (getEdgeState(e3.edges, e3.barriers, a, b) as { kind: 'BARRIER'; channel: string }).channel === 'B' &&
+      (getEdgeState(e4.edges, e4.barriers, a, b) as { kind: 'BARRIER'; channel: string }).channel === 'C' &&
+      getEdgeState(e5.edges, e5.barriers, a, b).kind === 'BRIDGE' &&
+      e5.barriers.length === 0 &&
+      validateLevelForPlay(e1).valid &&
+      validateLevelForPlay(decodedE2).valid &&
+      getEdgeState(decodedE2.edges, decodedE2.barriers, a, b).kind === 'BARRIER';
+
+    check(
+      edgeOrderOk,
+      'очередь переключения мостика в EDIT: BRIDGE -> NONE (1-й тап) -> A -> B -> C -> BRIDGE, инвариант barriers⊆edges и кодек OK',
+    );
+  }
+
+  // 35) Ящики: двустороннее движение (PUSH вперёд + PULL назад по стрелке),
+  //     согласование с `cablePath`, `spoolPos`, кнопками и полная обратимость `Undo`.
+  {
+    const cratePullLvl = buildRectTestLevel(5, 2, {
+      playerStart: { x: 1, y: 0 },
+      exitPos: { x: 4, y: 1 },
+      crates: [{ id: 'c-pull', pos: { x: 2, y: 0 } }],
+      pressurePlates: [{ pos: { x: 1, y: 0 }, channel: 'A' }],
+    });
+    const cp0 = createGameStateFromLevel(cratePullLvl);
+    // С катушкой в руках тянуть ящик назад нельзя (шаг назад проложил бы кабель под ящик)
+    const pullWithSpoolBlocked = pullCrate(cp0, 'UP_LEFT');
+    const optsWithSpool = getAvailableCrateMoves(cp0);
+    // Сброс катушки прямо на (1,0): на клетку со сброшенной катушкой ящик ставить тоже нельзя
+    const cpDropOnCell = toggleSpool(cp0);
+    const pullOntoSpoolBlocked = pullCrate(cpDropOnCell, 'UP_LEFT');
+
+    // Прокладываем 1 м вниз (1,0)->(1,1), бросаем катушку на (1,1), идём на чистую (2,1)->(3,1)->(3,0)
+    // и тянем ящик (2,0) назад вправо на (3,0), отходя на (4,0), затем откатываем Undo!
+    let cp = movePlayer(cp0, 'DOWN_LEFT'); // (1,1), cable (1,0)-(1,1)
+    cp = toggleSpool(cp); // катушка на (1,1)
+    cp = movePlayer(cp, 'DOWN_RIGHT'); // (2,1)
+    cp = movePlayer(cp, 'DOWN_RIGHT'); // (3,1)
+    cp = movePlayer(cp, 'UP_RIGHT'); // (3,0) — чистая клетка справа от ящика (2,0), за спиной свободная (4,0)
+    const optsClean = getAvailableCrateMoves(cp);
+    const cpPulled = pullCrate(cp, 'DOWN_RIGHT'); // игрок (3,0)->(4,0), ящик (2,0)->(3,0)
+    const cpUndoPull = undoGame(cpPulled);
+
+    // А на клетку (1,0) с уже проложенным кабелем тянуть ящик (2,0) назад (игрок (1,0)->(0,0)) запрещено!
+    let cpCable = movePlayer(cp0, 'DOWN_LEFT'); // (1,1), cable on (1,0)-(1,1)
+    cpCable = toggleSpool(cpCable);
+    cpCable = movePlayer(cpCable, 'UP_RIGHT'); // (1,0) поверх своего кабеля, слева свободная (0,0), справа ящик (2,0)
+    const pullOntoCableBlocked = pullCrate(cpCable, 'UP_LEFT');
+
+    const cratePushPullOk =
+      pullWithSpoolBlocked === cp0 &&
+      optsWithSpool.length === 1 &&
+      optsWithSpool[0].kind === 'PUSH' &&
+      samePos(optsWithSpool[0].arrowPos, { x: 3, y: 0 }) &&
+      pullOntoSpoolBlocked === cpDropOnCell &&
+      pullOntoCableBlocked === cpCable &&
+      // На (1,0) лежит кабель, поэтому PUSH влево на (1,0) заблокирован, а PULL вправо на (4,0) доступен
+      !optsClean.some((o) => o.kind === 'PUSH' && samePos(o.arrowPos, { x: 1, y: 0 })) &&
+      optsClean.some((o) => o.kind === 'PULL' && samePos(o.arrowPos, { x: 4, y: 0 })) &&
+      cpPulled !== cp &&
+      cpPulled.lastEvent === 'PULLED_CRATE' &&
+      samePos(cpPulled.playerPos, { x: 4, y: 0 }) &&
+      samePos(cpPulled.crates[0].pos, { x: 3, y: 0 }) &&
+      stateKey(cpUndoPull) === stateKey(cp);
+
+    check(
+      cratePushPullOk,
+      'ящики: движение вперёд и назад по стрелкам, запрет на cablePath/spoolPos/с катушкой и чистый Undo OK',
+    );
+  }
+
+  // 36) Одноразовый радиопульт взлома монстров (`HACK_REMOTE`):
+  //     работает только после подбора, по радиоканалу сквозь стены/пропасти, строго на 1 монстра,
+  //     кодируется в `CABLIVERY:...` v2 (`hr`), работает в редакторе и откатывается через `Undo`.
+  {
+    const hackLvl = buildRectTestLevel(5, 3, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 4, y: 2 },
+      hackRemotePos: { x: 1, y: 0 },
+      walls: [
+        { x: 2, y: 0 },
+        { x: 2, y: 1 },
+        { x: 2, y: 2 },
+      ],
+      monsters: [
+        { id: 'hm-1', pos: { x: 4, y: 0 }, dir: 'UP_LEFT' },
+        { id: 'hm-2', pos: { x: 4, y: 1 }, dir: 'UP_LEFT', kind: 'SENTRY' },
+      ],
+    });
+    const decodedHack = decodeLevel(encodeLevel(hackLvl, 'hack-test')).data;
+    const h0 = createGameStateFromLevel(decodedHack);
+    // До подбора взлом недоступен
+    const hackBeforePickup = useHackRemote(h0, { x: 4, y: 0 });
+    const h1 = movePlayer(h0, 'DOWN_RIGHT'); // подбор радиопульта на (1,0)
+    const radioTargets = getValidHackTargets(h1);
+    const firstTargetPos = radioTargets[0]?.pos ?? { x: 4, y: 0 };
+    const h2 = useHackRemote(h1, firstTargetPos); // взлом сквозь сплошную стену x=2!
+    // Второй выстрел невозможен — пульт строго одноразовый
+    const secondTargetPos = h2.monsters[0]?.pos ?? { x: 4, y: 1 };
+    const h3SecondBlocked = useHackRemote(h2, secondTargetPos);
+    // Undo откатывает ход подбора+взлома, полностью возвращая обоих монстров и пульт на пол
+    const hUndo = undoGame(h2);
+
+    // Проверка редактора: отказ без плитки, постановка на плитку и снятие HACK_REMOTE
+    const ed0 = createBlankLevel(5, 5);
+    const edNoTileHr = applyEditorTileTap(ed0, 'HACK_REMOTE', { x: 2, y: 2 });
+    const edTiled = applyEditorTileTap(ed0, 'TILE', { x: 2, y: 2 });
+    const edWithHr = applyEditorTileTap(edTiled, 'HACK_REMOTE', { x: 2, y: 2 });
+    const edRemovedHr = applyEditorTileTap(edWithHr, 'HACK_REMOTE', { x: 2, y: 2 });
+
+    const hackRemoteOk =
+      samePos(decodedHack.hackRemotePos ?? null, { x: 1, y: 0 }) &&
+      !h0.hasHackRemote &&
+      getValidHackTargets(h0).length === 0 &&
+      hackBeforePickup === h0 &&
+      h1.hasHackRemote &&
+      h1.hackRemotePos === null &&
+      h1.lastEvent === 'HACK_REMOTE_PICKED' &&
+      radioTargets.length === 2 &&
+      !h2.hasHackRemote &&
+      h2.monsters.length === 1 &&
+      h2.lastEvent === 'MONSTER_HACKED' &&
+      h2.lastEliminatedMonster !== null &&
+      h3SecondBlocked === h2 &&
+      hUndo.monsters.length === 2 &&
+      !hUndo.hasHackRemote &&
+      samePos(hUndo.hackRemotePos, { x: 1, y: 0 }) &&
+      stateKey(hUndo) === stateKey(h0) &&
+      edNoTileHr === ed0 &&
+      samePos(edWithHr.hackRemotePos ?? null, { x: 2, y: 2 }) &&
+      edRemovedHr.hackRemotePos === null;
+
+    check(
+      hackRemoteOk,
+      'одноразовый радиопульт взлома (подбор, радиоканал сквозь стены, 1 цель, кодек v2, редактор и Undo) OK',
+    );
+  }
+
+  // 37) Бонус невидимости на 1 ход («ниндзя», `INVISIBILITY`):
+  //     подбор, двушаговая активация (`NONE -> ARMED -> ACTIVE`), проход мимо SENTRY/PATROL с кабелем
+  //     без MONSTER_CAUGHT/CABLE_CUT, сброс после 1 хода, кодек v2 (`inv`), редактор и Undo.
+  {
+    const ninjaLvl = buildRectTestLevel(5, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 4, y: 0 },
+      invisibilityPos: { x: 1, y: 0 },
+      monsters: [
+        { id: 'nj-sentry', pos: { x: 2, y: 1 }, dir: 'UP_RIGHT', kind: 'SENTRY' },
+        { id: 'nj-patrol', pos: { x: 3, y: 1 }, dir: 'UP_RIGHT' },
+      ],
+    });
+    const decodedNinja = decodeLevel(encodeLevel(ninjaLvl, 'ninja-test')).data;
+    const n0 = createGameStateFromLevel(decodedNinja);
+    // До подбора активация не работает
+    const nPreAct = stepInvisibilityActivation(n0);
+    // Ход 1: подбор бонуса на (1,0)
+    const n1 = movePlayer(n0, 'DOWN_RIGHT');
+    // 1-й тап -> ARMED (чёрный контур вокруг игрока), 2-й тап -> ACTIVE (режим ниндзя)
+    const nArmed = stepInvisibilityActivation(n1);
+    const nActive = stepInvisibilityActivation(nArmed);
+    // Ход 2 в режиме ниндзя: шаг на (2,0) прямо под прицелом SENTRY@(2,1) с укладкой кабеля ->
+    // без MONSTER_CAUGHT и без CABLE_CUT, а бонус сбрасывается после хода!
+    const nPassed = movePlayer(nActive, 'DOWN_RIGHT');
+    const nUndo = undoGame(nPassed);
+
+    // Если без активации шагнуть на (2,0) — SENTRY@(2,1) немедленно атакует (DEFEAT)
+    const nNoNinjaDefeat = movePlayer(n1, 'DOWN_RIGHT');
+
+    // Проверка редактора: отказ без плитки, постановка на плитку и снятие INVISIBILITY
+    const ed0 = createBlankLevel(5, 5);
+    const edNoTileInv = applyEditorTileTap(ed0, 'INVISIBILITY', { x: 3, y: 3 });
+    const edTiled = applyEditorTileTap(ed0, 'TILE', { x: 3, y: 3 });
+    const edWithInv = applyEditorTileTap(edTiled, 'INVISIBILITY', { x: 3, y: 3 });
+    const edRemovedInv = applyEditorTileTap(edWithInv, 'INVISIBILITY', { x: 3, y: 3 });
+
+    const ninjaOk =
+      samePos(decodedNinja.invisibilityPos ?? null, { x: 1, y: 0 }) &&
+      !n0.hasInvisibility &&
+      nPreAct === n0 &&
+      n1.hasInvisibility &&
+      n1.invisibilityPos === null &&
+      n1.invisibilityState === 'NONE' &&
+      n1.lastEvent === 'INVISIBILITY_PICKED' &&
+      nArmed.invisibilityState === 'ARMED' &&
+      nArmed.lastEvent === 'INVISIBILITY_ARMED' &&
+      nActive.invisibilityState === 'ACTIVE' &&
+      nActive.lastEvent === 'INVISIBILITY_ACTIVATED' &&
+      nPassed.status === 'PLAYING' &&
+      samePos(nPassed.playerPos, { x: 2, y: 0 }) &&
+      !nPassed.hasInvisibility &&
+      nPassed.invisibilityState === 'NONE' &&
+      nNoNinjaDefeat.status === 'DEFEAT' &&
+      nNoNinjaDefeat.defeatReason === 'MONSTER_CAUGHT' &&
+      nUndo.hasInvisibility &&
+      nUndo.invisibilityState === 'ACTIVE' &&
+      stateKey(nUndo) === stateKey(nActive) &&
+      edNoTileInv === ed0 &&
+      samePos(edWithInv.invisibilityPos ?? null, { x: 3, y: 3 }) &&
+      edRemovedInv.invisibilityPos === null;
+
+    check(
+      ninjaOk,
+      'бонус невидимости на 1 ход «ниндзя» (подбор, ARMED->ACTIVE, проход мимо врагов без CABLE_CUT, сброс, кодек v2 и Undo) OK',
     );
   }
 

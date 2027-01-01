@@ -3,11 +3,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 /** Ключ хранения просмотренных экранов онбординга в `AsyncStorage`. */
 export const ONBOARDING_STORAGE_KEY = '@cablivery_onboarding_v1';
 
-export type OnboardingTipKind = 'SWIPE' | 'CAMERA' | 'SPOOL' | 'PORTAL_GUN';
+export type OnboardingTipKind =
+  | 'SWIPE'
+  | 'EXIT_SERVER'
+  | 'CAMERA'
+  | 'SPOOL'
+  | 'CRATE'
+  | 'PORTAL_GUN'
+  | 'NINJA';
 
 /**
  * Единая переиспользуемая константа скорости анимаций всех подсказок и мини-плееров
- * (`< 1` — медленнее базовой скорости; применяется в `SWIPE`, `CAMERA`, `SPOOL`, `PORTAL_GUN`
+ * (`< 1` — медленнее базовой скорости; применяется во всех сценах онбординга
  * и пульсации стрелок первого хода на поле).
  */
 export const ONBOARDING_ANIMATION_SPEED = 0.6;
@@ -15,9 +22,12 @@ export const ONBOARDING_ANIMATION_SPEED = 0.6;
 /** Базовые длительности одного цикла сцен мини-плеера (мс при скорости `1.0`). */
 export const ONBOARDING_BASE_LOOP_MS: Readonly<Record<OnboardingTipKind, number>> = {
   SWIPE: 4000,
+  EXIT_SERVER: 3800,
   CAMERA: 3800,
   SPOOL: 6400,
+  CRATE: 5600,
   PORTAL_GUN: 4400,
+  NINJA: 5600,
 };
 
 /** Итоговая длительность одного цикла сцены с учётом `ONBOARDING_ANIMATION_SPEED`. */
@@ -28,23 +38,32 @@ export function getOnboardingLoopDurationMs(kind: OnboardingTipKind): number {
 /** Фиксированный порядок сцен в карусели «Как играть» (кнопка `?`). */
 export const ONBOARDING_CAROUSEL_ORDER: readonly OnboardingTipKind[] = [
   'SWIPE',
+  'EXIT_SERVER',
   'CAMERA',
   'SPOOL',
+  'CRATE',
   'PORTAL_GUN',
+  'NINJA',
 ];
 
 export interface OnboardingState {
   readonly seenSwipe: boolean;
+  readonly seenExitServer: boolean;
   readonly seenCamera: boolean;
   readonly seenSpool: boolean;
+  readonly seenCrate: boolean;
   readonly seenPortalGun: boolean;
+  readonly seenNinja: boolean;
 }
 
 export const DEFAULT_ONBOARDING_STATE: OnboardingState = {
   seenSwipe: false,
+  seenExitServer: false,
   seenCamera: false,
   seenSpool: false,
+  seenCrate: false,
   seenPortalGun: false,
+  seenNinja: false,
 };
 
 let onboardingQueue: Promise<unknown> = Promise.resolve();
@@ -65,9 +84,12 @@ function sanitizeOnboardingState(raw: unknown): OnboardingState {
   const obj = raw as Record<string, unknown>;
   return {
     seenSwipe: Boolean(obj.seenSwipe),
+    seenExitServer: Boolean(obj.seenExitServer),
     seenCamera: Boolean(obj.seenCamera),
     seenSpool: Boolean(obj.seenSpool),
+    seenCrate: Boolean(obj.seenCrate),
     seenPortalGun: Boolean(obj.seenPortalGun),
+    seenNinja: Boolean(obj.seenNinja),
   };
 }
 
@@ -94,12 +116,18 @@ export function withOnboardingSeen(
   switch (kind) {
     case 'SWIPE':
       return state.seenSwipe ? state : { ...state, seenSwipe: true };
+    case 'EXIT_SERVER':
+      return state.seenExitServer ? state : { ...state, seenExitServer: true };
     case 'CAMERA':
       return state.seenCamera ? state : { ...state, seenCamera: true };
     case 'SPOOL':
       return state.seenSpool ? state : { ...state, seenSpool: true };
+    case 'CRATE':
+      return state.seenCrate ? state : { ...state, seenCrate: true };
     case 'PORTAL_GUN':
       return state.seenPortalGun ? state : { ...state, seenPortalGun: true };
+    case 'NINJA':
+      return state.seenNinja ? state : { ...state, seenNinja: true };
   }
 }
 
@@ -111,12 +139,18 @@ export function isOnboardingSeen(
   switch (kind) {
     case 'SWIPE':
       return state.seenSwipe;
+    case 'EXIT_SERVER':
+      return state.seenExitServer;
     case 'CAMERA':
       return state.seenCamera;
     case 'SPOOL':
       return state.seenSpool;
+    case 'CRATE':
+      return state.seenCrate;
     case 'PORTAL_GUN':
       return state.seenPortalGun;
+    case 'NINJA':
+      return state.seenNinja;
   }
 }
 
