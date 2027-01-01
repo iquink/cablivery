@@ -689,7 +689,8 @@ export interface MonsterNavContext {
   readonly crates: readonly CrateEntity[];
   readonly monsters: readonly MonsterEntity[];
   readonly cablePath: readonly CableSegment[];
-  readonly spoolPos: GridPos | null;
+  /** Координата сброшенной катушки (для совместимости контекста; катушка не блокирует шаг/обзор багов, наезд даёт `CABLE_CUT`). */
+  readonly spoolPos?: GridPos | null;
   /** Клетка с неподобранной `Tunnel Gun` (пока не подобрана — непроходимое препятствие для багов). */
   readonly portalGunPos?: GridPos | null;
   /** Клетка разблокированного (выехавшего) сервера `EXIT` (`null`, пока сервер скрыт под полом). */
@@ -699,9 +700,10 @@ export interface MonsterNavContext {
 /**
  * Единая проверка проходимости одного шага монстра-бага `from -> to`:
  * учитывает границы поля, наличие плитки, проходимость мостика/барьера, стены,
- * ящики, сброшенную катушку, неподобранную `Tunnel Gun`, выехавший сервер `EXIT`
+ * ящики, неподобранную `Tunnel Gun`, выехавший сервер `EXIT`
  * и других монстров (исключая самого монстра `selfMonsterIndex`).
- * Наземный кабель НЕ блокирует шаг — наезд на кабель обрабатывается как `CABLE_CUT`.
+ * Наземный кабель и сброшенная катушка НЕ блокируют шаг и линию слежки —
+ * наезд на кабель, муфту или катушку обрабатывается в Фазе 3 как `CABLE_CUT`.
  */
 export function canMonsterStepTo(
   from: GridPos,
@@ -728,7 +730,6 @@ export function canMonsterStepTo(
     return false;
   }
   if (
-    samePos(ctx.spoolPos, to) ||
     samePos(ctx.portalGunPos, to) ||
     samePos(ctx.blockedExitPos, to) ||
     hasWallAt(ctx.walls, to) ||

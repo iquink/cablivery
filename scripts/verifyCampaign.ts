@@ -3241,10 +3241,10 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
   // 28. Лимит отмен ходов (unlimitedUndos / maxUndos): движок, кодек v2, редактор, 0 отмен и сброс при RESTART
   {
-    const limitedLvl = buildRectTestLevel(4, 2, {
+    const limitedLvl = buildRectTestLevel(4, 3, {
       playerStart: { x: 0, y: 0 },
-      exitPos: { x: 3, y: 1 },
-      monsters: [{ id: 'm-undo', pos: { x: 0, y: 1 }, dir: 'UP_RIGHT' }],
+      exitPos: { x: 3, y: 2 },
+      monsters: [{ id: 'm-undo', pos: { x: 1, y: 1 }, dir: 'UP_RIGHT' }],
       unlimitedUndos: false,
       maxUndos: 2,
     });
@@ -3287,15 +3287,15 @@ export function verifyEngineMechanicsAndUndo(): boolean {
         maxUndos: -1,
       }).reasonCode === 'INVALID_MAX_UNDOS';
 
-    // Раунд с maxUndos=2: 1-й ход ведёт в DEFEAT (CABLE_CUT), откат #1 возвращает в игру,
-    // делаем сброс катушки до первого движения + 2 хода вперёд (undosUsed не сбрасывается!),
+    // Раунд с maxUndos=2: 1-й ход ведёт в DEFEAT (MONSTER_CAUGHT), откат #1 возвращает в игру,
+    // делаем сброс катушки на безопасной колонке x=0 до первого движения + 2 хода вперёд (undosUsed не сбрасывается!),
     // откат #2 исчерпывает лимит, попытка #3 на move-якоре блокируется, а RESTART сбрасывает undosUsed в 0.
     const u0 = createGameStateFromLevel(decodedLimited);
-    const uDefeat = movePlayer(u0, 'DOWN_RIGHT'); // кабель на (0,0)-(1,0), баг с (0,1) шагает на (0,0) -> CABLE_CUT
+    const uDefeat = movePlayer(u0, 'DOWN_RIGHT'); // игрок (0,0)->(1,0), баг с (1,1) шагает на (1,0) -> MONSTER_CAUGHT
     const uAfter1 = undoGame(uDefeat); // откат #1 (осталось 1)
-    const uDrop = toggleSpool(uAfter1); // сбрасываем катушку на turn=0 — undosUsed остаётся 1!
-    const uStep1 = movePlayer(uDrop, 'DOWN_RIGHT'); // Ход 1
-    const uStep2 = movePlayer(uStep1, 'DOWN_RIGHT'); // Ход 2
+    const uDrop = toggleSpool(uAfter1); // сбрасываем катушку на (0,0) при turn=0 — undosUsed остаётся 1!
+    const uStep1 = movePlayer(uDrop, 'DOWN_LEFT'); // Ход 1: (0,0)->(0,1)
+    const uStep2 = movePlayer(uStep1, 'DOWN_LEFT'); // Ход 2: (0,1)->(0,2)
     const uAfter2 = undoGame(uStep2); // откат #2 (осталось 0, turnCount=1)
     const uBlocked3 = undoGame(uAfter2); // откат #3 (move-якорь) запрещён, несмотря на непустую history
     const uRestarted = createGameStateFromLevel(decodedLimited);
@@ -3747,6 +3747,193 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     check(
       preMoveOk && threeTurnOk && integrityOk && namingOk,
       'turn-anchored Undo (без шага до первого MOVE), maxUndos, целостность состояния и нейминг «Патруль / Охотник / Сторож» OK',
+    );
+  }
+
+  // 33) Сброшенная катушка не работает как «щит невидимости» от HUNTER/SENTRY/PATROL:
+  //     в погоне HUNTER продолжает преследование через/на клетку катушки и вызывает CABLE_CUT,
+  //     спокойный HUNTER/SENTRY видит игрока на катушке и сквозь неё, PATROL режет катушку,
+  //     запрет толкать ящик на катушку без кабеля сохранён, а Undo чисто откатывает все ветки.
+  {
+    // 33a. Погоня до клетки со сброшенной катушкой (1,0):
+    //      игрок сбрасывает катушку на (1,0), уходит на (2,0) -> активирует HUNTER@(4,0) UP_LEFT,
+    //      возвращается на катушку (1,0) и уходит на (0,0) -> HUNTER на (2,0) НЕ останавливается и НЕ теряет след,
+    //      а на следующем шаге наезжает на катушку (1,0) -> DEFEAT / CABLE_CUT (+ чистый Undo).
+    const chaseSpoolLvl = buildRectTestLevel(5, 2, {
+      playerStart: { x: 1, y: 0 },
+      exitPos: { x: 4, y: 1 },
+      monsters: [{ id: 'h-sp', pos: { x: 4, y: 0 }, dir: 'UP_LEFT', kind: 'HUNTER' }],
+    });
+    const cs0 = toggleSpool(createGameStateFromLevel(chaseSpoolLvl)); // катушка на (1,0), cablePath=[]
+    const cs1 = movePlayer(cs0, 'DOWN_RIGHT'); // игрок (2,0), HUNTER@(4,0) активируется (trail=[(3,0),(2,0)])
+    const cs2 = movePlayer(cs1, 'UP_LEFT'); // игрок вернулся на катушку (1,0), HUNTER@(3,0), trail=[(2,0),(1,0)]
+    const cs2VisibleTrail = getVisibleHunterTrail(
+      cs2.monsters[0].pos,
+      cs2.monsters[0].chaseTrail,
+      0,
+      {
+        width: cs2.width,
+        height: cs2.height,
+        tiles: cs2.tiles,
+        edges: cs2.edges,
+        barriers: cs2.barriers,
+        walls: cs2.walls,
+        pressurePlates: cs2.pressurePlates,
+        playerPos: cs2.playerPos,
+        crates: cs2.crates,
+        monsters: cs2.monsters,
+        cablePath: cs2.cablePath,
+        spoolPos: cs2.spoolPos,
+        portalGunPos: cs2.portalGunPos,
+        blockedExitPos: cs2.exitPos,
+      },
+    );
+    const cs3 = movePlayer(cs2, 'UP_LEFT'); // игрок (0,0), HUNTER@(2,0) — НЕ замирает перед катушкой (1,0)!
+    const cs4Cut = movePlayer(cs3, 'DOWN_LEFT'); // игрок (0,1), HUNTER@(2,0)->(1,0) на катушку -> CABLE_CUT!
+    const cs4Undo = undoGame(cs4Cut);
+    const chaseSpoolCutOk =
+      samePos(cs2.spoolPos, { x: 1, y: 0 }) &&
+      cs2VisibleTrail.length === 3 &&
+      samePos(cs2VisibleTrail[2], { x: 1, y: 0 }) &&
+      cs3.status === 'PLAYING' &&
+      samePos(cs3.monsters[0].pos, { x: 2, y: 0 }) &&
+      Boolean(cs3.monsters[0].isAlerted) &&
+      (cs3.monsters[0].chaseTrail?.length ?? 0) === 2 &&
+      samePos(cs3.monsters[0].chaseTrail?.[0] ?? null, { x: 1, y: 0 }) &&
+      cs4Cut.status === 'DEFEAT' &&
+      cs4Cut.defeatReason === 'CABLE_CUT' &&
+      samePos(cs4Cut.monsters[0].pos, { x: 1, y: 0 }) &&
+      cs4Undo.status === 'PLAYING' &&
+      cs4Undo.defeatReason === null &&
+      stateKey(cs4Undo) === stateKey(cs3);
+
+    // 33b. Ветка «забрать катушку на (1,0) в погоне и уйти вбок на (1,1)»:
+    //      HUNTER на (3,0) продолжает погоню, на следующий ход шагает на (2,0), затем на (1,0) и рвёт проложенный кабель -> CABLE_CUT!
+    const cs2Pick = toggleSpool(cs2);
+    const cs3Side = movePlayer(cs2Pick, 'DOWN_LEFT'); // игрок (1,0)->(1,1) с кабелем, HUNTER@(3,0)->(2,0)
+    const cs4SideCut = movePlayer(cs3Side, 'UP_LEFT'); // игрок (0,1), HUNTER@(2,0)->(1,0) -> CABLE_CUT!
+    const cs4SideUndo = undoGame(cs4SideCut);
+    const chasePickupSideCutOk =
+      cs2Pick.hasSpool &&
+      cs2Pick.spoolPos === null &&
+      cs3Side.status === 'PLAYING' &&
+      Boolean(cs3Side.monsters[0].isAlerted) &&
+      samePos(cs3Side.monsters[0].pos, { x: 2, y: 0 }) &&
+      cs4SideCut.status === 'DEFEAT' &&
+      cs4SideCut.defeatReason === 'CABLE_CUT' &&
+      samePos(cs4SideCut.monsters[0].pos, { x: 1, y: 0 }) &&
+      stateKey(cs4SideUndo) === stateKey(cs3Side);
+
+    // 33c. Спокойный HUNTER и SENTRY видят игрока в упор на клетке с катушкой (dist=1 -> ALERT -> ATTACK)
+    //      и сквозь клетку с катушкой (dist=2 -> активация и наезд на катушку -> CABLE_CUT).
+    // Сетка 5×3, барьер A закрывает луч (2,0)-(3,0) на старте (кнопка A на (0,2)):
+    // 1) Игрок кладёт катушку на (2,0) (пока барьер (2,0)-(3,0) закрыт -> HUNTER@(3,0) не видит).
+    // 2) Игрок сдвигает ящик на кнопку A (0,2) -> барьер открыт постоянно.
+    // 3) Ветка 1 (dist=2 сквозь катушку): шаг на (1,0) активирует HUNTER@(3,0), следующий шаг даёт CABLE_CUT на (2,0).
+    // 4) Ветка 2 (dist=1 прямо на катушку): шаг на (2,0) вызывает мгновенную атаку ALERT -> ATTACK (DEFEAT).
+    const gateSpoolLvl = buildRectTestLevel(5, 3, {
+      playerStart: { x: 2, y: 0 },
+      exitPos: { x: 4, y: 2 },
+      barriers: [{ key: makeEdgeKey({ x: 2, y: 0 }, { x: 3, y: 0 }), channel: 'A' }],
+      pressurePlates: [{ pos: { x: 0, y: 2 }, channel: 'A' }],
+      crates: [{ id: 'c-open-a', pos: { x: 1, y: 2 } }],
+      monsters: [{ id: 'h-gate', pos: { x: 3, y: 0 }, dir: 'UP_LEFT', kind: 'HUNTER' }],
+    });
+    let gs = toggleSpool(createGameStateFromLevel(gateSpoolLvl)); // катушка на (2,0), барьер закрыт
+    gs = movePlayer(gs, 'DOWN_LEFT'); // (2,1)
+    gs = movePlayer(gs, 'DOWN_LEFT'); // (2,2)
+    gs = movePlayer(gs, 'UP_LEFT'); // толкает ящик (1,2)->(0,2) на кнопку A -> барьер (2,0)-(3,0) открыт!
+    gs = movePlayer(gs, 'UP_RIGHT'); // (1,1)
+    // Ветка 1 (dist=2 сквозь катушку на (2,0)): шаг (1,1)->(1,0) -> HUNTER@(3,0) активируется сквозь катушку (2,0)!
+    const gsDist2 = movePlayer(gs, 'UP_RIGHT'); // (1,0)
+    const gsDist2Cut = movePlayer(gsDist2, 'DOWN_LEFT'); // (1,1) -> HUNTER@(3,0)->(2,0) на катушку -> CABLE_CUT!
+    const gsDist2Undo = undoGame(gsDist2Cut);
+    // Ветка 2 (dist=1 прямо на катушку на (2,0)): (1,1)->(2,1)->(2,0) -> ALERT -> ATTACK (DEFEAT)!
+    const gsPreAdj = movePlayer(gs, 'DOWN_RIGHT'); // (2,1)
+    const gsOnSpoolAdj = movePlayer(gsPreAdj, 'UP_RIGHT'); // (2,0) прямо на катушке перед HUNTER@(3,0)!
+    const gsOnSpoolUndo = undoGame(gsOnSpoolAdj);
+
+    const hunterSightThroughAndOnSpoolOk =
+      gsDist2.status === 'PLAYING' &&
+      Boolean(gsDist2.monsters[0].isAlerted) &&
+      samePos(gsDist2.monsters[0].pos, { x: 3, y: 0 }) &&
+      (gsDist2.monsters[0].chaseTrail?.length ?? 0) === 2 &&
+      samePos(gsDist2.monsters[0].chaseTrail?.[0] ?? null, { x: 2, y: 0 }) &&
+      gsDist2Cut.status === 'DEFEAT' &&
+      gsDist2Cut.defeatReason === 'CABLE_CUT' &&
+      samePos(gsDist2Cut.monsters[0].pos, { x: 2, y: 0 }) &&
+      stateKey(gsDist2Undo) === stateKey(gsDist2) &&
+      gsOnSpoolAdj.status === 'DEFEAT' &&
+      gsOnSpoolAdj.defeatReason === 'MONSTER_CAUGHT' &&
+      gsOnSpoolAdj.threatAttackSource !== null &&
+      gsOnSpoolAdj.threatAttackSource.monsterKind === 'HUNTER' &&
+      samePos(gsOnSpoolAdj.threatAttackSource.target, { x: 2, y: 0 }) &&
+      stateKey(gsOnSpoolUndo) === stateKey(gsPreAdj);
+
+    // 33d. PATROL наезжает на сброшенную катушку (даже при cablePath = []) -> CABLE_CUT (+ Undo)
+    //      и запрет толкать ящик на клетку с одной лишь сброшенной катушкой сохранён.
+    const patrolSpoolLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 1, y: 0 },
+      exitPos: { x: 3, y: 1 },
+      monsters: [{ id: 'p-sp', pos: { x: 3, y: 0 }, dir: 'UP_LEFT' }],
+    });
+    const ps0 = toggleSpool(createGameStateFromLevel(patrolSpoolLvl)); // катушка на (1,0), cablePath=[]
+    const ps1 = movePlayer(ps0, 'DOWN_LEFT'); // игрок (1,1), PATROL (3,0)->(2,0)
+    const ps2Cut = movePlayer(ps1, 'UP_LEFT'); // игрок (0,1), PATROL (2,0)->(1,0) -> CABLE_CUT!
+    const ps2Undo = undoGame(ps2Cut);
+    const patrolCutsSpoolOk =
+      ps1.status === 'PLAYING' &&
+      samePos(ps1.monsters[0].pos, { x: 2, y: 0 }) &&
+      ps2Cut.status === 'DEFEAT' &&
+      ps2Cut.defeatReason === 'CABLE_CUT' &&
+      samePos(ps2Cut.monsters[0].pos, { x: 1, y: 0 }) &&
+      stateKey(ps2Undo) === stateKey(ps1);
+
+    // Запрет толкать ящик на клетку со сброшенной катушкой при пустом cablePath
+    const crateSpoolOnlyLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 2, y: 0 },
+      exitPos: { x: 3, y: 1 },
+      crates: [{ id: 'c-sp', pos: { x: 1, y: 0 } }],
+    });
+    let csp = toggleSpool(createGameStateFromLevel(crateSpoolOnlyLvl)); // катушка на (2,0), cablePath=[]
+    csp = movePlayer(csp, 'DOWN_LEFT'); // (2,1)
+    csp = movePlayer(csp, 'UP_LEFT'); // (1,1)
+    csp = movePlayer(csp, 'UP_LEFT'); // (0,1)
+    csp = movePlayer(csp, 'UP_RIGHT'); // (0,0) — слева от ящика (1,0), справа катушка на (2,0) без кабеля
+    const cratePushOntoSpoolBlocked = movePlayer(csp, 'DOWN_RIGHT');
+    const crateBlockedOnSpoolOnlyOk =
+      csp.cablePath.length === 0 &&
+      samePos(csp.spoolPos, { x: 2, y: 0 }) &&
+      cratePushOntoSpoolBlocked === csp &&
+      samePos(cratePushOntoSpoolBlocked.crates[0].pos, { x: 1, y: 0 });
+
+    // Проверка SENTRY: игрок на катушке (2,0) перед SENTRY@(3,0) UP_LEFT -> ALERT -> ATTACK
+    const sentryGateLvl: LevelData = {
+      ...gateSpoolLvl,
+      monsters: [{ id: 's-gate', pos: { x: 3, y: 0 }, dir: 'UP_LEFT', kind: 'SENTRY' }],
+    };
+    let sgs = toggleSpool(createGameStateFromLevel(sentryGateLvl));
+    sgs = movePlayer(sgs, 'DOWN_LEFT'); // (2,1)
+    sgs = movePlayer(sgs, 'DOWN_LEFT'); // (2,2)
+    sgs = movePlayer(sgs, 'UP_LEFT'); // ящик -> (0,2), барьер открыт
+    sgs = movePlayer(sgs, 'UP_RIGHT'); // (1,1)
+    sgs = movePlayer(sgs, 'DOWN_RIGHT'); // (2,1)
+    const sgsHit = movePlayer(sgs, 'UP_RIGHT'); // (2,0) прямо на катушке перед SENTRY@(3,0)!
+    const sentryOnSpoolOk =
+      sgsHit.status === 'DEFEAT' &&
+      sgsHit.defeatReason === 'MONSTER_CAUGHT' &&
+      sgsHit.threatAttackSource !== null &&
+      sgsHit.threatAttackSource.monsterKind === 'SENTRY' &&
+      stateKey(undoGame(sgsHit)) === stateKey(sgs);
+
+    check(
+      chaseSpoolCutOk &&
+      chasePickupSideCutOk &&
+      hunterSightThroughAndOnSpoolOk &&
+      patrolCutsSpoolOk &&
+      crateBlockedOnSpoolOnlyOk &&
+      sentryOnSpoolOk,
+      'сброшенная катушка не скрывает игрока от HUNTER/SENTRY и не блокирует погоню/PATROL (CABLE_CUT, ALERT->ATTACK, запрет ящика и Undo OK)',
     );
   }
 
