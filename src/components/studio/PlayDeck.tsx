@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Ellipse, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Ellipse } from 'react-native-svg';
 import { GameState, PortalColor } from '../../types/game';
 import {
   BOARD_COLORS,
@@ -202,34 +202,29 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
 export interface PlayDeckProps {
   readonly gameState: GameState;
   readonly selectedPortalColor: PortalColor | null;
-  readonly selectedHackRemote: boolean;
   readonly onTogglePortalButton: (color: PortalColor) => void;
-  readonly onToggleHackRemote: () => void;
 }
 
 /**
  * Нижняя командная дека режима `PLAY`:
- * отображает панель прицеливания порталами (`Tunnel Gun`) и/или кнопку одноразового радиопульта взлома
- * после их подбора. Без подобранных устройств не занимает высоту, оставляя игровое поле чистым.
+ * отображает только панель прицеливания порталами (`Tunnel Gun`) после её подбора.
+ * Без пушки не занимает высоту, оставляя игровое поле чистым (радиопульт активируется сразу при подборе).
  */
 export const PlayDeck: React.FC<PlayDeckProps> = ({
   gameState,
   selectedPortalColor,
-  selectedHackRemote,
   onTogglePortalButton,
-  onToggleHackRemote,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
 
-  if (!gameState.hasPortalGun && !gameState.hasHackRemote) {
+  if (!gameState.hasPortalGun) {
     return null;
   }
 
   return (
     <View style={styles.bottomPlayDeck}>
-      {gameState.hasPortalGun && (
-        <View style={styles.portalButtonsRow}>
+      <View style={styles.portalButtonsRow}>
           <View
             style={[
               styles.portalBtnFrame,
@@ -360,101 +355,6 @@ export const PlayDeck: React.FC<PlayDeckProps> = ({
             </Pressable>
           </View>
         </View>
-      )}
-
-      {gameState.hasHackRemote && (
-        <View style={styles.portalButtonsRow}>
-          <View
-            style={[
-              styles.portalBtnFrame,
-              {
-                borderColor: selectedHackRemote
-                  ? BOARD_COLORS.hunterPathLine
-                  : shellTheme.borderStrong,
-                backgroundColor: selectedHackRemote
-                  ? BOARD_COLORS.hunterPathLine
-                  : shellTheme.surface,
-              },
-            ]}
-          >
-            <Pressable
-              onPress={onToggleHackRemote}
-              style={styles.portalBtnInner}
-            >
-              <View style={styles.portalBtnTopRow}>
-                <Svg width={20} height={18} viewBox="0 0 18 18">
-                  <Line
-                    x1={11.5}
-                    y1={7.5}
-                    x2={11.5}
-                    y2={3.5}
-                    stroke={
-                      selectedHackRemote
-                        ? BOARD_COLORS.white
-                        : shellTheme.textPrimary
-                    }
-                    strokeWidth={1.7}
-                    strokeLinecap="round"
-                  />
-                  <Path
-                    d="M 8.2 3.8 Q 11.5 1.1 14.8 3.8"
-                    fill="none"
-                    stroke={
-                      selectedHackRemote
-                        ? BOARD_COLORS.white
-                        : BOARD_COLORS.hunterPathLine
-                    }
-                    strokeWidth={1.5}
-                    strokeLinecap="round"
-                  />
-                  <Rect
-                    x={3.5}
-                    y={7}
-                    width={11}
-                    height={8.5}
-                    rx={1.5}
-                    fill="none"
-                    stroke={
-                      selectedHackRemote
-                        ? BOARD_COLORS.white
-                        : shellTheme.textPrimary
-                    }
-                    strokeWidth={1.6}
-                  />
-                  <Circle
-                    cx={7.6}
-                    cy={11.2}
-                    r={2.2}
-                    fill={
-                      selectedHackRemote
-                        ? BOARD_COLORS.white
-                        : BOARD_COLORS.hunterPathLine
-                    }
-                  />
-                </Svg>
-                <Text
-                  style={[
-                    styles.portalBtnTitle,
-                    selectedHackRemote && styles.portalBtnTitleSelected,
-                  ]}
-                >
-                  {t.playDeck.hackRemoteTitle}
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.portalBtnStatus,
-                  selectedHackRemote && styles.portalBtnTitleSelected,
-                ]}
-              >
-                {selectedHackRemote
-                  ? t.playDeck.hackRemoteAimStatus(gameState.monsters.length)
-                  : t.playDeck.hackRemoteReadyStatus}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
     </View>
   );
 };

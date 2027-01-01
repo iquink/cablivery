@@ -270,6 +270,8 @@ export interface GameSnapshot {
   readonly hasInvisibility: boolean;
   readonly invisibilityPos: GridPos | null;
   readonly invisibilityState: InvisibilityState;
+  /** Сколько ходов активной невидимости «ниндзя» осталось (2 при активации → 1 после 1-го хода → 0 после 2-го). */
+  readonly invisibilityTurnsLeft: number;
   readonly hasSpool: boolean;
   readonly spoolPos: GridPos | null;
   readonly cablePath: CableSegment[];
@@ -322,6 +324,7 @@ export interface CrateMoveOption {
 /** Дискретные действия игрока в режиме `PLAY` (удобно для редьюсерного вызова `applyGameAction`). */
 export type GameAction =
   | { readonly type: 'MOVE'; readonly direction: GridDirection }
+  | { readonly type: 'PUSH_CRATE'; readonly direction: GridDirection }
   | { readonly type: 'PULL_CRATE'; readonly direction: GridDirection }
   | { readonly type: 'PLACE_PORTAL'; readonly color: PortalColor; readonly target: GridPos }
   | { readonly type: 'USE_HACK_REMOTE'; readonly target: GridPos }

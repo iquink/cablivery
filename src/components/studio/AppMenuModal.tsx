@@ -15,6 +15,8 @@ import {
 
 export interface AppMenuModalProps {
   readonly visible: boolean;
+  /** `true`, когда пользователь уже на главном экране — скрывает пункты «Домой» и «Продолжить». */
+  readonly isOnStartScreen?: boolean;
   readonly onClose: () => void;
   readonly onGoHome: () => void;
   readonly onOpenLevelsHub: () => void;
@@ -28,6 +30,7 @@ export interface AppMenuModalProps {
  */
 export const AppMenuModal: React.FC<AppMenuModalProps> = ({
   visible,
+  isOnStartScreen = false,
   onClose,
   onGoHome,
   onOpenLevelsHub,
@@ -45,34 +48,38 @@ export const AppMenuModal: React.FC<AppMenuModalProps> = ({
       title={t.appMenu.title}
       onClose={onClose}
       headerRightExtra={
-        <UiButton
-          size="sm"
-          variant="secondary"
-          onPress={onGoHome}
-          label={t.appMenu.homeBtn}
-          iconLeft={<HomeIcon color={shellTheme.textPrimary} size={13} />}
-        />
+        !isOnStartScreen ? (
+          <UiButton
+            size="sm"
+            variant="secondary"
+            onPress={onGoHome}
+            label={t.appMenu.homeBtn}
+            iconLeft={<HomeIcon color={shellTheme.textPrimary} size={13} />}
+          />
+        ) : undefined
       }
       scrollable
       contentContainerStyle={styles.menuBody}
     >
-      {/* 1. Продолжить */}
-      <UiCard
-        onPress={onClose}
-        accentTone="orange"
-        padding={SPACING.lg}
-        style={styles.menuCard}
-      >
-        <View style={styles.menuIconWrap}>
-          <PlayTriangleIcon color={shellTheme.textPrimary} size={15} />
-        </View>
-        <View style={styles.menuTextCol}>
-          <Text style={styles.menuItemTitle}>{t.appMenu.continueTitle}</Text>
-          <Text style={styles.menuItemSubtitle}>
-            {t.appMenu.continueSubtitle}
-          </Text>
-        </View>
-      </UiCard>
+      {/* 1. Продолжить (скрыто, когда пользователь уже на главном экране) */}
+      {!isOnStartScreen && (
+        <UiCard
+          onPress={onClose}
+          accentTone="orange"
+          padding={SPACING.lg}
+          style={styles.menuCard}
+        >
+          <View style={styles.menuIconWrap}>
+            <PlayTriangleIcon color={shellTheme.textPrimary} size={15} />
+          </View>
+          <View style={styles.menuTextCol}>
+            <Text style={styles.menuItemTitle}>{t.appMenu.continueTitle}</Text>
+            <Text style={styles.menuItemSubtitle}>
+              {t.appMenu.continueSubtitle}
+            </Text>
+          </View>
+        </UiCard>
+      )}
 
       {/* 2. Уровни */}
       <UiCard

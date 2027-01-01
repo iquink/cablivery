@@ -53,6 +53,7 @@ export interface Translations {
     readonly autosaved: string;
     readonly undoA11y: (remaining: number | null) => string;
     readonly restartA11y: string;
+    readonly levelStatsA11y: string;
     readonly howToPlayA11y: string;
     readonly levelParamsA11y: string;
     readonly saveCommunityShort: string;
@@ -379,6 +380,27 @@ export interface Translations {
     readonly nextSlideA11y: string;
     readonly gotItBtn: string;
   };
+
+  readonly levelStatsModal: {
+    readonly title: string;
+    readonly gridLabel: string;
+    readonly turnLabel: string;
+    readonly cableLabel: string;
+    readonly spoolLabel: string;
+    readonly spoolInHand: string;
+    readonly spoolDropped: (x: number, y: number) => string;
+    readonly spoolDroppedFallback: string;
+    readonly repeatersLabel: string;
+    readonly exitChannelLabel: string;
+    readonly undosLabel: string;
+    readonly unlimitedValue: string;
+    readonly gearLabel: string;
+    readonly gearPortalGun: string;
+    readonly gearHackRemote: string;
+    readonly gearNinjaReady: string;
+    readonly gearNinjaActive: (turnsLeft: number) => string;
+    readonly closeBtn: string;
+  };
 }
 
 function formatRussianTurns(count: number): string {
@@ -426,6 +448,7 @@ const RU_TRANSLATIONS: Translations = {
         ? 'Отменить ход'
         : `Отменить ход (осталось: ${remaining})`,
     restartA11y: 'Начать уровень заново',
+    levelStatsA11y: 'Статистика уровня',
     howToPlayA11y: 'Как играть',
     levelParamsA11y: 'Настройки уровня',
     saveCommunityShort: 'Сохранить в библиотеку',
@@ -977,12 +1000,33 @@ const RU_TRANSLATIONS: Translations = {
     portalGunTitle: 'ТУННЕЛЬНАЯ ПУШКА',
     portalGunCaption: 'Выберите портал, поставьте пару на карте и шагните в проход.',
     ninjaTitle: 'НЕВИДИМОСТЬ · НИНДЗЯ',
-    ninjaCaption: 'Нажмите квадратную кнопку дважды (контур → маска), чтобы безопасно пройти мимо монстра на 1 ход.',
+    ninjaCaption: 'Нажмите квадратную кнопку дважды (контур → маска), чтобы проскочить мимо монстра за 2 хода без обрыва кабеля.',
     portalMiniOrange: 'ОРАНЖ.',
     portalMiniBlue: 'СИНИЙ',
     prevSlideA11y: 'Предыдущая подсказка',
     nextSlideA11y: 'Следующая подсказка',
     gotItBtn: 'ПОНЯТНО',
+  },
+
+  levelStatsModal: {
+    title: 'CABLIVERY · СТАТИСТИКА',
+    gridLabel: 'СЕТКА ПОЛЯ',
+    turnLabel: 'ХОД',
+    cableLabel: 'КАБЕЛЬ',
+    spoolLabel: 'КАТУШКА',
+    spoolInHand: 'В РУКАХ',
+    spoolDropped: (x, y) => `НА ПОЛЕ (${x}, ${y})`,
+    spoolDroppedFallback: 'НА ПОЛЕ',
+    repeatersLabel: 'РОЗЕТКИ-РЕПИТЕРЫ',
+    exitChannelLabel: 'СЕРВЕР ВЫХОДА',
+    undosLabel: 'ОТМЕНЫ (UNDO)',
+    unlimitedValue: '∞ БЕЗ ЛИМИТА',
+    gearLabel: 'УСТРОЙСТВА',
+    gearPortalGun: 'ТУНН. ПУШКА',
+    gearHackRemote: 'РАДИОПУЛЬТ 1×',
+    gearNinjaReady: 'НИНДЗЯ ГОТОВ',
+    gearNinjaActive: (turns) => `НИНДЗЯ (${turns} Х.)`,
+    closeBtn: 'ЗАКРЫТЬ',
   },
 };
 
@@ -1014,6 +1058,7 @@ const EN_TRANSLATIONS: Translations = {
     undoA11y: (remaining) =>
       remaining === null ? 'Undo move' : `Undo move (${remaining} left)`,
     restartA11y: 'Restart level',
+    levelStatsA11y: 'Level stats',
     howToPlayA11y: 'How to play',
     levelParamsA11y: 'Level settings',
     saveCommunityShort: 'Save to library',
@@ -1562,12 +1607,33 @@ const EN_TRANSLATIONS: Translations = {
     portalGunTitle: 'TUNNEL GUN',
     portalGunCaption: 'Select a portal, place a pair on the map, and step through.',
     ninjaTitle: 'INVISIBILITY · NINJA',
-    ninjaCaption: 'Tap the square button twice (outline → ninja mask) to pass by a monster safely for 1 turn.',
+    ninjaCaption: 'Tap the square button twice (outline → ninja mask) to slip past a monster over 2 turns without cutting the cable.',
     portalMiniOrange: 'ORANGE',
     portalMiniBlue: 'BLUE',
     prevSlideA11y: 'Previous tip',
     nextSlideA11y: 'Next tip',
     gotItBtn: 'GOT IT',
+  },
+
+  levelStatsModal: {
+    title: 'CABLIVERY · STATS',
+    gridLabel: 'BOARD GRID',
+    turnLabel: 'TURN',
+    cableLabel: 'CABLE',
+    spoolLabel: 'SPOOL',
+    spoolInHand: 'IN HAND',
+    spoolDropped: (x, y) => `ON BOARD (${x}, ${y})`,
+    spoolDroppedFallback: 'ON BOARD',
+    repeatersLabel: 'REPEATER SOCKETS',
+    exitChannelLabel: 'EXIT SERVER',
+    undosLabel: 'UNDOS',
+    unlimitedValue: '∞ UNLIMITED',
+    gearLabel: 'EQUIPMENT',
+    gearPortalGun: 'TUNNEL GUN',
+    gearHackRemote: 'HACK REMOTE 1×',
+    gearNinjaReady: 'NINJA READY',
+    gearNinjaActive: (turns) => `NINJA (${turns}T)`,
+    closeBtn: 'CLOSE',
   },
 };
 

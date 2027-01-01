@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   LayoutChangeEvent,
   Pressable,
   StyleSheet,
@@ -223,6 +224,8 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
     w: 390,
     h: 680,
   });
+  const [isLayoutReady, setIsLayoutReady] = useState(false);
+  const [isSceneReady, setIsSceneReady] = useState(false);
 
   const handleCanvasLayout = useCallback((e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -232,8 +235,26 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
           ? prev
           : { w: width, h: height },
       );
+      setIsLayoutReady(true);
     }
   }, []);
+
+  useEffect(() => {
+    if (!isLayoutReady) {
+      setIsSceneReady(false);
+      return;
+    }
+    let cancelled = false;
+    const rafId = requestAnimationFrame(() => {
+      if (!cancelled) {
+        setIsSceneReady(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, [isLayoutReady]);
 
   // Финальное состояние 100% прохождения действует только пока игрок не запустил «Пройти заново»:
   // в этом режиме последний этап рисуется как пройденный узел, а над ним показывается «Пройти заново».
@@ -501,10 +522,18 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
 
   return (
     <View style={styles.root}>
-      {/* Полотно вертикальной кабельной трассы кампании (обрезается строго по краям экрана) */}
+      {/* Полотно вертикальной кабельной трассы кампании (скрыто до готовности onLayout и первого кадра) */}
       <View style={styles.routeCanvas} onLayout={handleCanvasLayout}>
-        {currentStage ? (
-          <>
+        {isLayoutReady && (
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              { opacity: isSceneReady ? 1 : 0 },
+            ]}
+            pointerEvents={isSceneReady ? 'auto' : 'none'}
+          >
+            {currentStage ? (
+              <>
             {/*
               Векторный слой трассы с градиентным затуханием линий СТРОГО ПОД подписями этапов:
               крайние пунктирные сегменты уходят за границы полотна и мягко растворяются в цвет фона
@@ -1020,11 +1049,19 @@ export const StartScreenView: React.FC<StartScreenViewProps> = ({
               />
             </Svg>
           </>
-        ) : (
-          <View style={styles.emptyWrap}>
-            <Text style={styles.emptyText}>
-              {t.campaignModal.emptyTitle}
-            </Text>
+            ) : (
+              <View style={styles.emptyWrap}>
+                <Text style={styles.emptyText}>
+                  {t.campaignModal.emptyTitle}
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+
+        {(!isLayoutReady || !isSceneReady) && (
+          <View style={styles.loadingOverlay}>
+            <ActivityIndicator size="large" color={shellTheme.textPrimary} />
           </View>
         )}
       </View>
@@ -1080,6 +1117,16 @@ function createStyles(shell: ShellTheme) {
       flex: 1,
       position: 'relative',
       overflow: 'hidden',
+    },
+    loadingOverlay: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: shell.bg,
     },
     ctaAnchor: {
       position: 'absolute',

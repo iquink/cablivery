@@ -27,7 +27,7 @@ export const ONBOARDING_BASE_LOOP_MS: Readonly<Record<OnboardingTipKind, number>
   SPOOL: 6400,
   CRATE: 5600,
   PORTAL_GUN: 4400,
-  NINJA: 5600,
+  NINJA: 6400,
 };
 
 /** Итоговая длительность одного цикла сцены с учётом `ONBOARDING_ANIMATION_SPEED`. */

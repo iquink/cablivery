@@ -153,6 +153,7 @@ function extractSnapshot(state: GameState): GameSnapshot {
       ? { ...state.invisibilityPos }
       : null,
     invisibilityState: state.invisibilityState,
+    invisibilityTurnsLeft: state.invisibilityTurnsLeft,
     hasSpool: state.hasSpool,
     spoolPos: state.spoolPos ? { ...state.spoolPos } : null,
     cablePath: state.cablePath.map((seg) => ({
@@ -337,6 +338,7 @@ export function createGameStateFromLevel(level: LevelData): GameState {
     hasInvisibility: playerStartsOnInvisibility,
     invisibilityPos: initialInvisibilityPos,
     invisibilityState: 'NONE',
+    invisibilityTurnsLeft: 0,
     hasSpool: true,
     spoolPos: null,
     cablePath: [],
@@ -483,11 +485,12 @@ export function useHackRemote(state: GameState, target: GridPos): GameState {
 }
 
 /**
- * Двушаговая активация бонуса невидимости на 1 ход («ниндзя»):
+ * Двушаговая активация бонуса невидимости («ниндзя»):
  * 1-е нажатие (`NONE -> ARMED`): включает чёрный контур вокруг игрока;
- * 2-е нажатие/тап (`ARMED -> ACTIVE`): переводит в режим «ниндзя» (объёмная маска на кубе);
- * повторный тап из `ACTIVE` снимает активацию до начала хода (`ACTIVE -> NONE`).
- * После прохода (одного хода) состояние сбрасывается в `NONE`, а заряд расходуется.
+ * 2-е нажатие/тап (`ARMED -> ACTIVE`): переводит в режим «ниндзя» (объёмная маска на кубе)
+ * с длительностью `invisibilityTurnsLeft = 2` (активен до завершения второго хода, чтобы игрок
+ * успел проскочить мимо монстра без рассинхрона между видимостью и реакцией врагов);
+ * повторный тап из `ACTIVE` до совершения первого хода снимает активацию (`ACTIVE -> NONE`).
  */
 export function stepInvisibilityActivation(state: GameState): GameState {
   if (state.status !== 'PLAYING' || !state.hasInvisibility) {
@@ -498,6 +501,7 @@ export function stepInvisibilityActivation(state: GameState): GameState {
     return {
       ...state,
       invisibilityState: 'ARMED',
+      invisibilityTurnsLeft: 0,
       threatAttackSource: null,
       lastEliminatedMonster: null,
       lastEvent: 'INVISIBILITY_ARMED',
@@ -508,6 +512,7 @@ export function stepInvisibilityActivation(state: GameState): GameState {
     return {
       ...state,
       invisibilityState: 'ACTIVE',
+      invisibilityTurnsLeft: 2,
       threatAttackSource: null,
       lastEliminatedMonster: null,
       lastEvent: 'INVISIBILITY_ACTIVATED',
@@ -517,6 +522,7 @@ export function stepInvisibilityActivation(state: GameState): GameState {
   return {
     ...state,
     invisibilityState: 'NONE',
+    invisibilityTurnsLeft: 0,
     threatAttackSource: null,
     lastEliminatedMonster: null,
   };
@@ -585,7 +591,17 @@ function clearUnpairedPortalAt(portals: PortalPair, pos: GridPos): PortalPair {
  *   победа засчитывается, только если все репитеры подключены, сигнальный канал выхода активен,
  *   а катушка находится в руках у игрока на клетке `EXIT`.
  */
-export function movePlayer(state: GameState, direction: GridDirection): GameState {
+/**
+ * Внутренняя реализация полного детерминированного цикла одного хода вперёд (шаг игрока
+ * либо явный толчок соседнего ящика по стрелке):
+ * - при `allowCratePush === false` (`movePlayer`, обычный свайп/ход) заход на клетку с ящиком запрещён;
+ * - при `allowCratePush === true` (`pushCrate`, клик по мигающей чёрной стрелке) выполняется толчок ящика.
+ */
+function executeForwardStep(
+  state: GameState,
+  direction: GridDirection,
+  allowCratePush: boolean,
+): GameState {
   if (state.status !== 'PLAYING') {
     return state;
   }
@@ -595,6 +611,14 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
     x: state.playerPos.x + vec.x,
     y: state.playerPos.y + vec.y,
   };
+
+  const hasCrateAhead = hasCrateAt(state.crates, nextPos);
+  if (allowCratePush && !hasCrateAhead) {
+    return state;
+  }
+  if (!allowCratePush && hasCrateAhead) {
+    return state;
+  }
 
   if (
     !isInBounds(nextPos, state.width, state.height) ||
@@ -669,12 +693,17 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
   let nextHackRemotePos: GridPos | null = state.hackRemotePos
     ? { x: state.hackRemotePos.x, y: state.hackRemotePos.y }
     : null;
-  const isNinjaStealth = state.invisibilityState === 'ACTIVE';
+  const isNinjaStealth =
+    state.invisibilityState === 'ACTIVE' && state.invisibilityTurnsLeft > 0;
+  const nextInvisibilityTurnsLeft = isNinjaStealth
+    ? Math.max(0, state.invisibilityTurnsLeft - 1)
+    : 0;
   let nextHasInvisibility = isNinjaStealth ? false : state.hasInvisibility;
   let nextInvisibilityPos: GridPos | null = state.invisibilityPos
     ? { x: state.invisibilityPos.x, y: state.invisibilityPos.y }
     : null;
-  const nextInvisibilityState: InvisibilityState = 'NONE';
+  const nextInvisibilityState: InvisibilityState =
+    nextInvisibilityTurnsLeft > 0 ? 'ACTIVE' : 'NONE';
   const nextCablePath: CableSegment[] = state.cablePath.map((seg) => ({
     from: { x: seg.from.x, y: seg.from.y },
     to: { x: seg.to.x, y: seg.to.y },
@@ -1075,6 +1104,7 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
     hasInvisibility: nextHasInvisibility,
     invisibilityPos: nextInvisibilityPos,
     invisibilityState: nextInvisibilityState,
+    invisibilityTurnsLeft: nextInvisibilityTurnsLeft,
     cablePath: nextCablePath,
     cableJacks: nextCableJacks,
     cableLength: nextCableLength,
@@ -1086,6 +1116,23 @@ export function movePlayer(state: GameState, direction: GridDirection): GameStat
     lastEvent: stepEvent,
     history: [...state.history, snapshot],
   };
+}
+
+/**
+ * Обычный шаг игрока (`MOVE` / свайп по полю):
+ * сдвиг деревянных ящиков обычным свайпом отключён — для перемещения ящика вперёд/назад
+ * используются явные команды `pushCrate` и `pullCrate` по клику на мигающие чёрные стрелки.
+ */
+export function movePlayer(state: GameState, direction: GridDirection): GameState {
+  return executeForwardStep(state, direction, false);
+}
+
+/**
+ * Явный толчок соседнего деревянного ящика вперёд по направлению `direction`
+ * (вызывается по клику на мигающую чёрную стрелку направления `PUSH`).
+ */
+export function pushCrate(state: GameState, direction: GridDirection): GameState {
+  return executeForwardStep(state, direction, true);
 }
 
 /**
@@ -1128,6 +1175,7 @@ export function undoGame(state: GameState): GameState {
       ? { ...previous.invisibilityPos }
       : null,
     invisibilityState: previous.invisibilityState,
+    invisibilityTurnsLeft: previous.invisibilityTurnsLeft,
     hasSpool: previous.hasSpool,
     spoolPos: previous.spoolPos ? { ...previous.spoolPos } : null,
     cablePath: previous.cablePath.map((seg) => ({
@@ -1289,12 +1337,17 @@ export function pullCrate(
   let nextHackRemotePos: GridPos | null = state.hackRemotePos
     ? { x: state.hackRemotePos.x, y: state.hackRemotePos.y }
     : null;
-  const isNinjaStealth = state.invisibilityState === 'ACTIVE';
+  const isNinjaStealth =
+    state.invisibilityState === 'ACTIVE' && state.invisibilityTurnsLeft > 0;
+  const nextInvisibilityTurnsLeft = isNinjaStealth
+    ? Math.max(0, state.invisibilityTurnsLeft - 1)
+    : 0;
   let nextHasInvisibility = isNinjaStealth ? false : state.hasInvisibility;
   let nextInvisibilityPos: GridPos | null = state.invisibilityPos
     ? { x: state.invisibilityPos.x, y: state.invisibilityPos.y }
     : null;
-  const nextInvisibilityState: InvisibilityState = 'NONE';
+  const nextInvisibilityState: InvisibilityState =
+    nextInvisibilityTurnsLeft > 0 ? 'ACTIVE' : 'NONE';
   const nextCablePath: CableSegment[] = state.cablePath.map((seg) => ({
     from: { x: seg.from.x, y: seg.from.y },
     to: { x: seg.to.x, y: seg.to.y },
@@ -1484,6 +1537,7 @@ export function pullCrate(
     hasInvisibility: nextHasInvisibility,
     invisibilityPos: nextInvisibilityPos,
     invisibilityState: nextInvisibilityState,
+    invisibilityTurnsLeft: nextInvisibilityTurnsLeft,
     cablePath: nextCablePath,
     cableJacks: nextCableJacks,
     status: nextStatus,
@@ -1517,8 +1571,8 @@ export function getAvailableCrateMoves(state: GameState): CrateMoveOption[] {
     const crate = findCrateAt(state.crates, adjPos);
     if (!crate) continue;
 
-    // 1. Толчок ящика вперёд по `dir`
-    if (movePlayer(state, dir) !== state) {
+    // 1. Толчок ящика вперёд по `dir` (только через явную команду `pushCrate` по стрелке)
+    if (pushCrate(state, dir) !== state) {
       options.push({
         kind: 'PUSH',
         crateId: crate.id,
@@ -1556,6 +1610,8 @@ export function applyGameAction(state: GameState, action: GameAction): GameState
   switch (action.type) {
     case 'MOVE':
       return movePlayer(state, action.direction);
+    case 'PUSH_CRATE':
+      return pushCrate(state, action.direction);
     case 'PULL_CRATE':
       return pullCrate(state, action.direction);
     case 'PLACE_PORTAL':

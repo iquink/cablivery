@@ -1,5 +1,10 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  LayoutChangeEvent,
+  StyleSheet,
+  View,
+} from 'react-native';
 import Svg, { G } from 'react-native-svg';
 import { LevelData, RepeaterNode } from '../../types/game';
 import { BOARD_COLORS } from '../../theme/swissTheme';
@@ -45,6 +50,8 @@ export const IsoLevelPreviewCanvas: React.FC<IsoLevelPreviewCanvasProps> = ({
     w: 310,
     h: height,
   });
+  const [isLayoutReady, setIsLayoutReady] = useState(false);
+  const [isRenderReady, setIsRenderReady] = useState(false);
 
   const handleLayout = useCallback((e: LayoutChangeEvent) => {
     const { width: lw, height: lh } = e.nativeEvent.layout;
@@ -54,8 +61,27 @@ export const IsoLevelPreviewCanvas: React.FC<IsoLevelPreviewCanvasProps> = ({
           ? prev
           : { w: lw, h: lh },
       );
+      setIsLayoutReady(true);
     }
   }, []);
+
+  useEffect(() => {
+    if (!isLayoutReady) {
+      setIsRenderReady(false);
+      return;
+    }
+    setIsRenderReady(false);
+    let cancelled = false;
+    const rafId = requestAnimationFrame(() => {
+      if (!cancelled) {
+        setIsRenderReady(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, [isLayoutReady, rawLevel, viewSize.w, viewSize.h]);
 
   const level = useMemo(() => cropLevelToUsedBounds(rawLevel), [rawLevel]);
 
@@ -188,57 +214,72 @@ export const IsoLevelPreviewCanvas: React.FC<IsoLevelPreviewCanvasProps> = ({
         },
       ]}
     >
-      <Svg width={viewSize.w} height={viewSize.h}>
-        <G
-          transform={`translate(${translateX.toFixed(2)}, ${translateY.toFixed(2)}) scale(${zoom.toFixed(4)})`}
+      {isLayoutReady && (
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            { opacity: isRenderReady ? 1 : 0 },
+          ]}
         >
-          <GroundLayerSvg
-            mode="PLAY"
-            activeEditorTool="TILE"
-            baseStepX={baseStepX}
-            baseStepY={baseStepY}
-            hw={hw}
-            hh={hh}
-            slabDepth={slabDepth}
-            bridgeDepth={bridgeDepth}
-            boardSlabRim={shellTheme.boardSlabRim}
-            ghostStroke={shellTheme.boardGhostStroke}
-            tiles={level.tiles}
-            emptyEditSlots={[]}
-            groundItems={groundItems}
-            adjacentTilePairs={adjacentTilePairs}
-            signalWireLines={[]}
-            sortedPressurePlates={sortedPressurePlates}
-            pressurePlates={level.pressurePlates}
-            sortedRepeaters={sortedRepeaters}
-            crates={level.crates}
-            activeChannels={activeChannels}
-            mechanismAnim={EMPTY_MECHANISM_MAP}
-            mechanismTargets={EMPTY_MECHANISM_MAP}
-            playerStart={level.playerStart}
-            exitPos={level.exitPos}
-            exitChannel={level.exitChannel}
-            isExitLocked={isExitLocked}
-            portals={{ orange: null, blue: null }}
-            selectedPortalColor={null}
-            validPortalTargets={[]}
-            selectedEdgeStart={null}
-            cablePath={[]}
-            cableJacks={[]}
-            cabledNodePositions={[]}
-          />
+          <Svg width={viewSize.w} height={viewSize.h}>
+            <G
+              transform={`translate(${translateX.toFixed(2)}, ${translateY.toFixed(2)}) scale(${zoom.toFixed(4)})`}
+            >
+              <GroundLayerSvg
+                mode="PLAY"
+                activeEditorTool="TILE"
+                baseStepX={baseStepX}
+                baseStepY={baseStepY}
+                hw={hw}
+                hh={hh}
+                slabDepth={slabDepth}
+                bridgeDepth={bridgeDepth}
+                boardSlabRim={shellTheme.boardSlabRim}
+                ghostStroke={shellTheme.boardGhostStroke}
+                tiles={level.tiles}
+                emptyEditSlots={[]}
+                groundItems={groundItems}
+                adjacentTilePairs={adjacentTilePairs}
+                signalWireLines={[]}
+                sortedPressurePlates={sortedPressurePlates}
+                pressurePlates={level.pressurePlates}
+                sortedRepeaters={sortedRepeaters}
+                crates={level.crates}
+                activeChannels={activeChannels}
+                mechanismAnim={EMPTY_MECHANISM_MAP}
+                mechanismTargets={EMPTY_MECHANISM_MAP}
+                playerStart={level.playerStart}
+                exitPos={level.exitPos}
+                exitChannel={level.exitChannel}
+                isExitLocked={isExitLocked}
+                portals={{ orange: null, blue: null }}
+                selectedPortalColor={null}
+                validPortalTargets={[]}
+                selectedEdgeStart={null}
+                cablePath={[]}
+                cableJacks={[]}
+                cabledNodePositions={[]}
+              />
 
-          <ElevatedLayerSvg
-            mode="PLAY"
-            baseStepX={baseStepX}
-            hw={hw}
-            hh={hh}
-            hasSpool
-            hasPortalGun={false}
-            elevatedItems={elevatedItems}
-          />
-        </G>
-      </Svg>
+              <ElevatedLayerSvg
+                mode="PLAY"
+                baseStepX={baseStepX}
+                hw={hw}
+                hh={hh}
+                hasSpool
+                hasPortalGun={false}
+                elevatedItems={elevatedItems}
+              />
+            </G>
+          </Svg>
+        </View>
+      )}
+
+      {(!isLayoutReady || !isRenderReady) && (
+        <View style={styles.loadingOverlay}>
+          <ActivityIndicator size="small" color={shellTheme.textPrimary} />
+        </View>
+      )}
     </View>
   );
 };
@@ -248,6 +289,16 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: BOARD_COLORS.paper,
     borderWidth: 2,
+    position: 'relative',
     overflow: 'hidden',
+  },
+  loadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

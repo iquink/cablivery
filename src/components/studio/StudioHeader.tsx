@@ -9,7 +9,6 @@ import {
 } from '../../types/game';
 import {
   BORDERS,
-  CHANNEL_COLORS,
   CONTROL_HEIGHTS,
   GAP,
   INTERACTION,
@@ -30,6 +29,7 @@ import {
   RestartPlayIcon,
   SaveCopyIcon,
   ShareBoxIcon,
+  StatsBarsIcon,
   TileGridIcon,
   UndoStepIcon,
 } from './StudioIcons';
@@ -74,6 +74,7 @@ export interface StudioHeaderProps {
   readonly onOpenLevelsModal: () => void;
   readonly onOpenImportModal: () => void;
   readonly onShareLevel: () => void;
+  readonly onOpenLevelStats: () => void;
   readonly onOpenHowToPlay: () => void;
   readonly onUndo: () => void;
   readonly onRestart: () => void;
@@ -93,11 +94,6 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   currentTitle,
   editorLevel,
   gameState,
-  totalRepeaters,
-  connectedRepeaters,
-  hardcoreLimitActive,
-  isAtCableLimit,
-  activePlayChannels,
   saveIndicator,
   bannerMessage,
   isCampaignLevel,
@@ -110,6 +106,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onOpenLevelsModal,
   onOpenImportModal,
   onShareLevel,
+  onOpenLevelStats,
   onOpenHowToPlay,
   onUndo,
   onRestart,
@@ -253,55 +250,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             {currentTitle}
           </Text>
 
-          {mode === 'PLAY' ? (
-            <View style={styles.metricsRow}>
-              <Text style={styles.levelSubMetaText}>
-                {gridWidth}×{gridHeight} · {t.header.turn(gameState.turnCount)}
-              </Text>
-              <Text
-                style={[
-                  styles.cableMeterText,
-                  isAtCableLimit && styles.cableMeterLimitReached,
-                ]}
-              >
-                {' · '}
-                {t.header.cableMeter(
-                  gameState.cableLength,
-                  hardcoreLimitActive ? gameState.maxCableLength : null,
-                )}
-              </Text>
-              {totalRepeaters > 0 && (
-                <Text
-                  style={[
-                    styles.repeaterMeterText,
-                    connectedRepeaters === totalRepeaters &&
-                      styles.repeaterMeterComplete,
-                  ]}
-                >
-                  {' · '}
-                  {t.header.nodesMeter(connectedRepeaters, totalRepeaters)}
-                </Text>
-              )}
-              {gameState.exitChannel && (
-                <Text
-                  style={[
-                    styles.repeaterMeterText,
-                    {
-                      color: activePlayChannels[gameState.exitChannel]
-                        ? shellTheme.successText
-                        : CHANNEL_COLORS[gameState.exitChannel],
-                    },
-                  ]}
-                >
-                  {' · '}
-                  {t.header.exitStatus(
-                    gameState.exitChannel,
-                    activePlayChannels[gameState.exitChannel],
-                  )}
-                </Text>
-              )}
-            </View>
-          ) : (
+          {mode === 'EDIT' && (
             <Text style={styles.levelSubMetaText}>
               {gridWidth}×{gridHeight}
               {editorLevel.repeaters.length > 0
@@ -327,6 +276,13 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
         {mode === 'PLAY' ? (
           <View style={styles.playQuickRow}>
+            <UiIconButton
+              size="sm"
+              variant="secondary"
+              onPress={onOpenLevelStats}
+              accessibilityLabel={t.header.levelStatsA11y}
+              icon={<StatsBarsIcon color={shellTheme.textPrimary} size={15} />}
+            />
             <UiIconButton
               size="sm"
               variant="secondary"

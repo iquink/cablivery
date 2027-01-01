@@ -13,6 +13,7 @@ import { ImportLevelModal } from '../components/studio/ImportLevelModal';
 import { LegalDocumentModal } from '../components/studio/LegalDocumentModal';
 import { LevelRenderErrorBoundary } from '../components/studio/LevelRenderErrorBoundary';
 import { LevelSettingsModal } from '../components/studio/LevelSettingsModal';
+import { LevelStatsModal } from '../components/studio/LevelStatsModal';
 import { LevelsHubModal } from '../components/studio/LevelsHubModal';
 import { OnboardingPlayerModal } from '../components/studio/OnboardingPlayerModal';
 import { OutcomeCard, PlayDeck } from '../components/studio/PlayDeck';
@@ -146,6 +147,7 @@ export const GameStudioScreen: React.FC = () => {
             onShareLevel={() => {
               void studio.handleShareLevel(false);
             }}
+            onOpenLevelStats={studio.handleOpenLevelStats}
             onOpenHowToPlay={studio.handleOpenHowToPlay}
             onUndo={studio.handleUndo}
             onRestart={studio.handleRestart}
@@ -261,9 +263,7 @@ export const GameStudioScreen: React.FC = () => {
                   studio.mode === 'PLAY' ? studio.selectedPortalColor : null
                 }
                 validPortalTargets={studio.validPortalTargets}
-                selectedHackRemote={
-                  studio.mode === 'PLAY' && studio.selectedHackRemote
-                }
+                selectedHackRemote={studio.isHackTargeting}
                 hackTargetIds={studio.hackTargetIds}
                 hackTargetPositions={studio.hackTargetPositions}
                 firstMoveHintDirections={studio.firstMoveHintDirections}
@@ -302,9 +302,7 @@ export const GameStudioScreen: React.FC = () => {
             <PlayDeck
               gameState={studio.gameState}
               selectedPortalColor={studio.selectedPortalColor}
-              selectedHackRemote={studio.selectedHackRemote}
               onTogglePortalButton={studio.handleTogglePortalButton}
-              onToggleHackRemote={studio.handleToggleHackRemote}
             />
           ) : (
             <EditPalette
@@ -317,6 +315,7 @@ export const GameStudioScreen: React.FC = () => {
 
       <AppMenuModal
         visible={studio.appMenuOpen}
+        isOnStartScreen={studio.activeScreen === 'START'}
         onClose={() => studio.setAppMenuOpen(false)}
         onGoHome={() => {
           void studio.handleReturnHomeFromMenu();
@@ -454,6 +453,18 @@ export const GameStudioScreen: React.FC = () => {
         onToggleUnlimitedUndos={studio.handleToggleUnlimitedUndos}
         onUpdateMaxUndosDraft={studio.handleUpdateMaxUndosDraft}
         onStepMaxUndos={studio.handleStepMaxUndos}
+      />
+
+      <LevelStatsModal
+        visible={studio.levelStatsModalOpen}
+        levelTitle={studio.currentTitle}
+        gameState={studio.gameState}
+        totalRepeaters={studio.totalRepeaters}
+        connectedRepeaters={studio.connectedRepeaters}
+        hardcoreLimitActive={studio.hardcoreLimitActive}
+        isAtCableLimit={studio.isAtCableLimit}
+        activePlayChannels={studio.activePlayChannels}
+        onClose={() => studio.setLevelStatsModalOpen(false)}
       />
 
       <ImportLevelModal

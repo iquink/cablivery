@@ -1158,3 +1158,49 @@ export const HelpQuestionIcon: React.FC<StudioIconProps> = ({
     <Circle cx={8} cy={12.4} r={1.05} fill={color} />
   </Svg>
 );
+
+/** Геометрическая иконка статистики (три столбика единой толщины штриха) для кнопки слева от `?`. */
+export const StatsBarsIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Line
+      x1={3.5}
+      y1={12.8}
+      x2={3.5}
+      y2={8.2}
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+    />
+    <Line
+      x1={8}
+      y1={12.8}
+      x2={8}
+      y2={4.2}
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+    />
+    <Line
+      x1={12.5}
+      y1={12.8}
+      x2={12.5}
+      y2={6.4}
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+    />
+    <Line
+      x1={2}
+      y1={13.2}
+      x2={14}
+      y2={13.2}
+      stroke={color}
+      strokeWidth={Math.max(1.2, strokeWidth * 0.78)}
+      strokeLinecap="square"
+    />
+  </Svg>
+);

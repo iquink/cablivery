@@ -43,6 +43,7 @@ import {
   normalizeLevelWithExpansionMargin,
   placePortal,
   pullCrate,
+  pushCrate,
   removeEntitiesAt,
   resizeLevelGridSafe,
   samePos,
@@ -133,7 +134,6 @@ export function useGameStudio() {
   const [manualResizeSeq, setManualResizeSeq] = useState<number>(0);
   const [selectedPortalColor, setSelectedPortalColor] =
     useState<PortalColor | null>(null);
-  const [selectedHackRemote, setSelectedHackRemote] = useState<boolean>(false);
   const [playRoundSeq, setPlayRoundSeq] = useState<number>(1);
   const [saveIndicator, setSaveIndicator] =
     useState<SaveIndicatorState>('SAVED');
@@ -158,6 +158,7 @@ export function useGameStudio() {
   const [newGridSize, setNewGridSize] = useState<number>(6);
 
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [levelStatsModalOpen, setLevelStatsModalOpen] = useState(false);
   const [maxCableDraft, setMaxCableDraft] = useState<string>('12');
   const [maxUndosDraft, setMaxUndosDraft] = useState<string>(
     String(DEFAULT_MAX_UNDOS),
@@ -237,6 +238,7 @@ export function useGameStudio() {
     setLegalDocKind(null);
     setLevelsHubOpen(false);
     setSettingsModalOpen(false);
+    setLevelStatsModalOpen(false);
     setOnboardingTipKind(null);
     setOnboardingCarouselMode(false);
     closeImportShareModalsRef.current();
@@ -256,7 +258,6 @@ export function useGameStudio() {
       setEditorLevel(cloned);
       setEditOriginShift({ x: 0, y: 0 });
       setSelectedPortalColor(null);
-      setSelectedHackRemote(false);
       setSaveIndicator('SAVED');
       setActiveScreen('GAME');
 
@@ -364,7 +365,6 @@ export function useGameStudio() {
       setEditorLevel(cloned);
       setEditOriginShift({ x: 0, y: 0 });
       setSelectedPortalColor(null);
-      setSelectedHackRemote(false);
       setSaveIndicator('SAVED');
       // startFreshPlayRound полностью сбрасывает ход, кабель, порталы, стек Undo и маркеры раунда
       startFreshPlayRound(cloned);
@@ -797,12 +797,21 @@ export function useGameStudio() {
     return getValidPortalTargets(gameState, selectedPortalColor);
   }, [mode, selectedPortalColor, gameState]);
 
+  // После подбора радиопульт сразу переводит в режим выбора цели (ярко-красный контур на монстрах)
+  // для немедленного применения до хода без отдельной нижней кнопки активации.
+  const isHackTargeting =
+    mode === 'PLAY' &&
+    gameState.status === 'PLAYING' &&
+    gameState.hasHackRemote &&
+    gameState.monsters.length > 0 &&
+    selectedPortalColor === null;
+
   const validHackTargets = useMemo(() => {
-    if (mode !== 'PLAY' || !selectedHackRemote) {
+    if (!isHackTargeting) {
       return [];
     }
     return getValidHackTargets(gameState);
-  }, [mode, selectedHackRemote, gameState]);
+  }, [isHackTargeting, gameState]);
 
   const hackTargetIds = useMemo(
     () => validHackTargets.map((m) => m.id),
@@ -815,33 +824,30 @@ export function useGameStudio() {
   );
 
   const crateMoveOptions = useMemo<CrateMoveOption[]>(() => {
-    if (mode !== 'PLAY' || selectedPortalColor !== null || selectedHackRemote) {
+    if (mode !== 'PLAY' || selectedPortalColor !== null) {
       return [];
     }
     return getAvailableCrateMoves(gameState);
-  }, [mode, selectedPortalColor, selectedHackRemote, gameState]);
+  }, [mode, selectedPortalColor, gameState]);
 
   const handleSwipeDirection = useCallback((direction: GridDirection) => {
     setSelectedPortalColor(null);
-    setSelectedHackRemote(false);
+    // Обычный свайп выполняет только `movePlayer` (сдвиг ящиков свайпом полностью отключён)
     setGameState((prev) => movePlayer(prev, direction));
   }, []);
 
   const handleTapCell = useCallback(
     (pos: GridPos) => {
       if (mode === 'PLAY') {
-        if (selectedHackRemote) {
-          setGameState((prev) => {
-            const next = useHackRemote(prev, pos);
-            if (next !== prev) {
-              setSelectedHackRemote(false);
-            }
-            return next;
-          });
-          return;
-        }
-
         if (!selectedPortalColor) {
+          // Если радиопульт подобран, тап по доступному монстру сразу применяет взлом
+          if (gameState.hasHackRemote) {
+            const hacked = useHackRemote(gameState, pos);
+            if (hacked !== gameState) {
+              setGameState(hacked);
+              return;
+            }
+          }
           // Если активна 1-я стадия невидимости (`ARMED`, чёрный контур), тап по игроку переводит в режим «ниндзя»
           if (
             gameState.invisibilityState === 'ARMED' &&
@@ -850,14 +856,14 @@ export function useGameStudio() {
             setGameState((prev) => stepInvisibilityActivation(prev));
             return;
           }
-          // Клик по мигающей чёрной стрелке соседнего ящика толкает его вперёд или тянет назад
+          // Клик по мигающей чёрной стрелке соседнего ящика толкает его вперёд (`pushCrate`) или тянет назад (`pullCrate`)
           const matchedCrateMove = crateMoveOptions.find((opt) =>
             samePos(opt.arrowPos, pos),
           );
           if (matchedCrateMove) {
             setGameState((prev) =>
               matchedCrateMove.kind === 'PUSH'
-                ? movePlayer(prev, matchedCrateMove.direction)
+                ? pushCrate(prev, matchedCrateMove.direction)
                 : pullCrate(prev, matchedCrateMove.direction),
             );
             return;
@@ -898,9 +904,7 @@ export function useGameStudio() {
     [
       mode,
       selectedPortalColor,
-      selectedHackRemote,
-      gameState.invisibilityState,
-      gameState.playerPos,
+      gameState,
       crateMoveOptions,
       activeEditorTool,
       scheduleAutosave,
@@ -940,47 +944,37 @@ export function useGameStudio() {
 
   const handleUndo = useCallback(() => {
     setSelectedPortalColor(null);
-    setSelectedHackRemote(false);
     setGameState((prev) => undoGame(prev));
   }, []);
 
   const handleRestart = useCallback(() => {
     setSelectedPortalColor(null);
-    setSelectedHackRemote(false);
     startFreshPlayRound(editorLevel);
   }, [editorLevel, startFreshPlayRound]);
 
   const handleTapOutsideCellInPlay = useCallback(() => {
-    if (mode !== 'PLAY') return;
-    if (selectedHackRemote) {
-      setSelectedHackRemote(false);
-      return;
-    }
-    if (selectedPortalColor) return;
+    if (mode !== 'PLAY' || selectedPortalColor) return;
     setGameState((prev) => toggleSpool(prev));
-  }, [mode, selectedPortalColor, selectedHackRemote]);
+  }, [mode, selectedPortalColor]);
 
   const handleTogglePortalButton = useCallback(
     (color: PortalColor) => {
       if (gameState.status !== 'PLAYING' || !gameState.hasPortalGun) return;
-      setSelectedHackRemote(false);
       setSelectedPortalColor((prev) => (prev === color ? null : color));
     },
     [gameState.status, gameState.hasPortalGun],
   );
 
-  const handleToggleHackRemote = useCallback(() => {
-    if (gameState.status !== 'PLAYING' || !gameState.hasHackRemote) return;
-    setSelectedPortalColor(null);
-    setSelectedHackRemote((prev) => !prev);
-  }, [gameState.status, gameState.hasHackRemote]);
-
   const handlePressInvisibility = useCallback(() => {
     if (gameState.status !== 'PLAYING' || !gameState.hasInvisibility) return;
     setSelectedPortalColor(null);
-    setSelectedHackRemote(false);
     setGameState((prev) => stepInvisibilityActivation(prev));
   }, [gameState.status, gameState.hasInvisibility]);
+
+  const handleOpenLevelStats = useCallback(() => {
+    closeAllModals();
+    setLevelStatsModalOpen(true);
+  }, [closeAllModals]);
 
   const handleOpenSettingsModal = useCallback(() => {
     closeAllModals();
@@ -1350,6 +1344,7 @@ export function useGameStudio() {
     legalDocKind !== null ||
     levelsHubOpen ||
     settingsModalOpen ||
+    levelStatsModalOpen ||
     importShare.importModalOpen ||
     importShare.shareModalOpen ||
     community.deepLinkModalVisible;
@@ -1526,7 +1521,7 @@ export function useGameStudio() {
     editOriginShift,
     manualResizeSeq,
     selectedPortalColor,
-    selectedHackRemote,
+    isHackTargeting,
     playRoundSeq,
     saveIndicator,
     bannerMessage,
@@ -1543,6 +1538,7 @@ export function useGameStudio() {
     levelsHubOpenedFromMenu,
     newGridSize,
     settingsModalOpen,
+    levelStatsModalOpen,
     maxCableDraft,
     maxUndosDraft,
     importModalOpen: importShare.importModalOpen,
@@ -1585,6 +1581,7 @@ export function useGameStudio() {
     setNewGridSize,
     setAppMenuOpen,
     setSettingsModalOpen,
+    setLevelStatsModalOpen,
     setImportModalOpen: importShare.setImportModalOpen,
     handleContinueCampaign: campaign.handleContinueCampaign,
     handleReplayCampaignFromStart: campaign.handleReplayCampaignFromStart,
@@ -1616,8 +1613,8 @@ export function useGameStudio() {
     handleRestart,
     handleTapOutsideCellInPlay,
     handleTogglePortalButton,
-    handleToggleHackRemote,
     handlePressInvisibility,
+    handleOpenLevelStats,
     handleOpenSettingsModal,
     handleChangeGridDimension,
     handleChangeExitChannel,

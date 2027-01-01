@@ -38,6 +38,7 @@ import {
   movePlayer,
   placePortal,
   pullCrate,
+  pushCrate,
   stepInvisibilityActivation,
   toggleSpool,
   useHackRemote,
@@ -72,6 +73,9 @@ export interface SolveResult {
 const STATIC_BASE_ACTIONS: readonly GameAction[] = Object.freeze([
   ...ALL_DIRECTIONS.map(
     (direction): GameAction => Object.freeze({ type: 'MOVE', direction }),
+  ),
+  ...ALL_DIRECTIONS.map(
+    (direction): GameAction => Object.freeze({ type: 'PUSH_CRATE', direction }),
   ),
   ...ALL_DIRECTIONS.map(
     (direction): GameAction => Object.freeze({ type: 'PULL_CRATE', direction }),
@@ -118,8 +122,13 @@ export function stateKey(s: GameState): string {
   if (s.hasHackRemote || s.hackRemotePos) {
     key += `hr:${s.hasHackRemote ? 1 : 0}:${s.hackRemotePos ? `${s.hackRemotePos.x},${s.hackRemotePos.y}` : '-'};`;
   }
-  if (s.hasInvisibility || s.invisibilityPos || s.invisibilityState !== 'NONE') {
-    key += `inv:${s.hasInvisibility ? 1 : 0}:${s.invisibilityState[0]}:${s.invisibilityPos ? `${s.invisibilityPos.x},${s.invisibilityPos.y}` : '-'};`;
+  if (
+    s.hasInvisibility ||
+    s.invisibilityPos ||
+    s.invisibilityState !== 'NONE' ||
+    s.invisibilityTurnsLeft > 0
+  ) {
+    key += `inv:${s.hasInvisibility ? 1 : 0}:${s.invisibilityState[0]}${s.invisibilityTurnsLeft}:${s.invisibilityPos ? `${s.invisibilityPos.x},${s.invisibilityPos.y}` : '-'};`;
   }
   key += s.portals.orange ? `${s.portals.orange.x},${s.portals.orange.y};` : '-;';
   key += s.portals.blue ? `${s.portals.blue.x},${s.portals.blue.y};` : '-;';
@@ -212,6 +221,8 @@ function applyAction(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'MOVE':
       return movePlayer(state, action.direction);
+    case 'PUSH_CRATE':
+      return pushCrate(state, action.direction);
     case 'PULL_CRATE':
       return pullCrate(state, action.direction);
     case 'TOGGLE_SPOOL':
@@ -491,6 +502,7 @@ export function formatActions(
   return actions
     .map((a) => {
       if (a.type === 'MOVE') return table[a.direction];
+      if (a.type === 'PUSH_CRATE') return `[толкнуть ${table[a.direction]}]`;
       if (a.type === 'PULL_CRATE') return `[тянуть ${table[a.direction]}]`;
       if (a.type === 'TOGGLE_SPOOL') return '[катушка]';
       if (a.type === 'PLACE_PORTAL') {

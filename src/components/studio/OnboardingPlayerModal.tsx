@@ -12,11 +12,16 @@ import Svg, {
 import { LevelData, PortalColor } from '../../types/game';
 import {
   DEFAULT_MAX_UNDOS,
+  DIRECTION_VECTORS,
   createGameStateFromLevel,
+  getAvailableCrateMoves,
   getValidPortalTargets,
   makeEdgeKey,
   movePlayer,
   placePortal,
+  pullCrate,
+  pushCrate,
+  toggleSpool,
 } from '../../core';
 import {
   ONBOARDING_CAROUSEL_ORDER,
@@ -34,7 +39,9 @@ import {
 } from '../../theme';
 import { useAppPreferences } from '../../i18n';
 import {
+  IsoPoint2D,
   TILE_RATIO,
+  bilerpQuad,
   clamp,
   diamondPoints,
   gridToWorld,
@@ -112,6 +119,55 @@ const PORTAL_DEMO_SNAPSHOTS = (() => {
     blueCrosshair,
     st2,
     st3,
+  };
+})();
+
+const CRATE_DEMO_LEVEL: LevelData = {
+  width: 4,
+  height: 1,
+  tiles: [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 2, y: 0 },
+    { x: 3, y: 0 },
+  ],
+  edges: [
+    makeEdgeKey({ x: 0, y: 0 }, { x: 1, y: 0 }),
+    makeEdgeKey({ x: 1, y: 0 }, { x: 2, y: 0 }),
+    makeEdgeKey({ x: 2, y: 0 }, { x: 3, y: 0 }),
+  ],
+  barriers: [],
+  playerStart: { x: 0, y: 0 },
+  exitPos: null,
+  exitChannel: null,
+  portalGunPos: null,
+  crates: [{ id: 'demo-crate', pos: { x: 2, y: 0 } }],
+  walls: [],
+  monsters: [],
+  repeaters: [],
+  spoolStands: [],
+  pressurePlates: [],
+  maxCableLength: null,
+  hardcoreMode: false,
+  unlimitedUndos: true,
+  maxUndos: DEFAULT_MAX_UNDOS,
+};
+
+/** Реальные снимки ядра для обучения `CRATE` (сброс катушки -> PUSH по стрелке -> PULL по стрелке). */
+const CRATE_DEMO_SNAPSHOTS = (() => {
+  const stStart = createGameStateFromLevel(CRATE_DEMO_LEVEL);
+  const stDropped = toggleSpool(stStart); // катушка на (0,0)
+  const stBeforePush = movePlayer(stDropped, 'DOWN_RIGHT'); // игрок (1,0), ящик (2,0)
+  const optsBeforePush = getAvailableCrateMoves(stBeforePush);
+  const stAfterPush = pushCrate(stBeforePush, 'DOWN_RIGHT'); // игрок (2,0), ящик (3,0)
+  const optsAfterPush = getAvailableCrateMoves(stAfterPush);
+  const stAfterPull = pullCrate(stAfterPush, 'UP_LEFT'); // игрок (1,0), ящик (2,0)
+  return {
+    stBeforePush,
+    optsBeforePush,
+    stAfterPush,
+    optsAfterPush,
+    stAfterPull,
   };
 })();
 
@@ -389,7 +445,10 @@ function renderMiniPlayer(
   );
 }
 
-/** Отрисовка деревянного ящика в мини-диораме онбординга. */
+/**
+ * Отрисовка деревянного ящика в мини-диораме онбординга (1:1 с `ElevatedLayerSvg.renderWoodenCrate`:
+ * 3 освещённые грани, внутренние деревянные рамы `insetQuad` и диагональные распорки на каждой грани).
+ */
 function renderMiniCrate(
   fx: number,
   fy: number,
@@ -407,24 +466,39 @@ function renderMiniCrate(
   const wallH = cw * 0.58;
   const topMidY = baseCy - wallH;
 
-  const topFace: [number, number][] = [
+  const topFace: IsoPoint2D[] = [
     [cx, topMidY - ch],
     [cx + cw, topMidY],
     [cx, topMidY + ch],
     [cx - cw, topMidY],
   ];
-  const leftFace: [number, number][] = [
+  const leftFace: IsoPoint2D[] = [
     [cx - cw, topMidY],
     [cx, topMidY + ch],
     [cx, baseCy + ch],
     [cx - cw, baseCy],
   ];
-  const rightFace: [number, number][] = [
+  const rightFace: IsoPoint2D[] = [
     [cx, topMidY + ch],
     [cx + cw, topMidY],
     [cx + cw, baseCy],
     [cx, baseCy + ch],
   ];
+
+  const m = 0.2;
+  const insetQuad = (quad: readonly IsoPoint2D[]): IsoPoint2D[] => {
+    const [p00, p10, p11, p01] = quad;
+    return [
+      bilerpQuad(p00, p10, p11, p01, m, m),
+      bilerpQuad(p00, p10, p11, p01, 1 - m, m),
+      bilerpQuad(p00, p10, p11, p01, 1 - m, 1 - m),
+      bilerpQuad(p00, p10, p11, p01, m, 1 - m),
+    ];
+  };
+
+  const topFrame = insetQuad(topFace);
+  const leftFrame = insetQuad(leftFace);
+  const rightFrame = insetQuad(rightFace);
 
   return (
     <G>
@@ -436,6 +510,23 @@ function renderMiniCrate(
         strokeLinejoin="round"
       />
       <Polygon
+        points={pointsAttr(leftFrame)}
+        fill="none"
+        stroke={SWISS_COLORS.crateBrace}
+        strokeWidth={1}
+        strokeLinejoin="round"
+      />
+      <Line
+        x1={leftFrame[3][0]}
+        y1={leftFrame[3][1]}
+        x2={leftFrame[1][0]}
+        y2={leftFrame[1][1]}
+        stroke={SWISS_COLORS.crateBrace}
+        strokeWidth={1.1}
+        strokeLinecap="round"
+      />
+
+      <Polygon
         points={pointsAttr(rightFace)}
         fill={SWISS_COLORS.crateRight}
         stroke={SWISS_COLORS.ink}
@@ -443,19 +534,43 @@ function renderMiniCrate(
         strokeLinejoin="round"
       />
       <Polygon
+        points={pointsAttr(rightFrame)}
+        fill="none"
+        stroke={SWISS_COLORS.crateBrace}
+        strokeWidth={1}
+        strokeLinejoin="round"
+      />
+      <Line
+        x1={rightFrame[0][0]}
+        y1={rightFrame[0][1]}
+        x2={rightFrame[2][0]}
+        y2={rightFrame[2][1]}
+        stroke={SWISS_COLORS.crateBrace}
+        strokeWidth={1.1}
+        strokeLinecap="round"
+      />
+
+      <Polygon
         points={pointsAttr(topFace)}
         fill={SWISS_COLORS.crateTop}
         stroke={SWISS_COLORS.ink}
         strokeWidth={1.4}
         strokeLinejoin="round"
       />
-      <Line
-        x1={cx - cw * 0.56}
-        y1={topMidY}
-        x2={cx + cw * 0.56}
-        y2={topMidY}
+      <Polygon
+        points={pointsAttr(topFrame)}
+        fill="none"
         stroke={SWISS_COLORS.crateBrace}
-        strokeWidth={1.3}
+        strokeWidth={1.1}
+        strokeLinejoin="round"
+      />
+      <Line
+        x1={topFrame[3][0]}
+        y1={topFrame[3][1]}
+        x2={topFrame[1][0]}
+        y2={topFrame[1][1]}
+        stroke={SWISS_COLORS.crateBrace}
+        strokeWidth={1.2}
         strokeLinecap="round"
       />
     </G>
@@ -1425,51 +1540,43 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
     const hw = stepX * TILE_RATIO;
     const hh = stepX * 0.5 * TILE_RATIO;
 
-    const invSqrt5 = 1 / Math.sqrt(5);
-    const uxFwd = 2 * invSqrt5;
-    const uyFwd = 1 * invSqrt5;
-    const uxBack = -uxFwd;
-    const uyBack = -uyFwd;
-
-    // Две фазы в одном цикле на 4-клеточной полосе (0,0)-(1,0)-(2,0)-(3,0):
-    // 0.00..0.50: игрок на (1,0), ящик на (2,0) — тап по чёрной стрелке на (3,0) толкает ящик вперёд -> игрок (2,0), ящик (3,0)
-    // 0.50..1.00: игрок налегке на (2,0), ящик на (3,0) — тап по чёрной стрелке на (1,0) вытягивает ящик назад -> игрок (1,0), ящик (2,0)
+    // Фазы строго по реальным переходам ядра `CRATE_DEMO_SNAPSHOTS`:
+    // 0.00..0.50: `stBeforePush` (игрок (1,0), ящик (2,0), катушка на (0,0), стрелки из `optsBeforePush`) ->
+    //             клик по чёрной стрелке PUSH на (3,0) -> `stAfterPush` (игрок (2,0), ящик (3,0))
+    // 0.50..1.00: `stAfterPush` (стрелка из `optsAfterPush`: PULL на (1,0)) ->
+    //             клик по чёрной стрелке PULL на (1,0) -> `stAfterPull` (игрок (1,0), ящик (2,0))
     const isPushPhase = progress < 0.5;
     const local = isPushPhase ? progress / 0.5 : (progress - 0.5) / 0.5;
     const moveT = smoothstep(0.42, 0.78, local);
     const tapPhase =
       local >= 0.2 && local <= 0.44 ? (local - 0.2) / 0.24 : 0;
-    const pulse = 0.34 + 0.66 * (0.5 + 0.5 * Math.sin(progress * Math.PI * 12));
+    const pulse = 0.5 + 0.5 * Math.sin(progress * Math.PI * 12);
+    const arrowOpacity = 0.34 + 0.66 * pulse;
+    const fillOpacity = 0.05 + 0.11 * pulse;
+    const nudge = (pulse - 0.5) * 3.2;
 
-    const playerFx = isPushPhase ? 1 + moveT : 2 - moveT;
-    const crateFx = isPushPhase ? 2 + moveT : 3 - moveT;
+    const fromState = isPushPhase
+      ? CRATE_DEMO_SNAPSHOTS.stBeforePush
+      : CRATE_DEMO_SNAPSHOTS.stAfterPush;
+    const toState = isPushPhase
+      ? CRATE_DEMO_SNAPSHOTS.stAfterPush
+      : CRATE_DEMO_SNAPSHOTS.stAfterPull;
+    const activeOptions = isPushPhase
+      ? CRATE_DEMO_SNAPSHOTS.optsBeforePush
+      : CRATE_DEMO_SNAPSHOTS.optsAfterPush;
 
-    const arrowTileX = isPushPhase ? 3 : 1;
-    const arrowW = gridToWorld(arrowTileX, 0, stepX);
-    const ax = originX + arrowW.wx;
-    const ay = originY + arrowW.wy;
-    const ux = isPushPhase ? uxFwd : uxBack;
-    const uy = isPushPhase ? uyFwd : uyBack;
-    const px = -uy;
-    const py = ux;
-    const showArrow = moveT < 0.25;
+    const playerFx =
+      fromState.playerPos.x +
+      (toState.playerPos.x - fromState.playerPos.x) * moveT;
+    const crateFx =
+      fromState.crates[0].pos.x +
+      (toState.crates[0].pos.x - fromState.crates[0].pos.x) * moveT;
 
-    const tipLen = 7.5;
-    const wingSide = 5.5;
-    const arrowPoly = pointsAttr([
-      [ax + ux * tipLen * 0.62, ay + uy * tipLen * 0.62],
-      [
-        ax - ux * tipLen * 0.58 + px * wingSide,
-        ay - uy * tipLen * 0.58 + py * wingSide,
-      ],
-      [ax - ux * tipLen * 0.2, ay - uy * tipLen * 0.2],
-      [
-        ax - ux * tipLen * 0.58 - px * wingSide,
-        ay - uy * tipLen * 0.58 - py * wingSide,
-      ],
-    ]);
+    const tapTargetPos = isPushPhase ? { x: 3, y: 0 } : { x: 1, y: 0 };
+    const tapW = gridToWorld(tapTargetPos.x, tapTargetPos.y, stepX);
+    const showArrows = moveT < 0.25;
 
-  return (
+    return (
       <View style={styles.sceneWrap}>
         <View style={styles.stageCard}>
           <Svg
@@ -1486,31 +1593,90 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
             {renderMiniBridgeX(2, 0, originX, originY, stepX, 'cr-b2')}
             {renderMiniTile(3, 0, originX, originY, stepX, 'cr-t3')}
 
-            {showArrow && (
-              <G opacity={pulse * (1 - moveT * 3)}>
-                <Polygon
-                  points={pointsAttr(diamondPoints(ax, ay, hw * 0.8, hh * 0.8))}
-                  fill={SWISS_COLORS.ink}
-                  fillOpacity={0.09}
-                  stroke={SWISS_COLORS.ink}
-                  strokeWidth={1.6}
-                  strokeDasharray="3.5,2.5"
-                />
-                <Polygon
-                  points={arrowPoly}
-                  fill={SWISS_COLORS.ink}
-                  stroke={SWISS_COLORS.white}
-                  strokeWidth={1.4}
-                  strokeLinejoin="round"
-                />
-              </G>
-            )}
+            {/* Реальные стрелки из `getAvailableCrateMoves` (1:1 с рендером GroundLayerSvg) */}
+            {showArrows &&
+              activeOptions.map((opt) => {
+                const vec = DIRECTION_VECTORS[opt.direction];
+                const fromW = gridToWorld(
+                  opt.arrowPos.x - vec.x,
+                  opt.arrowPos.y - vec.y,
+                  stepX,
+                );
+                const toW = gridToWorld(opt.arrowPos.x, opt.arrowPos.y, stepX);
+                const dx = toW.wx - fromW.wx;
+                const dy = toW.wy - fromW.wy;
+                const len = Math.max(1, Math.hypot(dx, dy));
+                const ux = dx / len;
+                const uy = dy / len;
+                const px = -uy;
+                const py = ux;
+                const ax = originX + toW.wx + ux * nudge;
+                const ay = originY + toW.wy + uy * nudge;
+                const tipLen = Math.max(7, hw * 0.28);
+                const wingSide = Math.max(5.2, hh * 0.42);
+                const notchBack = tipLen * 0.32;
+                const arrowPoly = pointsAttr([
+                  [ax + ux * tipLen * 0.62, ay + uy * tipLen * 0.62],
+                  [
+                    ax - ux * tipLen * 0.58 + px * wingSide,
+                    ay - uy * tipLen * 0.58 + py * wingSide,
+                  ],
+                  [ax - ux * notchBack, ay - uy * notchBack],
+                  [
+                    ax - ux * tipLen * 0.58 - px * wingSide,
+                    ay - uy * tipLen * 0.58 - py * wingSide,
+                  ],
+                ]);
 
-            {renderMiniDroppedSpool(0, 0, originX, originY, stepX)}
+                return (
+                  <G
+                    key={`cr-opt-${opt.kind}-${opt.direction}`}
+                    opacity={arrowOpacity * (1 - moveT * 3)}
+                  >
+                    <Polygon
+                      points={pointsAttr(
+                        diamondPoints(
+                          originX + toW.wx,
+                          originY + toW.wy,
+                          hw * 0.8,
+                          hh * 0.8,
+                        ),
+                      )}
+                      fill={SWISS_COLORS.ink}
+                      fillOpacity={fillOpacity}
+                      stroke={SWISS_COLORS.ink}
+                      strokeWidth={1.6}
+                      strokeOpacity={arrowOpacity * 0.72}
+                      strokeDasharray="3.5,2.5"
+                    />
+                    <Polygon
+                      points={arrowPoly}
+                      fill={SWISS_COLORS.ink}
+                      stroke={SWISS_COLORS.white}
+                      strokeWidth={1.4}
+                      strokeLinejoin="round"
+                    />
+                  </G>
+                );
+              })}
+
+            {fromState.spoolPos &&
+              renderMiniDroppedSpool(
+                fromState.spoolPos.x,
+                fromState.spoolPos.y,
+                originX,
+                originY,
+                stepX,
+              )}
             {renderMiniPlayer(playerFx, 0, originX, originY, stepX, false)}
             {renderMiniCrate(crateFx, 0, originX, originY, stepX)}
 
-            {renderTapRipple(ax, ay, tapPhase, SWISS_COLORS.ink)}
+            {renderTapRipple(
+              originX + tapW.wx,
+              originY + tapW.wy,
+              tapPhase,
+              SWISS_COLORS.ink,
+            )}
           </Svg>
         </View>
         <View style={styles.captionSlot}>
@@ -1867,26 +2033,28 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
     const hw = stepX * TILE_RATIO;
     const hh = stepX * 0.5 * TILE_RATIO;
 
-    // Фазы одного цикла бонуса «ниндзя»:
-    // 0.00..0.14: игрок с катушкой на (0,0), патруль на (1,1) смотрит вверх на (1,0)
-    // 0.14..0.34: 1-й тап по квадратной 2× кнопке справа сверху -> чёрный контур вокруг игрока (ARMED)
-    // 0.34..0.54: 2-й тап -> режим «ниндзя» (объёмная маска на кубе, ACTIVE)
-    // 0.54..0.80: шаг игрока (0,0)->(1,0) с укладкой кабеля; патруль проходит на (1,0) мимо без обрыва
-    // 0.80..1.00: бонус сбрасывается (игрок снова обычный, кабель цел)
+    // Фазы одного цикла бонуса «ниндзя» (активен до завершения 2-го хода — полный проскок мимо монстра):
+    // 0.00..0.10: игрок с катушкой на (0,0), монстр на (1,1) контролирует (1,0)
+    // 0.10..0.22: 1-й тап по квадратной 2× кнопке справа сверху -> чёрный контур вокруг игрока (ARMED)
+    // 0.22..0.34: 2-й тап -> режим «ниндзя» (объёмная маска на кубе, ACTIVE, 2 хода)
+    // 0.34..0.58: ход 1 — шаг (0,0)->(1,0) прямо перед монстром; маска ОСТАЁТСЯ активной
+    // 0.58..0.82: ход 2 — шаг (1,0)->(2,0) — игрок полностью проскакивает мимо монстра без обрыва кабеля
+    // 0.82..1.00: после завершения 2-го хода на (2,0) маска сбрасывается, кабель цел
     const tap1Phase =
-      progress >= 0.1 && progress <= 0.24 ? (progress - 0.1) / 0.14 : 0;
+      progress >= 0.08 && progress <= 0.2 ? (progress - 0.08) / 0.12 : 0;
     const tap2Phase =
-      progress >= 0.32 && progress <= 0.46 ? (progress - 0.32) / 0.14 : 0;
-    const moveT = smoothstep(0.56, 0.78, progress);
+      progress >= 0.22 && progress <= 0.34 ? (progress - 0.22) / 0.12 : 0;
+    const step1T = smoothstep(0.38, 0.56, progress);
+    const step2T = smoothstep(0.6, 0.8, progress);
 
-    const isArmed = progress >= 0.18 && progress < 0.38;
-    const isNinja = progress >= 0.38 && progress < 0.82;
+    const isArmed = progress >= 0.14 && progress < 0.28;
+    const isNinja = progress >= 0.28 && progress < 0.83;
 
     const p0 = gridToWorld(0, 0, stepX);
     const p1 = gridToWorld(1, 0, stepX);
     const p2 = gridToWorld(2, 0, stepX);
 
-    const playerFx = moveT;
+    const playerFx = step1T + step2T;
     const playerW = gridToWorld(playerFx, 0, stepX);
     const pcx = originX + playerW.wx;
     const pBaseCy = originY + playerW.wy + hh * 0.06;
@@ -1895,7 +2063,7 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
     const pWallH = pcw * 0.58;
     const pTopMidY = pBaseCy - pWallH;
 
-    // Патрульный баг на (1,1) рядом с трассой
+    // Сторож/охотник на (1,1) рядом с трассой
     const monW = gridToWorld(1, 1, stepX);
     const mcx = originX + monW.wx;
     const mBaseCy = originY + monW.wy + hh * 0.06;
@@ -1922,12 +2090,23 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
             {renderMiniBridgeY(1, 0, originX, originY, stepX, 'nj-by')}
             {renderMiniTile(1, 1, originX, originY, stepX, 'nj-t3')}
 
-            {moveT > 0.02 && (
+            {step1T > 0.02 && (
               <Line
                 x1={originX + p0.wx}
                 y1={originY + p0.wy}
-                x2={originX + p0.wx + (p1.wx - p0.wx) * moveT}
-                y2={originY + p0.wy + (p1.wy - p0.wy) * moveT}
+                x2={originX + p0.wx + (p1.wx - p0.wx) * step1T}
+                y2={originY + p0.wy + (p1.wy - p0.wy) * step1T}
+                stroke={SWISS_COLORS.ink}
+                strokeWidth={3.6}
+                strokeLinecap="round"
+              />
+            )}
+            {step2T > 0.02 && (
+              <Line
+                x1={originX + p1.wx}
+                y1={originY + p1.wy}
+                x2={originX + p1.wx + (p2.wx - p1.wx) * step2T}
+                y2={originY + p1.wy + (p2.wy - p1.wy) * step2T}
                 stroke={SWISS_COLORS.ink}
                 strokeWidth={3.6}
                 strokeLinecap="round"
@@ -2128,12 +2307,12 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
               SWISS_COLORS.orangePortal,
             )}
 
-            {/* Подсказка безопасного шага на (2,0) */}
-            {moveT >= 0.9 && (
+            {/* Индикатор безопасного завершения 2-го хода на (2,0) */}
+            {step2T >= 0.92 && (
               <Circle
                 cx={originX + p2.wx}
                 cy={originY + p2.wy}
-                r={3}
+                r={3.2}
                 fill={SWISS_COLORS.greenTop}
               />
             )}
