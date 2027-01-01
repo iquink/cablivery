@@ -172,7 +172,9 @@ const CRATE_DEMO_SNAPSHOTS = (() => {
 })();
 
 export interface OnboardingPlayerModalProps {
-  readonly kind: OnboardingTipKind | null;
+  /** Очередь шагов онбординга; пустой массив скрывает модалку. */
+  readonly queue: readonly OnboardingTipKind[];
+  /** Полная карусель «Как играть» (кнопка `?`). */
   readonly carousel?: boolean;
   readonly onClose: () => void;
 }
@@ -729,42 +731,62 @@ function renderTapRipple(
 
 /**
  * Компактное модальное окно онбординга и карусель «Как играть» с единой замедленной скоростью:
+ * - поддерживает очередь последовательных шагов `queue` в одной модалке («Далее» -> «Понятно») без повторного открытия двух окон подряд;
  * - `SWIPE`: 2 последовательных свайпа в разных направлениях, стрелки строго по оси движения, жест вынесен в сторону от клеток;
- * - `CAMERA`: зум двумя пальцами и панорамирование карты (автопоказ только на 2-й карте кампании);
+ * - `CAMERA`: зум двумя пальцами и панорамирование карты (склеивается в очередь со `SWIPE` и имеет резервный триггер на 2-й карте);
  * - `SPOOL`: 2 последовательных сценария (укладка 1 м → сброс → отход; шаг налегке → подбор → укладка 1 м), тап только по полю, боковой индикатор катушки;
- * - `PORTAL_GUN`: выбор портала → расстановка пары на миникарте → прыжок с муфтами (без кнопочных плашек шагов).
+ * - `CRATE`: сдвиг вперёд/назад по мигающим чёрным стрелкам (склеивается в очередь со `SPOOL` на 4-й карте и при совместном триггере);
+ * - `PORTAL_GUN`: выбор портала → расстановка пары на миникарте → прыжок с муфтами;
+ * - `NINJA`: двушаговая активация невидимости на 2 хода с проскакиванием мимо монстра.
  *
- * Построено на `ModalShell`: закрывается по крестику `×`, кнопке подтверждения и тапу на затемнённый фон.
+ * Построено на `ModalShell`: единая фиксированная высота карточки, закрытие по `×`, кнопке подтверждения, тапу на фон и системному `Back`.
  */
 export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
-  kind,
+  queue,
   carousel = false,
   onClose,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
 
+  const queueKey = queue.join(',');
+  const firstKind = queue[0] ?? null;
+
   const initialSlideIndex = useMemo(() => {
-    if (!kind) return 0;
-    const idx = ONBOARDING_CAROUSEL_ORDER.indexOf(kind);
+    if (!firstKind) return 0;
+    const idx = ONBOARDING_CAROUSEL_ORDER.indexOf(firstKind);
     return idx >= 0 ? idx : 0;
-  }, [kind]);
+  }, [firstKind]);
 
   const [slideIndex, setSlideIndex] = useState(initialSlideIndex);
+  const [stepIndex, setStepIndex] = useState(0);
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    if (kind) {
-      const idx = ONBOARDING_CAROUSEL_ORDER.indexOf(kind);
-      setSlideIndex(idx >= 0 ? idx : 0);
+    if (!firstKind) {
+      setStepIndex(0);
+      return;
     }
-  }, [kind, carousel]);
+    if (carousel) {
+      const idx = ONBOARDING_CAROUSEL_ORDER.indexOf(firstKind);
+      setSlideIndex(idx >= 0 ? idx : 0);
+    } else {
+      setStepIndex(0);
+    }
+  }, [queueKey, firstKind, carousel]);
 
-  const activeKind: OnboardingTipKind | null = kind
-    ? carousel
-      ? ONBOARDING_CAROUSEL_ORDER[slideIndex]
-      : kind
-    : null;
+  const safeStepIndex =
+    queue.length > 0 ? Math.min(stepIndex, queue.length - 1) : 0;
+
+  const activeKind: OnboardingTipKind | null =
+    queue.length > 0
+      ? carousel
+        ? ONBOARDING_CAROUSEL_ORDER[slideIndex]
+        : queue[safeStepIndex]
+      : null;
+
+  const isMultiStepQueue = !carousel && queue.length > 1;
+  const hasNextQueuedStep = !carousel && safeStepIndex < queue.length - 1;
 
   useEffect(() => {
     if (!activeKind) {
@@ -800,6 +822,10 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
 
   const handleNextSlide = () => {
     setSlideIndex((prev) => (prev + 1) % ONBOARDING_CAROUSEL_ORDER.length);
+  };
+
+  const handleAdvanceQueue = () => {
+    setStepIndex((prev) => Math.min(prev + 1, Math.max(0, queue.length - 1)));
   };
 
   const sceneTitle =
@@ -2338,8 +2364,10 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
       maxHeightFraction={0.86}
       bodyContainerStyle={styles.modalBody}
       primaryCloseAction={{
-        label: t.onboarding.gotItBtn,
-        onPress: onClose,
+        label: hasNextQueuedStep
+          ? t.onboarding.nextBtn
+          : t.onboarding.gotItBtn,
+        onPress: hasNextQueuedStep ? handleAdvanceQueue : onClose,
       }}
     >
       {carousel && activeKind !== null && (
@@ -2360,6 +2388,28 @@ export const OnboardingPlayerModal: React.FC<OnboardingPlayerModalProps> = ({
       {activeKind === 'CRATE' && renderCrateScene()}
       {activeKind === 'PORTAL_GUN' && renderPortalGunScene()}
       {activeKind === 'NINJA' && renderNinjaScene()}
+
+      {isMultiStepQueue && (
+        <View style={styles.queueProgressRow}>
+          <View style={styles.carouselDotsRow}>
+            {queue.map((itemKind, idx) => {
+              const isCurrent = idx === safeStepIndex;
+              return (
+                <View
+                  key={`${itemKind}-${idx}`}
+                  style={[
+                    styles.carouselDot,
+                    isCurrent && styles.carouselDotActive,
+                  ]}
+                />
+              );
+            })}
+          </View>
+          <Text style={styles.carouselCounter}>
+            {safeStepIndex + 1} / {queue.length}
+          </Text>
+        </View>
+      )}
 
       {carousel && (
         <View style={styles.carouselNavRow}>
@@ -2504,6 +2554,12 @@ function createStyles(shell: ShellTheme) {
     },
     carouselNavRow: {
       height: 32,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    queueProgressRow: {
+      height: 20,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',

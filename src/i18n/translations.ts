@@ -378,6 +378,7 @@ export interface Translations {
     readonly portalMiniBlue: string;
     readonly prevSlideA11y: string;
     readonly nextSlideA11y: string;
+    readonly nextBtn: string;
     readonly gotItBtn: string;
   };
 
@@ -1005,6 +1006,7 @@ const RU_TRANSLATIONS: Translations = {
     portalMiniBlue: 'СИНИЙ',
     prevSlideA11y: 'Предыдущая подсказка',
     nextSlideA11y: 'Следующая подсказка',
+    nextBtn: 'ДАЛЕЕ',
     gotItBtn: 'ПОНЯТНО',
   },
 
@@ -1612,6 +1614,7 @@ const EN_TRANSLATIONS: Translations = {
     portalMiniBlue: 'BLUE',
     prevSlideA11y: 'Previous tip',
     nextSlideA11y: 'Next tip',
+    nextBtn: 'NEXT',
     gotItBtn: 'GOT IT',
   },
 

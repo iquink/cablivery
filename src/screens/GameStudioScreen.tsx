@@ -477,7 +477,7 @@ export const GameStudioScreen: React.FC = () => {
       />
 
       <OnboardingPlayerModal
-        kind={studio.onboardingTipKind}
+        queue={studio.onboardingQueue}
         carousel={studio.onboardingCarouselMode}
         onClose={studio.handleCloseOnboardingTip}
       />

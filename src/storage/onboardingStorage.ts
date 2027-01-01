@@ -131,6 +131,18 @@ export function withOnboardingSeen(
   }
 }
 
+/** Возвращает новое состояние с отмеченными как просмотренные всеми элементами очереди `kinds`. */
+export function withOnboardingSeenMany(
+  state: OnboardingState,
+  kinds: readonly OnboardingTipKind[],
+): OnboardingState {
+  let next = state;
+  for (const kind of kinds) {
+    next = withOnboardingSeen(next, kind);
+  }
+  return next;
+}
+
 /** Проверяет, был ли уже показан мини-плеер указанного типа. */
 export function isOnboardingSeen(
   state: OnboardingState,
@@ -154,9 +166,9 @@ export function isOnboardingSeen(
   }
 }
 
-/** Асинхронно сохраняет отметку о просмотре мини-плеера онбординга в `AsyncStorage`. */
-export async function markOnboardingTipSeen(
-  kind: OnboardingTipKind,
+/** Асинхронно сохраняет отметки о просмотре нескольких мини-плееров онбординга за одну запись. */
+export async function markOnboardingTipsSeen(
+  kinds: readonly OnboardingTipKind[],
 ): Promise<OnboardingState> {
   return runOnboardingSerialized(async () => {
     let current = DEFAULT_ONBOARDING_STATE;
@@ -169,7 +181,10 @@ export async function markOnboardingTipSeen(
       current = DEFAULT_ONBOARDING_STATE;
     }
 
-    const updated = withOnboardingSeen(current, kind);
+    const updated = withOnboardingSeenMany(current, kinds);
+    if (updated === current) {
+      return current;
+    }
     try {
       await AsyncStorage.setItem(
         ONBOARDING_STORAGE_KEY,
@@ -180,4 +195,11 @@ export async function markOnboardingTipSeen(
     }
     return updated;
   });
+}
+
+/** Асинхронно сохраняет отметку о просмотре мини-плеера онбординга в `AsyncStorage`. */
+export async function markOnboardingTipSeen(
+  kind: OnboardingTipKind,
+): Promise<OnboardingState> {
+  return markOnboardingTipsSeen([kind]);
 }

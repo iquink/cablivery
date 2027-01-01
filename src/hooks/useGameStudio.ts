@@ -63,8 +63,8 @@ import {
   OnboardingTipKind,
   isOnboardingSeen,
   loadOnboardingState,
-  markOnboardingTipSeen,
-  withOnboardingSeen,
+  markOnboardingTipsSeen,
+  withOnboardingSeenMany,
 } from '../storage/onboardingStorage';
 import {
   createNewBlankStoredLevel,
@@ -167,8 +167,9 @@ export function useGameStudio() {
     DEFAULT_ONBOARDING_STATE,
   );
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
-  const [onboardingTipKind, setOnboardingTipKind] =
-    useState<OnboardingTipKind | null>(null);
+  const [onboardingQueue, setOnboardingQueue] = useState<
+    readonly OnboardingTipKind[]
+  >([]);
   const [onboardingCarouselMode, setOnboardingCarouselMode] = useState(false);
 
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -239,7 +240,7 @@ export function useGameStudio() {
     setLevelsHubOpen(false);
     setSettingsModalOpen(false);
     setLevelStatsModalOpen(false);
-    setOnboardingTipKind(null);
+    setOnboardingQueue([]);
     setOnboardingCarouselMode(false);
     closeImportShareModalsRef.current();
   }, []);
@@ -1349,11 +1350,11 @@ export function useGameStudio() {
     importShare.shareModalOpen ||
     community.deepLinkModalVisible;
 
-  // Контекстные мини-плееры онбординга:
-  // 1) первый ход 1-й карты кампании (`SWIPE`, в паре с мигающими стрелками на доске);
-  // 2) зум и передвижение камеры — строго на 2-й карте кампании (`CAMERA`, первой карте без встроенных подсказок);
-  // 3) первое знакомство / вставание на катушку (`SPOOL`);
-  // 4) первый подбор `Tunnel Gun` (`PORTAL_GUN`).
+  // Контекстные мини-плееры онбординга в единой очереди («Далее» -> «Понятно»):
+  // 1) старт 1-й карты кампании: связка `SWIPE -> CAMERA` (движение + зум/панорама в одной модалке);
+  // 2) резервный показ `CAMERA` на 2-й карте, только если связка ещё не была просмотрена;
+  // 3) 4-я карта кампании (и одновременные триггеры): связка `SPOOL -> CRATE` в одной модалке;
+  // 4) первый подбор `Tunnel Gun` (`PORTAL_GUN`), `INVISIBILITY` (`NINJA`) и первый подход к открытому `EXIT` (`EXIT_SERVER`).
   useEffect(() => {
     if (
       !onboardingLoaded ||
@@ -1361,32 +1362,87 @@ export function useGameStudio() {
       mode !== 'PLAY' ||
       gameState.status !== 'PLAYING' ||
       hasAnyOtherModalOpen ||
-      onboardingTipKind !== null
+      onboardingQueue.length > 0
     ) {
       return;
     }
 
-    let nextTip: OnboardingTipKind | null = null;
+    const nextQueue: OnboardingTipKind[] = [];
+    const pushUniqueUnseen = (kind: OnboardingTipKind) => {
+      if (
+        !isOnboardingSeen(onboardingState, kind) &&
+        !nextQueue.includes(kind)
+      ) {
+        nextQueue.push(kind);
+      }
+    };
+
+    const triggerSwipe =
+      !isOnboardingSeen(onboardingState, 'SWIPE') &&
+      activeCampaignStage?.id === 'campaign-01' &&
+      gameState.turnCount === 0;
+    if (triggerSwipe) {
+      pushUniqueUnseen('SWIPE');
+      // Объединяем движение и работу с камерой в одну последовательную очередь без второго всплывающего окна
+      pushUniqueUnseen('CAMERA');
+    } else if (
+      !isOnboardingSeen(onboardingState, 'CAMERA') &&
+      activeCampaignStage?.id === 'campaign-02' &&
+      gameState.turnCount === 0
+    ) {
+      // Резервный автопоказ на 2-й карте только для игроков, которые ранее не видели связку SWIPE -> CAMERA
+      pushUniqueUnseen('CAMERA');
+    }
+
+    const isAdjacentToCrate = gameState.crates.some((crate) =>
+      areOrthogonalNeighbors(gameState.playerPos, crate.pos),
+    );
+    const triggerSpool =
+      !isOnboardingSeen(onboardingState, 'SPOOL') &&
+      ((activeCampaignStage?.id === 'campaign-04' &&
+        gameState.turnCount === 0) ||
+        (!gameState.hasSpool &&
+          gameState.spoolPos !== null &&
+          samePos(gameState.playerPos, gameState.spoolPos) &&
+          gameState.lastEvent !== 'SPOOL_DROPPED' &&
+          gameState.lastEvent !== 'UNDO' &&
+          gameState.lastEvent !== 'INIT') ||
+        hasSpoolStandAt(gameState.spoolStands, gameState.playerPos));
+    if (triggerSpool) {
+      pushUniqueUnseen('SPOOL');
+      if (
+        activeCampaignStage?.id === 'campaign-04' ||
+        (activeCampaignStage !== null && isAdjacentToCrate)
+      ) {
+        pushUniqueUnseen('CRATE');
+      }
+    }
+
+    if (
+      !isOnboardingSeen(onboardingState, 'CRATE') &&
+      activeCampaignStage !== null &&
+      isAdjacentToCrate
+    ) {
+      pushUniqueUnseen('CRATE');
+    }
 
     if (
       !isOnboardingSeen(onboardingState, 'PORTAL_GUN') &&
       gameState.hasPortalGun &&
       gameState.lastEvent === 'PORTAL_GUN_PICKED'
     ) {
-      nextTip = 'PORTAL_GUN';
-    } else if (
+      pushUniqueUnseen('PORTAL_GUN');
+    }
+
+    if (
       !isOnboardingSeen(onboardingState, 'NINJA') &&
       gameState.hasInvisibility &&
       gameState.lastEvent === 'INVISIBILITY_PICKED'
     ) {
-      nextTip = 'NINJA';
-    } else if (
-      !isOnboardingSeen(onboardingState, 'SWIPE') &&
-      activeCampaignStage?.id === 'campaign-01' &&
-      gameState.turnCount === 0
-    ) {
-      nextTip = 'SWIPE';
-    } else if (
+      pushUniqueUnseen('NINJA');
+    }
+
+    if (
       !isOnboardingSeen(onboardingState, 'EXIT_SERVER') &&
       gameState.exitPos !== null &&
       areOrthogonalNeighbors(gameState.playerPos, gameState.exitPos) &&
@@ -1411,52 +1467,24 @@ export function useGameStudio() {
         gameState.monsters,
       )
     ) {
-      nextTip = 'EXIT_SERVER';
-    } else if (
-      !isOnboardingSeen(onboardingState, 'CAMERA') &&
-      activeCampaignStage?.id === 'campaign-02' &&
-      gameState.turnCount === 0
-    ) {
-      nextTip = 'CAMERA';
-    } else if (
-      !isOnboardingSeen(onboardingState, 'SPOOL') &&
-      ((activeCampaignStage?.id === 'campaign-04' &&
-        gameState.turnCount === 0) ||
-        (!gameState.hasSpool &&
-          gameState.spoolPos !== null &&
-          samePos(gameState.playerPos, gameState.spoolPos) &&
-          gameState.lastEvent !== 'SPOOL_DROPPED' &&
-          gameState.lastEvent !== 'UNDO' &&
-          gameState.lastEvent !== 'INIT') ||
-        hasSpoolStandAt(gameState.spoolStands, gameState.playerPos))
-    ) {
-      nextTip = 'SPOOL';
-    } else if (
-      !isOnboardingSeen(onboardingState, 'CRATE') &&
-      activeCampaignStage !== null &&
-      gameState.crates.some((crate) =>
-        areOrthogonalNeighbors(gameState.playerPos, crate.pos),
-      )
-    ) {
-      nextTip = 'CRATE';
+      pushUniqueUnseen('EXIT_SERVER');
     }
 
-    if (!nextTip) {
+    if (nextQueue.length === 0) {
       return;
     }
 
-    const triggerKind = nextTip;
     setOnboardingCarouselMode(false);
-    setOnboardingTipKind(triggerKind);
-    setOnboardingState((prev) => withOnboardingSeen(prev, triggerKind));
-    void markOnboardingTipSeen(triggerKind);
+    setOnboardingQueue(nextQueue);
+    setOnboardingState((prev) => withOnboardingSeenMany(prev, nextQueue));
+    void markOnboardingTipsSeen(nextQueue);
   }, [
     onboardingLoaded,
     activeScreen,
     mode,
     gameState,
     hasAnyOtherModalOpen,
-    onboardingTipKind,
+    onboardingQueue.length,
     onboardingState,
     activeCampaignStage,
   ]);
@@ -1464,11 +1492,11 @@ export function useGameStudio() {
   const handleOpenHowToPlay = useCallback(() => {
     closeAllModals();
     setOnboardingCarouselMode(true);
-    setOnboardingTipKind('SWIPE');
+    setOnboardingQueue(['SWIPE']);
   }, [closeAllModals]);
 
   const handleCloseOnboardingTip = useCallback(() => {
-    setOnboardingTipKind(null);
+    setOnboardingQueue([]);
     setOnboardingCarouselMode(false);
   }, []);
 
@@ -1567,7 +1595,7 @@ export function useGameStudio() {
     hackTargetPositions,
     crateMoveOptions,
     firstMoveHintDirections,
-    onboardingTipKind,
+    onboardingQueue,
     onboardingCarouselMode,
     handleOpenHowToPlay,
     handleCloseOnboardingTip,
