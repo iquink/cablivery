@@ -21,6 +21,7 @@ import {
   ThreatAttackSource,
 } from '../../types/game';
 import { ThreatAttackPhase } from '../../hooks/useThreatAttackSequence';
+import { ONBOARDING_ANIMATION_SPEED } from '../../storage/onboardingStorage';
 import { HOLOGRAM_DISSOLVE_MS } from './entities/HologramDissolveSvg';
 import { BOARD_COLORS } from '../../theme/swissTheme';
 import {
@@ -408,7 +409,11 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     const startTs = Date.now();
     const tick = () => {
       const elapsed = Date.now() - startTs;
-      setFirstMoveHintPulse(0.5 + 0.5 * Math.sin((elapsed / 1000) * Math.PI * 2.2));
+      setFirstMoveHintPulse(
+        0.5 +
+          0.5 *
+            Math.sin((elapsed / 1000) * Math.PI * 2.2 * ONBOARDING_ANIMATION_SPEED),
+      );
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
@@ -428,10 +433,10 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
             playerPos,
             width,
             height,
-            tiles,
             walls,
             crates,
             monsters,
+            validPortalTargets,
             baseStepX,
           })
         : null,
@@ -442,10 +447,10 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
       playerPos,
       width,
       height,
-      tiles,
       walls,
       crates,
       monsters,
+      validPortalTargets,
       baseStepX,
     ],
   );

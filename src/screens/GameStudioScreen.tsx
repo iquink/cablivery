@@ -146,6 +146,7 @@ export const GameStudioScreen: React.FC = () => {
             onShareLevel={() => {
               void studio.handleShareLevel(false);
             }}
+            onOpenHowToPlay={studio.handleOpenHowToPlay}
             onUndo={studio.handleUndo}
             onRestart={studio.handleRestart}
             onOpenSettingsModal={studio.handleOpenSettingsModal}
@@ -268,7 +269,6 @@ export const GameStudioScreen: React.FC = () => {
           {studio.mode === 'PLAY' ? (
             <PlayDeck
               gameState={studio.gameState}
-              playHintText={studio.playHintText}
               selectedPortalColor={studio.selectedPortalColor}
               onTogglePortalButton={studio.handleTogglePortalButton}
             />
@@ -433,6 +433,7 @@ export const GameStudioScreen: React.FC = () => {
 
       <OnboardingPlayerModal
         kind={studio.onboardingTipKind}
+        carousel={studio.onboardingCarouselMode}
         onClose={studio.handleCloseOnboardingTip}
       />
     </SafeAreaView>

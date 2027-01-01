@@ -1059,3 +1059,22 @@ export const HomeIcon: React.FC<StudioIconProps> = ({
     />
   </Svg>
 );
+
+/** Геометрическая иконка вопроса `?` единой толщины штриха для кнопки «Как играть». */
+export const HelpQuestionIcon: React.FC<StudioIconProps> = ({
+  color = BOARD_COLORS.ink,
+  size = 15,
+  strokeWidth = ACTION_ICON_STROKE_WIDTH,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Path
+      d="M 5.4 5.8 C 5.4 4.1 6.6 3.1 8.1 3.1 C 9.6 3.1 10.7 4 10.7 5.4 C 10.7 6.5 10 7.2 8.9 7.8 C 8.3 8.1 8 8.5 8 9.4 L 8 9.9"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Circle cx={8} cy={12.4} r={1.05} fill={color} />
+  </Svg>
+);

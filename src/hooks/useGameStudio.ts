@@ -33,7 +33,6 @@ import {
   getValidPortalTargets,
   hasSpoolStandAt,
   isHardcoreBudgetActive,
-  isUndoLimitExhausted,
   movePlayer,
   normalizeLevelWithExpansionMargin,
   placePortal,
@@ -159,6 +158,7 @@ export function useGameStudio() {
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
   const [onboardingTipKind, setOnboardingTipKind] =
     useState<OnboardingTipKind | null>(null);
+  const [onboardingCarouselMode, setOnboardingCarouselMode] = useState(false);
 
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyRef = useRef(false);
@@ -228,6 +228,7 @@ export function useGameStudio() {
     setLevelsHubOpen(false);
     setSettingsModalOpen(false);
     setOnboardingTipKind(null);
+    setOnboardingCarouselMode(false);
     closeImportShareModalsRef.current();
   }, []);
 
@@ -1245,43 +1246,6 @@ export function useGameStudio() {
     ],
   );
 
-  const playHintText = useMemo(() => {
-    if (selectedPortalColor && gameState.hasPortalGun) {
-      return validPortalTargets.length > 0
-        ? t.playHints.aimWithTargets(
-            selectedPortalColor,
-            validPortalTargets.length,
-          )
-        : t.playHints.aimNoTargets;
-    }
-    if (gameState.lastEvent === 'EXIT_LOCKED_REPEATERS') {
-      return t.playHints.exitLockedRepeaters(
-        connectedRepeaters,
-        totalRepeaters,
-      );
-    }
-    if (gameState.lastEvent === 'EXIT_LOCKED_CHANNEL' && gameState.exitChannel) {
-      return t.playHints.exitLockedChannel(gameState.exitChannel);
-    }
-    if (gameState.lastEvent === 'EXIT_WITHOUT_SPOOL') {
-      return t.playHints.exitWithoutSpool;
-    }
-    if (isAtCableLimit && gameState.hasSpool) {
-      return isUndoLimitExhausted(gameState)
-        ? t.playHints.cableLimitReachedNoUndo
-        : t.playHints.cableLimitReached;
-    }
-    return t.playHints.defaultControls;
-  }, [
-    selectedPortalColor,
-    gameState,
-    validPortalTargets.length,
-    connectedRepeaters,
-    totalRepeaters,
-    isAtCableLimit,
-    t,
-  ]);
-
   const hasAnyOtherModalOpen =
     appMenuOpen ||
     appSettingsOpen ||
@@ -1294,9 +1258,10 @@ export function useGameStudio() {
     community.deepLinkModalVisible;
 
   // Контекстные мини-плееры онбординга:
-  // 1) первый ход первого уровня кампании (`SWIPE`, в паре с мигающими стрелками на доске);
-  // 2) первое знакомство / вставание на катушку (`SPOOL`);
-  // 3) первый подбор `Tunnel Gun` (`PORTAL_GUN`).
+  // 1) первый ход 1-й карты кампании (`SWIPE`, в паре с мигающими стрелками на доске);
+  // 2) зум и передвижение камеры — строго на 2-й карте кампании (`CAMERA`, первой карте без встроенных подсказок);
+  // 3) первое знакомство / вставание на катушку (`SPOOL`);
+  // 4) первый подбор `Tunnel Gun` (`PORTAL_GUN`).
   useEffect(() => {
     if (
       !onboardingLoaded ||
@@ -1324,6 +1289,12 @@ export function useGameStudio() {
     ) {
       nextTip = 'SWIPE';
     } else if (
+      !isOnboardingSeen(onboardingState, 'CAMERA') &&
+      activeCampaignStage?.id === 'campaign-02' &&
+      gameState.turnCount === 0
+    ) {
+      nextTip = 'CAMERA';
+    } else if (
       !isOnboardingSeen(onboardingState, 'SPOOL') &&
       ((activeCampaignStage?.id === 'campaign-04' &&
         gameState.turnCount === 0) ||
@@ -1343,6 +1314,7 @@ export function useGameStudio() {
     }
 
     const triggerKind = nextTip;
+    setOnboardingCarouselMode(false);
     setOnboardingTipKind(triggerKind);
     setOnboardingState((prev) => withOnboardingSeen(prev, triggerKind));
     void markOnboardingTipSeen(triggerKind);
@@ -1357,8 +1329,15 @@ export function useGameStudio() {
     activeCampaignStage,
   ]);
 
+  const handleOpenHowToPlay = useCallback(() => {
+    closeAllModals();
+    setOnboardingCarouselMode(true);
+    setOnboardingTipKind('SWIPE');
+  }, [closeAllModals]);
+
   const handleCloseOnboardingTip = useCallback(() => {
     setOnboardingTipKind(null);
+    setOnboardingCarouselMode(false);
   }, []);
 
   // Мигающие стрелки на соседних доступных клетках — строго на первом ходе первого уровня кампании
@@ -1452,6 +1431,8 @@ export function useGameStudio() {
     validPortalTargets,
     firstMoveHintDirections,
     onboardingTipKind,
+    onboardingCarouselMode,
+    handleOpenHowToPlay,
     handleCloseOnboardingTip,
     editorRepeaterNodes,
     totalRepeaters,
@@ -1459,7 +1440,6 @@ export function useGameStudio() {
     hardcoreLimitActive,
     isAtCableLimit,
     activePlayChannels,
-    playHintText,
     setActiveEditorTool,
     setNewGridSize,
     setAppMenuOpen,

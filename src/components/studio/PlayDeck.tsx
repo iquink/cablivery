@@ -201,42 +201,31 @@ export const OutcomeCard: React.FC<OutcomeCardProps> = ({
 
 export interface PlayDeckProps {
   readonly gameState: GameState;
-  readonly playHintText: string;
   readonly selectedPortalColor: PortalColor | null;
   readonly onTogglePortalButton: (color: PortalColor) => void;
 }
 
 /**
  * Нижняя командная дека режима `PLAY`:
- * контекстная строка-подсказка и панель прицеливания оранжевым/синим порталом.
- * Кнопки порталов появляются спокойно без мигающей анимации, чтобы не отвлекать
- * от мини-сценария онбординга `Tunnel Gun` и прицеливания на поле.
+ * отображает только панель прицеливания оранжевым/синим порталом после подбора `Tunnel Gun`.
+ * Без пушки не занимает высоту, оставляя игровое поле полностью чистым;
+ * кнопки порталов появляются спокойно без мигающей анимации.
  */
 export const PlayDeck: React.FC<PlayDeckProps> = ({
   gameState,
-  playHintText,
   selectedPortalColor,
   onTogglePortalButton,
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
 
+  if (!gameState.hasPortalGun) {
+    return null;
+  }
+
   return (
     <View style={styles.bottomPlayDeck}>
-      <Text
-        numberOfLines={2}
-        style={[
-          styles.deckHintText,
-          (gameState.lastEvent === 'EXIT_LOCKED_REPEATERS' ||
-            gameState.lastEvent === 'EXIT_LOCKED_CHANNEL') &&
-            styles.deckHintWarning,
-        ]}
-      >
-        {playHintText}
-      </Text>
-
-      {gameState.hasPortalGun && (
-        <View style={styles.portalButtonsRow}>
+      <View style={styles.portalButtonsRow}>
           <View
             style={[
               styles.portalBtnFrame,
@@ -367,7 +356,6 @@ export const PlayDeck: React.FC<PlayDeckProps> = ({
             </Pressable>
           </View>
         </View>
-      )}
     </View>
   );
 };
@@ -423,16 +411,6 @@ function createStyles(shell: ShellTheme) {
       borderTopColor: shell.borderStrong,
       backgroundColor: shell.bg,
       gap: GAP.sm + 1,
-    },
-    deckHintText: {
-      ...TYPOGRAPHY.caption,
-      color: shell.textSecondary,
-      lineHeight: 14,
-      textAlign: 'center',
-    },
-    deckHintWarning: {
-      color: shell.dangerText,
-      fontWeight: '900',
     },
     portalButtonsRow: {
       flexDirection: 'row',

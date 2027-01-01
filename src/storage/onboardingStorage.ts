@@ -3,16 +3,46 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 /** Ключ хранения просмотренных экранов онбординга в `AsyncStorage`. */
 export const ONBOARDING_STORAGE_KEY = '@cablivery_onboarding_v1';
 
-export type OnboardingTipKind = 'SWIPE' | 'SPOOL' | 'PORTAL_GUN';
+export type OnboardingTipKind = 'SWIPE' | 'CAMERA' | 'SPOOL' | 'PORTAL_GUN';
+
+/**
+ * Единая переиспользуемая константа скорости анимаций всех подсказок и мини-плееров
+ * (`< 1` — медленнее базовой скорости; применяется в `SWIPE`, `CAMERA`, `SPOOL`, `PORTAL_GUN`
+ * и пульсации стрелок первого хода на поле).
+ */
+export const ONBOARDING_ANIMATION_SPEED = 0.6;
+
+/** Базовые длительности одного цикла сцен мини-плеера (мс при скорости `1.0`). */
+export const ONBOARDING_BASE_LOOP_MS: Readonly<Record<OnboardingTipKind, number>> = {
+  SWIPE: 4000,
+  CAMERA: 3800,
+  SPOOL: 6400,
+  PORTAL_GUN: 4400,
+};
+
+/** Итоговая длительность одного цикла сцены с учётом `ONBOARDING_ANIMATION_SPEED`. */
+export function getOnboardingLoopDurationMs(kind: OnboardingTipKind): number {
+  return Math.round(ONBOARDING_BASE_LOOP_MS[kind] / ONBOARDING_ANIMATION_SPEED);
+}
+
+/** Фиксированный порядок сцен в карусели «Как играть» (кнопка `?`). */
+export const ONBOARDING_CAROUSEL_ORDER: readonly OnboardingTipKind[] = [
+  'SWIPE',
+  'CAMERA',
+  'SPOOL',
+  'PORTAL_GUN',
+];
 
 export interface OnboardingState {
   readonly seenSwipe: boolean;
+  readonly seenCamera: boolean;
   readonly seenSpool: boolean;
   readonly seenPortalGun: boolean;
 }
 
 export const DEFAULT_ONBOARDING_STATE: OnboardingState = {
   seenSwipe: false,
+  seenCamera: false,
   seenSpool: false,
   seenPortalGun: false,
 };
@@ -35,6 +65,7 @@ function sanitizeOnboardingState(raw: unknown): OnboardingState {
   const obj = raw as Record<string, unknown>;
   return {
     seenSwipe: Boolean(obj.seenSwipe),
+    seenCamera: Boolean(obj.seenCamera),
     seenSpool: Boolean(obj.seenSpool),
     seenPortalGun: Boolean(obj.seenPortalGun),
   };
@@ -63,6 +94,8 @@ export function withOnboardingSeen(
   switch (kind) {
     case 'SWIPE':
       return state.seenSwipe ? state : { ...state, seenSwipe: true };
+    case 'CAMERA':
+      return state.seenCamera ? state : { ...state, seenCamera: true };
     case 'SPOOL':
       return state.seenSpool ? state : { ...state, seenSpool: true };
     case 'PORTAL_GUN':
@@ -78,6 +111,8 @@ export function isOnboardingSeen(
   switch (kind) {
     case 'SWIPE':
       return state.seenSwipe;
+    case 'CAMERA':
+      return state.seenCamera;
     case 'SPOOL':
       return state.seenSpool;
     case 'PORTAL_GUN':

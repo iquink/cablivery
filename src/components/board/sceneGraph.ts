@@ -618,33 +618,41 @@ export interface PortalAimCrosshair {
 /**
  * Вычисляет геометрию полупрозрачной крестовины прострела `Tunnel Gun` от `playerPos`
  * по 4 ортогональным направлениям строго по правилам баллистики `getValidPortalTargets`:
- * луч летит над пропастями, мостиками, барьерами/задвижками, кнопками, кабелем и репитерами,
- * но обрезается границами сетки, стенами (`walls`), ящиками (`crates`) и монстрами (`monsters`).
+ * - стены (`walls`), ящики (`crates`), юниты (`monsters`) и границы сетки прерывают луч сразу;
+ * - «прозрачные» клетки и цепочки из 2–3+ таких клеток подряд, через которые луч проходит,
+ *   но на которые нельзя поставить портал (катушка, сервер `EXIT`, репитер, кабель, муфта,
+ *   существующий портал, пропасть, мостик/барьер), подсвечиваются ТОЛЬКО если дальше по лучу
+ *   есть хотя бы одна валидная клетка из `validPortalTargets`; если валидных целей за цепочкой
+ *   нет — подсветка обрывается до неё (до последней валидной цели).
  */
 export function buildPortalAimCrosshair(params: {
   readonly playerPos: GridPos | null;
   readonly width: number;
   readonly height: number;
-  readonly tiles: readonly GridPos[];
   readonly walls: readonly GridPos[];
   readonly crates: readonly CrateEntity[];
   readonly monsters: readonly MonsterEntity[];
+  readonly validPortalTargets: readonly GridPos[];
   readonly baseStepX: number;
 }): PortalAimCrosshair | null {
   const {
     playerPos,
     width,
     height,
-    tiles,
     walls,
     crates,
     monsters,
+    validPortalTargets,
     baseStepX,
   } = params;
 
-  if (!playerPos) {
+  if (!playerPos || validPortalTargets.length === 0) {
     return null;
   }
+
+  const validTargetKeys = new Set<string>(
+    validPortalTargets.map((pos) => posKey(pos)),
+  );
 
   const tileEdge = TILE_RATIO * 0.5;
   const bandHalf = 0.24;
@@ -674,7 +682,7 @@ export function buildPortalAimCrosshair(params: {
   for (const dir of ALL_DIRECTIONS) {
     const vec = DIRECTION_VECTORS[dir];
     let step = 1;
-    let lastTileStep = 0;
+    let lastValidTargetStep = 0;
 
     while (true) {
       const candidate: GridPos = {
@@ -691,13 +699,13 @@ export function buildPortalAimCrosshair(params: {
       ) {
         break;
       }
-      if (hasTile(tiles, candidate)) {
-        lastTileStep = step;
+      if (validTargetKeys.has(posKey(candidate))) {
+        lastValidTargetStep = step;
       }
       step += 1;
     }
 
-    if (lastTileStep === 0) {
+    if (lastValidTargetStep === 0) {
       continue;
     }
 
@@ -706,12 +714,12 @@ export function buildPortalAimCrosshair(params: {
       bandPointsStr = toWorldQuad(
         px + bandHalf,
         py - bandHalf,
-        px + lastTileStep + tileEdge,
+        px + lastValidTargetStep + tileEdge,
         py + bandHalf,
       );
     } else if (vec.x < 0) {
       bandPointsStr = toWorldQuad(
-        px - lastTileStep - tileEdge,
+        px - lastValidTargetStep - tileEdge,
         py - bandHalf,
         px - bandHalf,
         py + bandHalf,
@@ -721,12 +729,12 @@ export function buildPortalAimCrosshair(params: {
         px - bandHalf,
         py + bandHalf,
         px + bandHalf,
-        py + lastTileStep + tileEdge,
+        py + lastValidTargetStep + tileEdge,
       );
     } else {
       bandPointsStr = toWorldQuad(
         px - bandHalf,
-        py - lastTileStep - tileEdge,
+        py - lastValidTargetStep - tileEdge,
         px + bandHalf,
         py - bandHalf,
       );
@@ -738,8 +746,8 @@ export function buildPortalAimCrosshair(params: {
       baseStepX,
     );
     const lineEnd = gridToWorld(
-      px + vec.x * (lastTileStep + tileEdge * 0.72),
-      py + vec.y * (lastTileStep + tileEdge * 0.72),
+      px + vec.x * (lastValidTargetStep + tileEdge * 0.72),
+      py + vec.y * (lastValidTargetStep + tileEdge * 0.72),
       baseStepX,
     );
 

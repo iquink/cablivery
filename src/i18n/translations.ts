@@ -53,6 +53,7 @@ export interface Translations {
     readonly autosaved: string;
     readonly undoA11y: (remaining: number | null) => string;
     readonly restartA11y: string;
+    readonly howToPlayA11y: string;
     readonly levelParamsA11y: string;
     readonly saveCommunityShort: string;
     readonly campaignStagesShort: string;
@@ -352,18 +353,19 @@ export interface Translations {
   };
 
   readonly onboarding: {
+    readonly carouselTitle: string;
     readonly swipeTitle: string;
     readonly swipeCaption: string;
+    readonly cameraTitle: string;
+    readonly cameraCaption: string;
     readonly spoolTitle: string;
     readonly spoolCaption: string;
-    readonly spoolWithBadge: string;
-    readonly spoolWithoutBadge: string;
     readonly portalGunTitle: string;
-    readonly portalStepButton: string;
-    readonly portalStepPlace: string;
-    readonly portalStepJump: string;
+    readonly portalGunCaption: string;
     readonly portalMiniOrange: string;
     readonly portalMiniBlue: string;
+    readonly prevSlideA11y: string;
+    readonly nextSlideA11y: string;
     readonly gotItBtn: string;
   };
 }
@@ -413,6 +415,7 @@ const RU_TRANSLATIONS: Translations = {
         ? 'Отменить ход'
         : `Отменить ход (осталось: ${remaining})`,
     restartA11y: 'Начать уровень заново',
+    howToPlayA11y: 'Как играть',
     levelParamsA11y: 'Настройки уровня',
     saveCommunityShort: 'Сохранить в библиотеку',
     campaignStagesShort: 'Этапы кампании',
@@ -931,18 +934,19 @@ const RU_TRANSLATIONS: Translations = {
   },
 
   onboarding: {
+    carouselTitle: 'КАК ИГРАТЬ',
     swipeTitle: 'ПЕРВЫЙ ШАГ · СВАЙП',
-    swipeCaption: 'Свайпните по направлению стрелки, чтобы тянуть кабель.',
+    swipeCaption: 'Свайпайте в нужном направлении, чтобы двигаться и тянуть кабель.',
+    cameraTitle: 'КАМЕРА · ЗУМ И ОБЗОР',
+    cameraCaption: 'Двумя пальцами приближайте и перемещайте карту.',
     spoolTitle: 'КАТУШКА · ТАП ПО ПОЛЮ',
-    spoolCaption: 'Тап по полю оставляет или забирает катушку.',
-    spoolWithBadge: 'С КАТУШКОЙ',
-    spoolWithoutBadge: 'БЕЗ КАТУШКИ',
+    spoolCaption: 'Тап по полю оставляет или забирает катушку. Без неё можно ходить без провода.',
     portalGunTitle: 'ТУННЕЛЬНАЯ ПУШКА',
-    portalStepButton: '1. Выберите портал',
-    portalStepPlace: '2. Поставьте пару на карте',
-    portalStepJump: '3. Шагните в портал',
+    portalGunCaption: 'Выберите портал, поставьте пару на карте и шагните в проход.',
     portalMiniOrange: 'ОРАНЖ.',
     portalMiniBlue: 'СИНИЙ',
+    prevSlideA11y: 'Предыдущая подсказка',
+    nextSlideA11y: 'Следующая подсказка',
     gotItBtn: 'ПОНЯТНО',
   },
 };
@@ -975,6 +979,7 @@ const EN_TRANSLATIONS: Translations = {
     undoA11y: (remaining) =>
       remaining === null ? 'Undo move' : `Undo move (${remaining} left)`,
     restartA11y: 'Restart level',
+    howToPlayA11y: 'How to play',
     levelParamsA11y: 'Level settings',
     saveCommunityShort: 'Save to library',
     campaignStagesShort: 'Campaign stages',
@@ -1490,18 +1495,19 @@ const EN_TRANSLATIONS: Translations = {
   },
 
   onboarding: {
+    carouselTitle: 'HOW TO PLAY',
     swipeTitle: 'FIRST STEP · SWIPE',
-    swipeCaption: 'Swipe along the arrow to move and lay cable.',
+    swipeCaption: 'Swipe in any direction to move and lay cable.',
+    cameraTitle: 'CAMERA · ZOOM & PAN',
+    cameraCaption: 'Use two fingers to zoom and pan around the board.',
     spoolTitle: 'SPOOL · TAP BOARD',
-    spoolCaption: 'Tap the board to drop or pick up the cable spool.',
-    spoolWithBadge: 'WITH SPOOL',
-    spoolWithoutBadge: 'NO SPOOL',
+    spoolCaption: 'Tap the board to drop or pick up the spool. Walk freely without cable.',
     portalGunTitle: 'TUNNEL GUN',
-    portalStepButton: '1. Select portal button',
-    portalStepPlace: '2. Place pair on map',
-    portalStepJump: '3. Step through portal',
+    portalGunCaption: 'Select a portal, place a pair on the map, and step through.',
     portalMiniOrange: 'ORANGE',
     portalMiniBlue: 'BLUE',
+    prevSlideA11y: 'Previous tip',
+    nextSlideA11y: 'Next tip',
     gotItBtn: 'GOT IT',
   },
 };

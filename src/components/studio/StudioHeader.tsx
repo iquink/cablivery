@@ -23,6 +23,7 @@ import { UiIconButton } from '../ui';
 import {
   EditPencilIcon,
   GearIcon,
+  HelpQuestionIcon,
   ImportBoxIcon,
   MenuBurgerIcon,
   PlayTriangleIcon,
@@ -73,6 +74,7 @@ export interface StudioHeaderProps {
   readonly onOpenLevelsModal: () => void;
   readonly onOpenImportModal: () => void;
   readonly onShareLevel: () => void;
+  readonly onOpenHowToPlay: () => void;
   readonly onUndo: () => void;
   readonly onRestart: () => void;
   readonly onOpenSettingsModal: () => void;
@@ -108,6 +110,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onOpenLevelsModal,
   onOpenImportModal,
   onShareLevel,
+  onOpenHowToPlay,
   onUndo,
   onRestart,
   onOpenSettingsModal,
@@ -324,6 +327,15 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
         {mode === 'PLAY' ? (
           <View style={styles.playQuickRow}>
+            <UiIconButton
+              size="sm"
+              variant="secondary"
+              onPress={onOpenHowToPlay}
+              accessibilityLabel={t.header.howToPlayA11y}
+              icon={
+                <HelpQuestionIcon color={shellTheme.textPrimary} size={15} />
+              }
+            />
             <UiIconButton
               size="sm"
               variant="secondary"
