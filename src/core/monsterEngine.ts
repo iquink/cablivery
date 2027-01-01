@@ -554,11 +554,71 @@ export function stepMonstersPhase(
       continue;
     }
 
-    // Обычный патрульный баг (`PATROL`):
-    // - если был заблокирован (`isStalled === true`) и проход вперёд открылся —
-    //   в этот ход только снимает ступор, а первый шаг делает на следующий ход;
-    // - если впереди преграда, но сзади свободно — разворачивается на 180° на месте;
+    // Патрульный баг (`PATROL`) с мгновенным разворотом при встрече с препятствием:
+    // - если был заперт с обеих сторон (`isStalled === true`) и проход открылся —
+    //   в этот ход только снимает ступор (и при открытии сзади разворачивается), а первый шаг делает на следующий ход;
+    // - если впереди свободно — шагает на `mTarget`; сразу после шага (по `postNavCtx`) проверяет
+    //   следующую клетку впереди: при упирании в преграду/границу и свободном тыле мгновенно разворачивается
+    //   на 180° в тот же ход (а при запирании с обеих сторон переходит в `isStalled: true`);
+    // - если впереди преграда уже до шага, но сзади свободно — мгновенно разворачивается на 180° и в тот же ход
+    //   шагает на `backTarget` (с той же проверкой разворота по прибытии);
     // - если заперт с обеих сторон — замирает (`isStalled: true`) без кружения.
+    const resolvePatrolAfterMove = (
+      movedPos: GridPos,
+      travelDir: GridDirection,
+    ): MonsterEntity => {
+      // Временно фиксируем позицию бага в `nextMonsters[i]`, чтобы `postNavCtx` учитывал кнопки/барьеры с новой клетки
+      nextMonsters[i] = {
+        id: monster.id,
+        pos: movedPos,
+        dir: travelDir,
+      };
+      const postNavCtx = buildNavCtx();
+      const aheadVec = DIRECTION_VECTORS[travelDir];
+      const aheadPos: GridPos = {
+        x: movedPos.x + aheadVec.x,
+        y: movedPos.y + aheadVec.y,
+      };
+      if (canMonsterStepTo(movedPos, aheadPos, i, postNavCtx)) {
+        return {
+          id: monster.id,
+          pos: movedPos,
+          dir: travelDir,
+        };
+      }
+
+      const revDir = oppositeDirection(travelDir);
+      const revVec = DIRECTION_VECTORS[revDir];
+      const behindPos: GridPos = {
+        x: movedPos.x + revVec.x,
+        y: movedPos.y + revVec.y,
+      };
+      if (canMonsterStepTo(movedPos, behindPos, i, postNavCtx)) {
+        return {
+          id: monster.id,
+          pos: movedPos,
+          dir: revDir,
+        };
+      }
+
+      const aheadHasDynamic =
+        isInBounds(aheadPos, state.width, state.height) &&
+        hasTile(state.tiles, aheadPos) &&
+        hasEdge(state.edges, movedPos, aheadPos) &&
+        !hasWallAt(state.walls, aheadPos);
+      const behindHasPassage =
+        isInBounds(behindPos, state.width, state.height) &&
+        hasTile(state.tiles, behindPos) &&
+        hasEdge(state.edges, movedPos, behindPos) &&
+        !hasWallAt(state.walls, behindPos);
+      return {
+        id: monster.id,
+        pos: movedPos,
+        dir: aheadHasDynamic && !behindHasPassage ? travelDir : revDir,
+        isStalled: true,
+      };
+    };
+
     const fVec = DIRECTION_VECTORS[monster.dir];
     const mTarget: GridPos = {
       x: monster.pos.x + fVec.x,
@@ -579,11 +639,7 @@ export function stepMonstersPhase(
           mTarget,
           navCtx.blockedExitPos ?? null,
         );
-        nextMonsters[i] = {
-          id: monster.id,
-          pos: moved.pos,
-          dir: monster.dir,
-        };
+        nextMonsters[i] = resolvePatrolAfterMove(moved.pos, monster.dir);
       }
       continue;
     }
@@ -597,11 +653,20 @@ export function stepMonstersPhase(
     const canBackward = canMonsterStepTo(monster.pos, backTarget, i, navCtx);
 
     if (canBackward) {
-      nextMonsters[i] = {
-        id: monster.id,
-        pos: { x: monster.pos.x, y: monster.pos.y },
-        dir: backDir,
-      };
+      if (monster.isStalled) {
+        nextMonsters[i] = {
+          id: monster.id,
+          pos: { x: monster.pos.x, y: monster.pos.y },
+          dir: backDir,
+        };
+      } else {
+        const moved = resolveMonsterMoveTarget(
+          i,
+          backTarget,
+          navCtx.blockedExitPos ?? null,
+        );
+        nextMonsters[i] = resolvePatrolAfterMove(moved.pos, backDir);
+      }
     } else if (monster.isStalled) {
       nextMonsters[i] = {
         id: monster.id,

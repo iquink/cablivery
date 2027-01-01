@@ -2,7 +2,7 @@
 
 - **ID:** `campaign-18` (этап 18)
 - **Внутренняя сложность:** `2 — средняя` *(только для левел-дизайна; в UI игрока не отображается)*
-- **Игровая сетка:** `5×3` (`12` плиток, `13` мостиков)
+- **Игровая сетка:** `5×4` (`13` плиток, `14` мостиков)
 - **Смета кабеля (`Hardcore`):** нет (`maxCableLength: null`)
 - **Отмены ходов (`Undo`):** безлимитные (`unlimitedUndos: true`, `maxUndos: 3`)
 - **Канал выхода (`EXIT`):** нет
@@ -15,17 +15,18 @@
 S...R
 .. dE
 .. . 
+   . 
 ```
 
 ## Назначение и механики
 
-Обучает расчёту тактов патрульного бага `PATROL` и риску `CABLE_CUT`: прямолинейная прокладка кабеля `S → R → E` выводит провод на клетку `(3,0)` ровно в тот такт, когда баг поднимается туда из столбца `x=3` и перекусывает линию. Сбросив катушку на `(3,0)` и сбив фазу двумя безопасными шагами налегке (`←x →x`), игрок успевает завершить монтаж на `E (4,1)` до возврата бага.
+Обучает расчёту тактов патрульного бага `PATROL` (с мгновенным разворотом на 4-клеточной вертикали `x=3`, период `6` ходов) и риску `CABLE_CUT`: прямолинейная прокладка кабеля `S → R → E` выводит провод на `(3,0)` в фазе возврата бага и приводит к обрыву линии. Сместив фазу обходом через левую петлю `(0,0) → (0,2) → (1,2) → (1,0)` (либо сбросом катушки), игрок проходит `(3,0) → R(4,0) → E(4,1)` в безопасном окне.
 
 ## Кратчайшее решение (`solveLevel`)
 
-- **Длина:** `9` действий (`shortestSolutions: 3`, `explored: 484`)
-- **Итоговый кабель:** `5 м`, муфт `cableJacks`: `0`
-- **Последовательность:** `→x →x →x [катушка] ←x →x [катушка] →x ↓y`
+- **Длина:** `9` действий (`shortestSolutions: 1`, `explored: 466`)
+- **Итоговый кабель:** `9 м`, муфт `cableJacks`: `0`
+- **Последовательность:** `↓y ↓y →x ↑y ↑y →x →x →x ↓y`
 
 ## Проверки верификатора (`verifyCampaign.ts`)
 
@@ -34,5 +35,5 @@ S...R
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMTQgwrcgUGF0cm9sIEJ1ZyIsInciOjUsImgiOjMsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMywwXSxbNCwwXSxbMCwxXSxbMSwxXSxbMywxXSxbNCwxXSxbMCwyXSxbMSwyXSxbMywyXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMSwwLTEsMSIsIjIsMC0zLDAiLCIzLDAtNCwwIiwiMywwLTMsMSIsIjQsMC00LDEiLCIwLDEtMSwxIiwiMCwxLTAsMiIsIjEsMS0xLDIiLCIzLDEtMywyIiwiMCwyLTEsMiJdLCJwIjpbMCwwXSwieCI6WzQsMV0sIm0iOltbMywxLCJETCJdXSwiciI6W1s0LDBdXSwidXUiOnRydWUsIm11IjozfQ=="
+CABLIVERY:eyJ2IjoyLCJuIjoiMTggwrcgUGF0cm9sIEJ1ZyIsInciOjUsImgiOjQsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMywwXSxbNCwwXSxbMCwxXSxbMSwxXSxbMywxXSxbNCwxXSxbMCwyXSxbMSwyXSxbMywyXSxbMywzXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMSwwLTEsMSIsIjIsMC0zLDAiLCIzLDAtNCwwIiwiMywwLTMsMSIsIjQsMC00LDEiLCIwLDEtMSwxIiwiMCwxLTAsMiIsIjEsMS0xLDIiLCIzLDEtMywyIiwiMCwyLTEsMiIsIjMsMi0zLDMiXSwicCI6WzAsMF0sIngiOls0LDFdLCJtIjpbWzMsMSwiREwiXV0sInIiOltbNCwwXV0sInV1Ijp0cnVlLCJtdSI6M30=
 ```

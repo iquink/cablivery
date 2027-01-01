@@ -8,7 +8,7 @@
 - **Канал выхода (`EXIT`):** `B`
 - **Барьеры:** `(2,1)-(3,1) [A]`, `(9,2)-(9,3) [B]`
 - **Отсутствующие мостики:** `(1,0)-(1,1)`, `(2,0)-(3,0)`, `(3,1)-(3,2)`, `(7,1)-(7,2)`
-- **Объекты:** `2` ящика (`(1,0)`, `(4,1)`), `1` репитер (`(5,2)`), `Tunnel Gun` (`(6,2)`), `2` стены (`(5,0)`, `(6,1)`), `1` патрульный баг `PATROL` (`(4,2)`, `UP_LEFT`), `1` баг-охотник `HUNTER` (`(9,2)`, `UP_LEFT`), `2` кнопки (`a@(0,0)`, `b@(7,1)`)
+- **Объекты:** `2` ящика (`(1,0)`, `(4,1)`), `1` репитер (`(5,2)`), `Tunnel Gun` (`(6,2)`), `2` стены (`(5,0)`, `(6,1)`), `1` патрульный баг `PATROL` (`(3,2)`, `DOWN_RIGHT`), `1` баг-охотник `HUNTER` (`(9,2)`, `UP_LEFT`), `2` кнопки (`a@(0,0)`, `b@(7,1)`)
 
 ## Схема поля и направление прохода
 
@@ -17,7 +17,7 @@
 ```text
 ao...#      
  S..o.#b    
-   .lRG..L E
+   r.RG..L E
          . .
 ```
 
@@ -30,8 +30,8 @@ ao...#
   - Мостики `(1,0)-(1,1)` и `(2,0)-(3,0)` удалены: ящик нельзя протолкнуть по прямой или обойти сверху насквозь — приходится оставить катушку на `(2,1)`, подняться через `(2,0)`, толкнуть ящик влево на `a (0,0)` и вернуться на `(2,1)` за катушкой (экономия кабеля под смету `12 м`).
 
 ### Секция 2 — Запирание патрульного бага `PATROL` и подключение `R1` + `Tunnel Gun` (`x: 3..6`)
-- **Механика:** Sokoban-запирание патрульного бага `l (4,2)` вторым ящиком `(4,1)` в нижней «ловушке» + прокладка линии через репитер `R (5,2)` и подбор `Tunnel Gun` на `(6,2)`.
-- **Связка:** пока `l` свободно бегает по строке `y=2`, он перекусывает кабель на `R (5,2)`. Загоняя ящик `(4,1)` вниз или контролируя коридор через верхнюю петлю `(3,0)-(4,0)`, игрок отрезает `l` от линии, запитывает `R (5,2)` и забирает `Tunnel Gun` на `(6,2)`.
+- **Механика:** Sokoban-запирание патрульного бага `r (3,2)` вторым ящиком `(4,1)` в нижней «ловушке» + прокладка линии через репитер `R (5,2)` и подбор `Tunnel Gun` на `(6,2)`.
+- **Связка:** пока `r` свободно бегает по строке `y=2` с мгновенным разворотом, он перекусывает кабель на `R (5,2)`. Загоняя ящик `(4,1)` вниз через верхнюю петлю `(3,0)-(4,0)`, игрок отрезает `r` на `(3,2)`, запитывает `R (5,2)` и забирает `Tunnel Gun` на `(6,2)`.
 - **Перекрытые лазейки:**
   - Отсутствие мостика `(3,1)-(3,2)` не даёт зайти к `l` с левого фланга; стена `(5,0)` и стена `(6,1)` фиксируют узкий выход к `R` и `G`.
 
@@ -56,7 +56,7 @@ ao...#
 
 ## Результаты верификации (`verifyCampaign.ts`)
 
-- `solveLevel`: `solvable=true`, `truncated=false`, `explored=427321`, кратчайших решений: `64`.
+- `solveLevel`: `solvable=true`, `truncated=false`, `explored=425449`, кратчайших решений: `64`.
 - `replay` + `undoGame`: подтверждён лимит `4` отмен и полная изоляция всех 31 снимков `history`.
 - **Абляции (все `solvable=false`):**
   - удаление ящика С1 `(1,0)`;
@@ -66,5 +66,5 @@ ao...#
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMjMgwrcgRm91ciBMb2NrcyIsInciOjEyLCJoIjo0LCJ0IjpbWzAsMF0sWzEsMF0sWzIsMF0sWzMsMF0sWzQsMF0sWzUsMF0sWzEsMV0sWzIsMV0sWzMsMV0sWzQsMV0sWzUsMV0sWzYsMV0sWzcsMV0sWzMsMl0sWzQsMl0sWzUsMl0sWzYsMl0sWzcsMl0sWzgsMl0sWzksMl0sWzExLDJdLFs5LDNdLFsxMSwzXV0sImUiOlsiMCwwLTEsMCIsIjEsMC0yLDAiLCIyLDAtMiwxIiwiMywwLTQsMCIsIjMsMC0zLDEiLCI0LDAtNSwwIiwiNCwwLTQsMSIsIjUsMC01LDEiLCIxLDEtMiwxIiwiMiwxLTMsMSIsIjMsMS00LDEiLCI0LDEtNSwxIiwiNCwxLTQsMiIsIjUsMS02LDEiLCI1LDEtNSwyIiwiNiwxLTcsMSIsIjYsMS02LDIiLCIzLDItNCwyIiwiNCwyLTUsMiIsIjUsMi02LDIiLCI2LDItNywyIiwiNywyLTgsMiIsIjgsMi05LDIiLCI5LDItOSwzIiwiMTEsMi0xMSwzIl0sImJyIjpbWyIyLDEtMywxIiwiQSJdLFsiOSwyLTksMyIsIkIiXV0sInAiOlsxLDFdLCJ4IjpbMTEsMl0sInhjIjoiQiIsInBnIjpbNiwyXSwiYyI6W1sxLDBdLFs0LDFdXSwid2wiOltbNSwwXSxbNiwxXV0sIm0iOltbNCwyLCJVTCJdLFs5LDIsIlVMIiwiSCJdXSwiciI6W1s1LDJdXSwicHAiOltbMCwwLCJBIl0sWzcsMSwiQiJdXSwibWMiOjEyLCJoYyI6dHJ1ZSwidXUiOmZhbHNlLCJtdSI6NH0=
+CABLIVERY:eyJ2IjoyLCJuIjoiMjMgwrcgRm91ciBMb2NrcyIsInciOjEyLCJoIjo0LCJ0IjpbWzAsMF0sWzEsMF0sWzIsMF0sWzMsMF0sWzQsMF0sWzUsMF0sWzEsMV0sWzIsMV0sWzMsMV0sWzQsMV0sWzUsMV0sWzYsMV0sWzcsMV0sWzMsMl0sWzQsMl0sWzUsMl0sWzYsMl0sWzcsMl0sWzgsMl0sWzksMl0sWzExLDJdLFs5LDNdLFsxMSwzXV0sImUiOlsiMCwwLTEsMCIsIjEsMC0yLDAiLCIyLDAtMiwxIiwiMywwLTQsMCIsIjMsMC0zLDEiLCI0LDAtNSwwIiwiNCwwLTQsMSIsIjUsMC01LDEiLCIxLDEtMiwxIiwiMiwxLTMsMSIsIjMsMS00LDEiLCI0LDEtNSwxIiwiNCwxLTQsMiIsIjUsMS02LDEiLCI1LDEtNSwyIiwiNiwxLTcsMSIsIjYsMS02LDIiLCIzLDItNCwyIiwiNCwyLTUsMiIsIjUsMi02LDIiLCI2LDItNywyIiwiNywyLTgsMiIsIjgsMi05LDIiLCI5LDItOSwzIiwiMTEsMi0xMSwzIl0sImJyIjpbWyIyLDEtMywxIiwiQSJdLFsiOSwyLTksMyIsIkIiXV0sInAiOlsxLDFdLCJ4IjpbMTEsMl0sInhjIjoiQiIsInBnIjpbNiwyXSwiYyI6W1sxLDBdLFs0LDFdXSwid2wiOltbNSwwXSxbNiwxXV0sIm0iOltbMywyLCJEUiJdLFs5LDIsIlVMIiwiSCJdXSwiciI6W1s1LDJdXSwicHAiOltbMCwwLCJBIl0sWzcsMSwiQiJdXSwibWMiOjEyLCJoYyI6dHJ1ZSwidXUiOmZhbHNlLCJtdSI6NH0=
 ```

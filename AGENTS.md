@@ -21,7 +21,7 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Engine & campaign verification (compiles `scripts/verifyCampaign.ts` + `src/core` and runs all 32 engine/Undo/progression unit assertions + all 35 campaign stages):
+Engine & campaign verification (compiles `scripts/verifyCampaign.ts` + `src/core` and runs all 33 engine/Undo/progression unit assertions + all 35 campaign stages):
 
 ```bash
 ./node_modules/.bin/tsc -p scripts/tsconfig.json --ignoreDeprecations 6.0 --outDir /tmp/cablivery_verify
@@ -64,7 +64,7 @@ Docs: https://docs.expo.dev/eas/index.md
 4. **`src/core/`** — чистое детерминированное ядро на TypeScript (нулевая связность с React/RN):
    - `grid.ts` — константы сетки (`MIN_GRID_SIZE = 4`, `MAX_GRID_SIZE = 20`), диагональные векторы направлений, канонические ключи рёбер `makeEdgeKey`.
    - `rules.ts` — запросы занятости клеток, логика каналов `A/B/C` («ИЛИ» / `some`), проходимость рёбер/барьеров, свободный сброс катушки (`canDropSpool`), лимит отмен (`canUndoGame`, `getRemainingUndos`, `isUndoLimitExhausted`, `normalizeMaxUndos`), проходимость репитеров для ящиков (`isCellBlockedForCrate`), правила охотников (`findHunterDetectionPath`, `getVisibleHunterTrail`), правила сервера `EXIT` (`isExitUnlocked`, `isExitCoveredByEntity`, `isExitServerEmerged`), трассировка лучей `Tunnel Gun` и валидация уровня.
-   - `monsterEngine.ts` — инициализация багов для раунда (`initializeMonstersForPlay`) и фаза 3 хода (`stepMonstersPhase`): патрульные баги `PATROL` без кружения и с отложенным стартом после освобождения, охотники `HUNTER` с односторонней слежкой, активацией на ход вперёд и преследованием по следу `chaseTrail`, проверки `MONSTER_CAUGHT / CABLE_CUT`.
+   - `monsterEngine.ts` — инициализация багов для раунда (`initializeMonstersForPlay`) и фаза 3 хода (`stepMonstersPhase`): патрульные баги `PATROL` с мгновенным разворотом на `180°` при встрече с препятствием/границей (без потери хода и без кружения в тупике, с отложенным выходом из `isStalled`), охотники `HUNTER` с односторонней слежкой, активацией на ход вперёд и преследованием по следу `chaseTrail`, проверки `MONSTER_CAUGHT / CABLE_CUT`.
    - `turnEngine.ts` — пошаговый движок (`movePlayer`), закрытие непарных порталов (`clearUnpairedPortalAt`), свободный сброс/подбор катушки (`toggleSpool`), выстрелы порталами (`placePortal`) и стек `Undo` (`extractSnapshot` / `undoGame` с контролем `canUndoGame` и монотонным `undosUsed`).
    - `gridBounds.ts` — вычисление занятых границ, сдвиг координат (`shiftLevelCoordinates`), обрезка карты (`cropLevelToUsedBounds`), нормализация с буфером `+1` (`normalizeLevelWithExpansionMargin`) и безопасный ресайз сетки (`resizeLevelGridSafe`, `ensureEditorWorkspaceGrid`).
    - `levelEditor.ts` — чистые операции конструктора `EDIT` (12 инструментов в сетке 4×3, поворот `PATROL`/`HUNTER`/`SENTRY` на 90°, постановка ящика поверх `EXIT` без удаления сервера, автосоединение мостиков, авторасширение сетки по краям/углам до `20×20`, настройка политики отмен `setLevelUnlimitedUndos` / `setLevelMaxUndos`); реэкспортирует функции из `gridBounds.ts`.
@@ -89,7 +89,7 @@ Docs: https://docs.expo.dev/eas/index.md
    - `useStudioImportShare.ts` — подсистема экспорта `CABLIVERY:...`, публикации в комьюнити, системного шеринга deep-link и импорта кодов.
    - `useCommunityCatalog.ts` — подсистема облачного каталога, вкладок `Новые / Топ / Избранное`, лайков и подписки на deep-link `Linking`.
    - `ModalShell.tsx`, `LevelListCard.tsx`, `SwissIntSlider.tsx`, `LevelRenderErrorBoundary.tsx` — единый каркас модальных окон, унифицированные карточки уровней, тактильный слайдер границ сетки и предохранитель рендера.
-9. **`scripts/`** — `levelSolver.ts` (BFS-решатель поверх `src/core`), `levelBuilder.ts` (генерация/анализ кандидатов), `verifyCampaign.ts` (32 модульные проверки ядра/`Undo`/`SENTRY`/`HUNTER`/прогрессии, валидация всех 35 этапов кампании и бенчмарк объёма карт `20×20`).
+9. **`scripts/`** — `levelSolver.ts` (BFS-решатель поверх `src/core`), `levelBuilder.ts` (генерация/анализ кандидатов), `verifyCampaign.ts` (33 модульные проверки ядра/`Undo`/`PATROL`/`SENTRY`/`HUNTER`/прогрессии, валидация всех 35 этапов кампании и бенчмарк объёма карт `20×20`).
 10. **`docs/levels/`** — подробная MD-документация на каждый из 35 этапов кампании ([`docs/levels/README.md`](./docs/levels/README.md)): геометрия, разбор секций, смета/лимит `Undo`, решения, абляции и коды `CABLIVERY:...` `v: 2`.
 
 ### Ключевые инварианты (не ломать при доработках)
@@ -103,7 +103,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - **Логика кнопок «ИЛИ» и кабеля на барьере:** канал `A/B/C` активен, когда зажата **хотя бы одна** кнопка этого канала (`some`). Если через ребро барьера уже проложен кабель (`hasCableAcrossEdge`), барьер остаётся открытым независимо от состояния кнопок.
 - **Патруль (`PATROL`), охотник (`HUNTER`) и сторож (`SENTRY`):**
   - Неподобранная объёмная `Tunnel Gun` на поле — твёрдое препятствие для ящиков, патруля и охотников до момента подбора.
-  - `PATROL` (Патруль) не кружится на месте; если он был заблокирован/в тупике (`isStalled`), после открытия прохода он пропускает первый такт освобождения и начинает движение со **следующего** хода.
+  - `PATROL` (Патруль) при встрече с препятствием/границей разворачивается на `180°` **мгновенно в тот же ход** (как при приходе в край/тупик, так и при отскоке от внезапно появившейся преграды, если обратный путь свободен); в зажатом с обеих сторон состоянии (`isStalled`) он не кружится на месте, а после открытия прохода поворачивается и начинает движение со **следующего** хода. Наезд на сброшенную катушку, наземный кабель или муфту `cableJacks` фиксирует `CABLE_CUT`.
   - `SENTRY` (Сторож) не ходит по полю и контролирует соседнюю клетку в направлении `dir`; при появлении игрока на ней запускает единую реакцию `ALERT → ATTACK` (`DEFEAT`, с визуальным телеграфом через `useThreatAttackSequence`).
   - `HUNTER` следит **только в одном направлении** (`dir`, 1–2 клетки): на контролируемой соседней клетке (`dist === 1`) запускает ту же единую реакцию `ALERT → ATTACK` (`DEFEAT`, без «разрыва 0 и преследования»); на дистанции 2 клетки в этот ход только активируется и со следующего хода преследует игрока по следу `chaseTrail`.
   - При подходе игрока сбоку или сзади (вне фронта `dir`, `canEliminateMonsterFromDirection`) `SENTRY` и `HUNTER` уничтожаются (`ENEMY_ELIMINATED` + общий эффект растворения голограммы `HologramDissolveSvg`), игрок занимает их клетку, а `Undo` полностью восстанавливает юнит.

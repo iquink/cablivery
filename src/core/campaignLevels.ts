@@ -485,8 +485,8 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
     order: 17,
     data: buildLevelFromSpec({
       rows: [
-        'S.....',
-        '.o.d .',
+        'S..d..',
+        '.o.. .',
         ' ... E',
       ],
       missingEdges: [
@@ -505,6 +505,7 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
         'S...R',
         '.. dE',
         '.. . ',
+        '   . ',
       ],
       missingEdges: [[3, 1, 4, 1]],
     }),
@@ -517,6 +518,7 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
         'S...E',
         '.R.  ',
         '  d  ',
+        '  .  ',
       ],
       missingEdges: [[1, 1, 2, 1]],
     }),
@@ -589,7 +591,7 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       rows: [
         'ao...#      ',
         ' S..o.#b    ',
-        '   .lRG..L E',
+        '   r.RG..L E',
         '         . .',
       ],
       missingEdges: [
@@ -754,25 +756,25 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       maxUndos: 4,
     }),
   },
-  // 30 · Цепной выпуск: чистый такт Патруля без порталов — Патруль открывает A (заклинивание кабелем на R), затем кнопка B выпускает его на C (4 м)
+  // 30 · Цепной выпуск: чистый такт Патруля без порталов — Патруль открывает A (заклинивание кабелем на R), затем парная кнопка B выпускает его на C (4 м)
   {
     id: 'campaign-30',
     order: 30,
     data: buildLevelFromSpec({
       rows: [
-        'rac#',
-        '##  ',
-        'S.b ',
-        'R..E',
+        'r.ac#',
+        '###  ',
+        ' Sbb ',
+        ' R..E',
       ],
       missingEdges: [
-        [1, 1, 1, 2],
-        [2, 2, 2, 3],
+        [2, 1, 2, 2],
+        [3, 2, 3, 3],
       ],
       barriers: [
-        [1, 0, 2, 0, 'B'],
-        [0, 2, 0, 3, 'A'],
-        [2, 3, 3, 3, 'C'],
+        [2, 0, 3, 0, 'B'],
+        [1, 2, 1, 3, 'A'],
+        [3, 3, 4, 3, 'C'],
       ],
       exitChannel: 'C',
       maxCableLength: 4,
@@ -818,19 +820,20 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
       maxUndos: 3,
     }),
   },
-  // 33 · Обратный шлюз: цепной выпуск Патруля через B с телепортом на изолированную кнопку C и кабельным нырком до EXIT (4 м)
+  // 33 · Обратный шлюз: цепной выпуск Патруля через парную кнопку B с телепортом на изолированную кнопку C и кабельным нырком до EXIT (4 м)
   {
     id: 'campaign-33',
     order: 33,
     data: buildLevelFromSpec({
       rows: [
         'r.a. #',
-        ' ##   ',
-        ' SbG c',
+        ' ##G  ',
+        ' Sbb c',
         ' R...E',
       ],
       missingEdges: [
         [2, 2, 2, 3],
+        [3, 0, 3, 1],
         [3, 2, 3, 3],
         [5, 2, 5, 3],
       ],
@@ -851,12 +854,13 @@ export const CAMPAIGN_LEVELS: readonly CampaignLevelEntry[] = [
     data: buildLevelFromSpec({
       rows: [
         'r.a. #',
-        ' ##   ',
-        ' SbG c',
+        ' ##G  ',
+        ' Sbb c',
         ' R<.>E',
       ],
       missingEdges: [
         [2, 2, 2, 3],
+        [3, 0, 3, 1],
         [3, 2, 3, 3],
         [5, 2, 5, 3],
       ],

@@ -7,23 +7,23 @@
 - **Отмены ходов (`Undo`):** безлимитные (`unlimitedUndos: true`, `maxUndos: 3`)
 - **Канал выхода (`EXIT`):** нет
 - **Отсутствующие мостики:** `(1,0)-(1,1)`, `(2,0)-(2,1)`, `(1,1)-(1,2)`, `(2,1)-(2,2)`
-- **Объекты:** `1` ящик (`(1,1)`), `1` патрульный баг `PATROL` (`(3,1)`, `DOWN_LEFT`)
+- **Объекты:** `1` ящик (`(1,1)`), `1` патрульный баг `PATROL` (`(3,0)`, `DOWN_LEFT`)
 
 ## Схема поля
 
 ```text
-S.....
-.o.d .
+S..d..
+.o.. .
  ... E
 ```
 
 ## Назначение и механики
 
-Вводный этап Волны 3 (передышка сложности `1`): знакомит с угрозой **`CABLE_CUT`** и защитой кабельной линии без порталов. Патрульный баг `d (3,1)` ходит по столбцу `x=3`, перерезая единственный коридор `y=0` к выходу `E (5,2)`. Проскочить «на тайминге» невозможно — баг возвращается на `(3,0)` раньше, чем кабель дойдёт до `E`. Монтажник паркует катушку на старте `(0,0)`, налегке задвигает ящик на `(3,1)` (запирая `d` на `(3,2)`), возвращается за катушкой и безопасно тянет кабель к выходу.
+Вводный этап Волны 3 (передышка сложности `1`): знакомит с угрозой **`CABLE_CUT`** и защитой кабельной линии без порталов. Патрульный баг `d (3,0)` ходит по столбцу `x=3` с мгновенным разворотом у краёв, перерезая единственный коридор `y=0` к выходу `E (5,2)`. Проскочить «на тайминге» невозможно — баг возвращается на `(3,0)` раньше, чем кабель дойдёт до `E`. Монтажник паркует катушку на старте `(0,0)`, налегке задвигает ящик на `(3,1)` (запирая `d` на `(3,2)`), возвращается за катушкой и безопасно тянет кабель к выходу.
 
 ## Кратчайшее решение (`solveLevel`)
 
-- **Длина:** `15` действий (`shortestSolutions: 1`, `explored: 515`)
+- **Длина:** `15` действий (`shortestSolutions: 1`, `explored: 296`)
 - **Итоговый кабель:** `7 м`, муфт `cableJacks`: `0`
 - **Последовательность:** `[катушка] ↓y →x →x ←x ←x ↑y [катушка] →x →x →x →x →x ↓y ↓y`
 
@@ -37,5 +37,5 @@ S.....
 ## Код уровня (`v: 2`)
 
 ```text
-CABLIVERY:eyJ2IjoyLCJuIjoiMTcgwrcgUGF0cm9sIFNoaWVsZCIsInciOjYsImgiOjMsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMywwXSxbNCwwXSxbNSwwXSxbMCwxXSxbMSwxXSxbMiwxXSxbMywxXSxbNSwxXSxbMSwyXSxbMiwyXSxbMywyXSxbNSwyXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMiwwLTMsMCIsIjMsMC00LDAiLCIzLDAtMywxIiwiNCwwLTUsMCIsIjUsMC01LDEiLCIwLDEtMSwxIiwiMSwxLTIsMSIsIjIsMS0zLDEiLCIzLDEtMywyIiwiNSwxLTUsMiIsIjEsMi0yLDIiLCIyLDItMywyIl0sInAiOlswLDBdLCJ4IjpbNSwyXSwiYyI6W1sxLDFdXSwibSI6W1szLDEsIkRMIl1dLCJ1dSI6dHJ1ZSwibXUiOjN9
+CABLIVERY:eyJ2IjoyLCJuIjoiMTcgwrcgUGF0cm9sIFNoaWVsZCIsInciOjYsImgiOjMsInQiOltbMCwwXSxbMSwwXSxbMiwwXSxbMywwXSxbNCwwXSxbNSwwXSxbMCwxXSxbMSwxXSxbMiwxXSxbMywxXSxbNSwxXSxbMSwyXSxbMiwyXSxbMywyXSxbNSwyXV0sImUiOlsiMCwwLTEsMCIsIjAsMC0wLDEiLCIxLDAtMiwwIiwiMiwwLTMsMCIsIjMsMC00LDAiLCIzLDAtMywxIiwiNCwwLTUsMCIsIjUsMC01LDEiLCIwLDEtMSwxIiwiMSwxLTIsMSIsIjIsMS0zLDEiLCIzLDEtMywyIiwiNSwxLTUsMiIsIjEsMi0yLDIiLCIyLDItMywyIl0sInAiOlswLDBdLCJ4IjpbNSwyXSwiYyI6W1sxLDFdXSwibSI6W1szLDAsIkRMIl1dLCJ1dSI6dHJ1ZSwibXUiOjN9
 ```

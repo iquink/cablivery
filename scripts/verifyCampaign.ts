@@ -1771,7 +1771,7 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
   // 6. Траектория багов: разворот на 180°, перекусывание кабеля и муфт, MONSTER_CAUGHT + Undo
   {
-    // 6a. Разворот на 180° перед стеной и последующий шаг в противоположную сторону
+    // 6a. Мгновенный разворот PATROL на 180° при встрече со стеной/границей без пропуска хода + Undo
     const bounceLvl = buildRectTestLevel(4, 2, {
       playerStart: { x: 0, y: 0 },
       exitPos: { x: 3, y: 0 },
@@ -1779,16 +1779,36 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       monsters: [{ id: 'm1', pos: { x: 1, y: 1 }, dir: 'DOWN_RIGHT' }],
     });
     const b0 = createGameStateFromLevel(bounceLvl);
+    // Ход 1: m1@(1,1) упирается в стену (2,1) -> в тот же ход разворачивается и шагает на (0,1), а у края (-1,1) сразу разворачивается на DOWN_RIGHT
     const b1 = movePlayer(b0, 'DOWN_RIGHT');
+    // Ход 2: m1@(0,1) шагает обратно на (1,1) и у стены (2,1) сразу разворачивается на UP_LEFT
     const b2 = movePlayer(b1, 'DOWN_RIGHT');
+    // Доп. проверка на коридоре длиной 3: (0,1) -> (1,1) -> (2,1) [мгновенно UP_LEFT] -> (1,1)
+    const corridorLvl = buildRectTestLevel(4, 2, {
+      playerStart: { x: 0, y: 0 },
+      exitPos: { x: 3, y: 0 },
+      walls: [{ x: 3, y: 1 }],
+      monsters: [{ id: 'm-cor', pos: { x: 0, y: 1 }, dir: 'DOWN_RIGHT' }],
+    });
+    const cCor0 = toggleSpool(createGameStateFromLevel(corridorLvl));
+    const cCor1 = movePlayer(cCor0, 'DOWN_RIGHT'); // m-cor -> (1,1) DOWN_RIGHT
+    const cCor2 = movePlayer(cCor1, 'DOWN_RIGHT'); // m-cor -> (2,1), стена на (3,1) -> сразу UP_LEFT!
+    const cCor3 = movePlayer(cCor2, 'UP_LEFT'); // m-cor -> (1,1) UP_LEFT (без лишнего такта на месте!)
     check(
       b1.status === 'PLAYING' &&
-      samePos(b1.monsters[0].pos, { x: 1, y: 1 }) &&
-      b1.monsters[0].dir === 'UP_LEFT' &&
-      samePos(b2.monsters[0].pos, { x: 0, y: 1 }) &&
+      samePos(b1.monsters[0].pos, { x: 0, y: 1 }) &&
+      b1.monsters[0].dir === 'DOWN_RIGHT' &&
+      samePos(b2.monsters[0].pos, { x: 1, y: 1 }) &&
       b2.monsters[0].dir === 'UP_LEFT' &&
-      stateKey(undoGame(undoGame(b2))) === stateKey(b0),
-      'баг разворачивается на 180° перед препятствием и продолжает патруль (Undo обратим)',
+      stateKey(undoGame(undoGame(b2))) === stateKey(b0) &&
+      samePos(cCor1.monsters[0].pos, { x: 1, y: 1 }) &&
+      cCor1.monsters[0].dir === 'DOWN_RIGHT' &&
+      samePos(cCor2.monsters[0].pos, { x: 2, y: 1 }) &&
+      cCor2.monsters[0].dir === 'UP_LEFT' &&
+      samePos(cCor3.monsters[0].pos, { x: 1, y: 1 }) &&
+      cCor3.monsters[0].dir === 'UP_LEFT' &&
+      stateKey(undoGame(undoGame(undoGame(cCor3)))) === stateKey(cCor0),
+      'PATROL мгновенно разворачивается на 180° при упирании в преграду/границу без пропуска хода (Undo обратим)',
     );
 
     // 6b. Перекусывание наземного кабеля -> DEFEAT / CABLE_CUT -> Undo
@@ -2819,11 +2839,11 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       samePos(p1.monsters[0].pos, { x: 0, y: 0 }) &&
       p1.monsters[0].dir === 'DOWN_RIGHT' &&
       !p1.monsters[0].isStalled;
-    // Ход 2: игрок шагает на (2,1) (тоже кнопка A, барьер остаётся открыт) -> баг делает первый шаг на (1,0)!
+    // Ход 2: игрок шагает на (2,1) (тоже кнопка A, барьер остаётся открыт) -> баг делает первый шаг на (1,0) и перед выехавшим EXIT (2,0) сразу разворачивается на UP_LEFT!
     const p2 = movePlayer(p1, 'DOWN_RIGHT');
     const p2Ok =
       samePos(p2.monsters[0].pos, { x: 1, y: 0 }) &&
-      p2.monsters[0].dir === 'DOWN_RIGHT' &&
+      p2.monsters[0].dir === 'UP_LEFT' &&
       !p2.monsters[0].isStalled;
     const pUndo = undoGame(undoGame(p2));
     const pUndoOk = stateKey(pUndo) === stateKey(p0) && pUndo.monsters[0].isStalled === true;
@@ -2873,8 +2893,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
       maxUndos: DEFAULT_MAX_UNDOS,
     };
     const tm0 = toggleSpool(createGameStateFromLevel(trapLevel));
-    const tm1 = movePlayer(tm0, 'DOWN_RIGHT'); // игрок (1,1), баг зашёл в (2,0) dir=DOWN_RIGHT
-    const tm2 = movePlayer(tm1, 'UP_LEFT'); // игрок (0,1), барьер закрыт -> баг развернулся на UP_LEFT и замер (isStalled=true)
+    const tm1 = movePlayer(tm0, 'DOWN_RIGHT'); // игрок (1,1), баг зашёл в (2,0) и у края (3,0) сразу развернулся на UP_LEFT
+    const tm2 = movePlayer(tm1, 'UP_LEFT'); // игрок (0,1), барьер закрыт -> баг остался на (2,0) UP_LEFT и замер (isStalled=true)
     const tm3 = movePlayer(tm2, 'DOWN_LEFT'); // игрок (0,2), барьер всё ещё закрыт -> баг НЕ крутится, остаётся UP_LEFT и isStalled=true
     const tm4 = movePlayer(tm3, 'UP_RIGHT'); // игрок (0,1), барьер закрыт -> всё ещё UP_LEFT
     const tm5 = movePlayer(tm4, 'DOWN_RIGHT'); // игрок (1,1), барьер ОТКРЫТ -> баг остаётся на (2,0) и снимает isStalled!
@@ -2883,7 +2903,7 @@ export function verifyEngineMechanicsAndUndo(): boolean {
 
     const trapOk =
       samePos(tm1.monsters[0].pos, { x: 2, y: 0 }) &&
-      tm1.monsters[0].dir === 'DOWN_RIGHT' &&
+      tm1.monsters[0].dir === 'UP_LEFT' &&
       !tm1.monsters[0].isStalled &&
       samePos(tm2.monsters[0].pos, { x: 2, y: 0 }) &&
       tm2.monsters[0].dir === 'UP_LEFT' &&
@@ -2922,7 +2942,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     });
     const u0 = toggleSpool(createGameStateFromLevel(unlockedExitLvl));
     // Игрок без катушки спускается к (0,2) и пытается толкнуть ящик (1,2) на разблокированный EXIT (2,2) -> запрещено!
-    const u1 = movePlayer(u0, 'DOWN_LEFT'); // игрок (0,2); баг m-ex упёрся в EXIT (2,2) и развернулся на UP_RIGHT!
+    // Баг m-ex упирается в выехавший EXIT (2,2) -> мгновенно отскакивает на (2,0) (и у верхнего края разворачивается на DOWN_LEFT)!
+    const u1 = movePlayer(u0, 'DOWN_LEFT');
     const pushOntoUnlocked = movePlayer(u1, 'DOWN_RIGHT');
     // Игрок без катушки пытается зайти на разблокированный EXIT (1,0) -> запрещено!
     const uWalkLvl = buildRectTestLevel(3, 1, {
@@ -2935,8 +2956,8 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     const uwWin = movePlayer(createGameStateFromLevel(uWalkLvl), 'DOWN_RIGHT');
 
     const unlockedOk =
-      samePos(u1.monsters[0].pos, { x: 2, y: 1 }) &&
-      u1.monsters[0].dir === 'UP_RIGHT' &&
+      samePos(u1.monsters[0].pos, { x: 2, y: 0 }) &&
+      u1.monsters[0].dir === 'DOWN_LEFT' &&
       !u1.monsters[1].isAlerted &&
       pushOntoUnlocked === u1 &&
       samePos(u1.crates[0].pos, { x: 1, y: 2 }) &&
@@ -3002,13 +3023,13 @@ export function verifyEngineMechanicsAndUndo(): boolean {
     });
     const g0 = createGameStateFromLevel(gunBlockMonstersLvl);
     // Ход 1: игрок (0,0)->(1,0). Между игроком и охотником (3,0) лежит неподобранная пушка на (2,0):
-    // - обычный баг (2,1) не может шагнуть на (2,0) -> разворачивается на DOWN_LEFT;
+    // - обычный баг (2,1) не может шагнуть на (2,0) -> мгновенно отскакивает на (2,2) и у нижнего края разворачивается на UP_RIGHT;
     // - охотник (3,0) не видит сквозь пушку и не активируется!
     const g1 = movePlayer(g0, 'DOWN_RIGHT');
     const blockedByGunOk =
       g1.status === 'PLAYING' &&
-      samePos(g1.monsters[0].pos, { x: 2, y: 1 }) &&
-      g1.monsters[0].dir === 'DOWN_LEFT' &&
+      samePos(g1.monsters[0].pos, { x: 2, y: 2 }) &&
+      g1.monsters[0].dir === 'UP_RIGHT' &&
       !g1.monsters[1].isAlerted &&
       samePos(g1.monsters[1].pos, { x: 3, y: 0 });
 
