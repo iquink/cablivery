@@ -14,6 +14,7 @@ import { LegalDocumentModal } from '../components/studio/LegalDocumentModal';
 import { LevelRenderErrorBoundary } from '../components/studio/LevelRenderErrorBoundary';
 import { LevelSettingsModal } from '../components/studio/LevelSettingsModal';
 import { LevelsHubModal } from '../components/studio/LevelsHubModal';
+import { OnboardingPlayerModal } from '../components/studio/OnboardingPlayerModal';
 import { OutcomeCard, PlayDeck } from '../components/studio/PlayDeck';
 import { ShareLevelModal } from '../components/studio/ShareLevelModal';
 import { StartScreenView } from '../components/studio/StartScreenView';
@@ -233,6 +234,7 @@ export const GameStudioScreen: React.FC = () => {
                   studio.mode === 'PLAY' ? studio.selectedPortalColor : null
                 }
                 validPortalTargets={studio.validPortalTargets}
+                firstMoveHintDirections={studio.firstMoveHintDirections}
                 activeEditorTool={studio.activeEditorTool}
                 onSwipeDirection={studio.handleSwipeDirection}
                 onTapCell={studio.handleTapCell}
@@ -427,6 +429,11 @@ export const GameStudioScreen: React.FC = () => {
         onClose={() => studio.setImportModalOpen(false)}
         onChangeCodeText={studio.handleChangeImportCodeText}
         onConfirmImport={studio.handleConfirmImport}
+      />
+
+      <OnboardingPlayerModal
+        kind={studio.onboardingTipKind}
+        onClose={studio.handleCloseOnboardingTip}
       />
     </SafeAreaView>
   );

@@ -350,6 +350,22 @@ export interface Translations {
     readonly communityCopySaved: (title: string) => string;
     readonly autosavedToLibrary: string;
   };
+
+  readonly onboarding: {
+    readonly swipeTitle: string;
+    readonly swipeCaption: string;
+    readonly spoolTitle: string;
+    readonly spoolCaption: string;
+    readonly spoolWithBadge: string;
+    readonly spoolWithoutBadge: string;
+    readonly portalGunTitle: string;
+    readonly portalStepButton: string;
+    readonly portalStepPlace: string;
+    readonly portalStepJump: string;
+    readonly portalMiniOrange: string;
+    readonly portalMiniBlue: string;
+    readonly gotItBtn: string;
+  };
 }
 
 function formatRussianTurns(count: number): string {
@@ -913,6 +929,22 @@ const RU_TRANSLATIONS: Translations = {
     communityCopySaved: (title) => `Сохранено в «Мою библиотеку»: ${title}`,
     autosavedToLibrary: 'Изменения сохранены в библиотеку',
   },
+
+  onboarding: {
+    swipeTitle: 'ПЕРВЫЙ ШАГ · СВАЙП',
+    swipeCaption: 'Свайпните по направлению стрелки, чтобы тянуть кабель.',
+    spoolTitle: 'КАТУШКА · ТАП ПО ПОЛЮ',
+    spoolCaption: 'Тап по полю оставляет или забирает катушку.',
+    spoolWithBadge: 'С КАТУШКОЙ',
+    spoolWithoutBadge: 'БЕЗ КАТУШКИ',
+    portalGunTitle: 'ТУННЕЛЬНАЯ ПУШКА',
+    portalStepButton: '1. Выберите портал',
+    portalStepPlace: '2. Поставьте пару на карте',
+    portalStepJump: '3. Шагните в портал',
+    portalMiniOrange: 'ОРАНЖ.',
+    portalMiniBlue: 'СИНИЙ',
+    gotItBtn: 'ПОНЯТНО',
+  },
 };
 
 const EN_TRANSLATIONS: Translations = {
@@ -1455,6 +1487,22 @@ const EN_TRANSLATIONS: Translations = {
     },
     communityCopySaved: (title) => `Saved to My Library: ${title}`,
     autosavedToLibrary: 'Changes saved to library',
+  },
+
+  onboarding: {
+    swipeTitle: 'FIRST STEP · SWIPE',
+    swipeCaption: 'Swipe along the arrow to move and lay cable.',
+    spoolTitle: 'SPOOL · TAP BOARD',
+    spoolCaption: 'Tap the board to drop or pick up the cable spool.',
+    spoolWithBadge: 'WITH SPOOL',
+    spoolWithoutBadge: 'NO SPOOL',
+    portalGunTitle: 'TUNNEL GUN',
+    portalStepButton: '1. Select portal button',
+    portalStepPlace: '2. Place pair on map',
+    portalStepJump: '3. Step through portal',
+    portalMiniOrange: 'ORANGE',
+    portalMiniBlue: 'BLUE',
+    gotItBtn: 'GOT IT',
   },
 };
 

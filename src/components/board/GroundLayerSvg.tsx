@@ -12,6 +12,7 @@ import {
   CableSegment,
   CrateEntity,
   EditorTool,
+  GridDirection,
   GridPos,
   PortalColor,
   PortalPair,
@@ -24,6 +25,7 @@ import {
 import { ThreatAttackPhase } from '../../hooks/useThreatAttackSequence';
 import { CHANNEL_COLORS, SWISS_COLORS } from '../../theme/swissTheme';
 import {
+  DIRECTION_VECTORS,
   getPressurePlateAt,
   hasCableJackAt,
   hasTile,
@@ -34,6 +36,7 @@ import { diamondPoints, gridToWorld, pointsAttr } from './isoMath';
 import {
   AdjacentTilePair,
   GroundRenderItem,
+  PortalAimCrosshair,
   SignalWireTrace,
 } from './sceneGraph';
 import {
@@ -73,6 +76,12 @@ export interface GroundLayerSvgProps {
   readonly portals: PortalPair;
   readonly selectedPortalColor: PortalColor | null;
   readonly validPortalTargets: readonly GridPos[];
+  /** Полупрозрачная крестовина прострела `Tunnel Gun` по 4 направлениям при выборе портала. */
+  readonly portalAimCrosshair?: PortalAimCrosshair | null;
+  /** Доступные направления первого шага на первом уровне кампании (мигающие стрелки на соседних клетках). */
+  readonly firstMoveHintDirections?: readonly GridDirection[];
+  readonly firstMoveHintPulse?: number;
+  readonly playerPos?: GridPos | null;
   readonly selectedEdgeStart: GridPos | null;
   readonly cablePath: readonly CableSegment[];
   readonly cableJacks: readonly GridPos[];
@@ -121,6 +130,10 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
   portals,
   selectedPortalColor,
   validPortalTargets,
+  portalAimCrosshair = null,
+  firstMoveHintDirections = [],
+  firstMoveHintPulse = 1,
+  playerPos = null,
   selectedEdgeStart,
   cablePath,
   cableJacks,
@@ -379,6 +392,148 @@ export const GroundLayerSvg: React.FC<GroundLayerSvgProps> = ({
           />
         );
       })}
+
+      {/* 4.5. Полупрозрачная крестовина прострела Tunnel Gun по 4 направлениям до первого препятствия */}
+      {mode === 'PLAY' &&
+        selectedPortalColor !== null &&
+        portalAimCrosshair !== null && (() => {
+          const aimColor =
+            selectedPortalColor === 'BLUE'
+              ? SWISS_COLORS.bluePortal
+              : SWISS_COLORS.orangePortal;
+          return (
+            <G key="portal-aim-crosshair">
+              <Polygon
+                points={portalAimCrosshair.centerPointsStr}
+                fill={aimColor}
+                fillOpacity={0.14}
+              />
+              {portalAimCrosshair.rays.map((ray) => (
+                <G key={`portal-aim-ray-${ray.dir}`}>
+                  <Polygon
+                    points={ray.bandPointsStr}
+                    fill={aimColor}
+                    fillOpacity={0.14}
+                  />
+                  <Line
+                    x1={ray.centerLine[0]}
+                    y1={ray.centerLine[1]}
+                    x2={ray.centerLine[2]}
+                    y2={ray.centerLine[3]}
+                    stroke={aimColor}
+                    strokeWidth={1.6}
+                    strokeOpacity={0.5}
+                    strokeDasharray="4,3"
+                    strokeLinecap="round"
+                  />
+                </G>
+              ))}
+            </G>
+          );
+        })()}
+
+      {/* 4.6. Мигающие стрелки на соседних доступных клетках первого хода первого уровня */}
+      {mode === 'PLAY' &&
+        playerPos !== null &&
+        firstMoveHintDirections.length > 0 && (() => {
+          const fromW = gridToWorld(playerPos.x, playerPos.y, baseStepX);
+          const arrowOpacity = 0.28 + 0.72 * firstMoveHintPulse;
+          const tileFillOpacity = 0.05 + 0.13 * firstMoveHintPulse;
+          const nudge = (firstMoveHintPulse - 0.5) * 4.5;
+          return (
+            <G key="first-move-hint-arrows">
+              {firstMoveHintDirections.map((dir) => {
+                const vec = DIRECTION_VECTORS[dir];
+                const nextPos: GridPos = {
+                  x: playerPos.x + vec.x,
+                  y: playerPos.y + vec.y,
+                };
+                const toW = gridToWorld(nextPos.x, nextPos.y, baseStepX);
+                const dx = toW.wx - fromW.wx;
+                const dy = toW.wy - fromW.wy;
+                const len = Math.max(1, Math.hypot(dx, dy));
+                const ux = dx / len;
+                const uy = dy / len;
+                const px = -uy;
+                const py = ux;
+                const cx = toW.wx + ux * nudge;
+                const cy = toW.wy + uy * nudge;
+                const wingBack = Math.max(6, hw * 0.24);
+                const wingSide = Math.max(5.5, hh * 0.38);
+                const secondOffset = Math.max(5.5, hw * 0.2);
+
+                const makeChevron = (shift: number): string => {
+                  const tipX = cx + ux * shift;
+                  const tipY = cy + uy * shift;
+                  const leftX = tipX - ux * wingBack + px * wingSide;
+                  const leftY = tipY - uy * wingBack + py * wingSide;
+                  const rightX = tipX - ux * wingBack - px * wingSide;
+                  const rightY = tipY - uy * wingBack - py * wingSide;
+                  return pointsAttr([
+                    [leftX, leftY],
+                    [tipX, tipY],
+                    [rightX, rightY],
+                  ]);
+                };
+
+                const frontPts = makeChevron(secondOffset * 0.55);
+                const backPts = makeChevron(-secondOffset * 0.55);
+
+                return (
+                  <G key={`first-move-arrow-${dir}`}>
+                    <Polygon
+                      points={pointsAttr(
+                        diamondPoints(toW.wx, toW.wy, hw * 0.82, hh * 0.82),
+                      )}
+                      fill={SWISS_COLORS.orangePortal}
+                      fillOpacity={tileFillOpacity}
+                      stroke={SWISS_COLORS.orangePortal}
+                      strokeWidth={1.8}
+                      strokeOpacity={arrowOpacity * 0.75}
+                      strokeDasharray="4,3"
+                    />
+                    <Polyline
+                      points={backPts}
+                      fill="none"
+                      stroke={SWISS_COLORS.white}
+                      strokeWidth={4.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeOpacity={arrowOpacity * 0.85}
+                    />
+                    <Polyline
+                      points={frontPts}
+                      fill="none"
+                      stroke={SWISS_COLORS.white}
+                      strokeWidth={4.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeOpacity={arrowOpacity * 0.9}
+                    />
+                    <Polyline
+                      points={backPts}
+                      fill="none"
+                      stroke={SWISS_COLORS.orangePortal}
+                      strokeWidth={2.4}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeOpacity={arrowOpacity * 0.65}
+                    />
+                    <Polyline
+                      points={frontPts}
+                      fill="none"
+                      stroke={SWISS_COLORS.orangePortal}
+                      strokeWidth={2.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeOpacity={arrowOpacity}
+                    />
+                  </G>
+                );
+              })}
+            </G>
+          );
+        })()}
 
       {/* 5. Пунктирная подсветка доступных для выстрела клеток портальной пушки */}
       {mode === 'PLAY' &&

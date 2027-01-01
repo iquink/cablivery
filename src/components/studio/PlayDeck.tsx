@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Ellipse } from 'react-native-svg';
 import { GameState, PortalColor } from '../../types/game';
 import {
@@ -209,8 +209,8 @@ export interface PlayDeckProps {
 /**
  * Нижняя командная дека режима `PLAY`:
  * контекстная строка-подсказка и панель прицеливания оранжевым/синим порталом.
- * В момент подбора `Tunnel Gun` рамка оранжевого блока мигает 3 раза оранжевым,
- * а рамка синего блока — 3 раза синим без добавления лишних текстовых баннеров.
+ * Кнопки порталов появляются спокойно без мигающей анимации, чтобы не отвлекать
+ * от мини-сценария онбординга `Tunnel Gun` и прицеливания на поле.
  */
 export const PlayDeck: React.FC<PlayDeckProps> = ({
   gameState,
@@ -220,71 +220,6 @@ export const PlayDeck: React.FC<PlayDeckProps> = ({
 }) => {
   const { shellTheme, t } = useAppPreferences();
   const styles = useMemo(() => createStyles(shellTheme), [shellTheme]);
-
-  const portalBorderFlash = useRef(new Animated.Value(0)).current;
-  const prevHasPortalGunRef = useRef(gameState.hasPortalGun);
-
-  useEffect(() => {
-    const justPickedUp = !prevHasPortalGunRef.current && gameState.hasPortalGun;
-    prevHasPortalGunRef.current = gameState.hasPortalGun;
-
-    if (!justPickedUp) {
-      if (!gameState.hasPortalGun) {
-        portalBorderFlash.stopAnimation();
-        portalBorderFlash.setValue(0);
-      }
-      return;
-    }
-
-    // Короткая 3-кратная вспышка рамок оранжевого и синего блоков при подборе Tunnel Gun
-    portalBorderFlash.stopAnimation();
-    portalBorderFlash.setValue(0);
-
-    const makePulse = (endDuration: number) =>
-      Animated.sequence([
-        Animated.timing(portalBorderFlash, {
-          toValue: 1,
-          duration: 110,
-          useNativeDriver: false,
-        }),
-        Animated.delay(85),
-        Animated.timing(portalBorderFlash, {
-          toValue: 0,
-          duration: endDuration,
-          useNativeDriver: false,
-        }),
-        Animated.delay(65),
-      ]);
-
-    const anim = Animated.sequence([
-      makePulse(110),
-      makePulse(110),
-      makePulse(140),
-    ]);
-    anim.start();
-
-    return () => {
-      anim.stop();
-    };
-  }, [gameState.hasPortalGun, portalBorderFlash]);
-
-  const orangeFlashBorderColor = useMemo(
-    () =>
-      portalBorderFlash.interpolate({
-        inputRange: [0, 1],
-        outputRange: [shellTheme.borderStrong, BOARD_COLORS.orangePortal],
-      }),
-    [portalBorderFlash, shellTheme.borderStrong],
-  );
-
-  const blueFlashBorderColor = useMemo(
-    () =>
-      portalBorderFlash.interpolate({
-        inputRange: [0, 1],
-        outputRange: [shellTheme.borderStrong, BOARD_COLORS.bluePortal],
-      }),
-    [portalBorderFlash, shellTheme.borderStrong],
-  );
 
   return (
     <View style={styles.bottomPlayDeck}>
@@ -302,14 +237,11 @@ export const PlayDeck: React.FC<PlayDeckProps> = ({
 
       {gameState.hasPortalGun && (
         <View style={styles.portalButtonsRow}>
-          <Animated.View
+          <View
             style={[
               styles.portalBtnFrame,
               {
-                borderColor:
-                  selectedPortalColor === 'ORANGE'
-                    ? shellTheme.borderStrong
-                    : orangeFlashBorderColor,
+                borderColor: shellTheme.borderStrong,
                 backgroundColor:
                   selectedPortalColor === 'ORANGE'
                     ? BOARD_COLORS.orangePortal
@@ -369,16 +301,13 @@ export const PlayDeck: React.FC<PlayDeckProps> = ({
                     : t.playDeck.portalNotPlacedStatus}
               </Text>
             </Pressable>
-          </Animated.View>
+          </View>
 
-          <Animated.View
+          <View
             style={[
               styles.portalBtnFrame,
               {
-                borderColor:
-                  selectedPortalColor === 'BLUE'
-                    ? shellTheme.borderStrong
-                    : blueFlashBorderColor,
+                borderColor: shellTheme.borderStrong,
                 backgroundColor:
                   selectedPortalColor === 'BLUE'
                     ? BOARD_COLORS.bluePortal
@@ -436,7 +365,7 @@ export const PlayDeck: React.FC<PlayDeckProps> = ({
                     : t.playDeck.portalNotPlacedStatus}
               </Text>
             </Pressable>
-          </Animated.View>
+          </View>
         </View>
       )}
     </View>

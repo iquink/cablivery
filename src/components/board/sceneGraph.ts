@@ -4,6 +4,7 @@ import {
   CrateEntity,
   EdgeKey,
   EdgeState,
+  GridDirection,
   GridPos,
   MonsterEntity,
   PressurePlate,
@@ -11,14 +12,19 @@ import {
   StudioMode,
 } from '../../types/game';
 import {
+  ALL_DIRECTIONS,
+  DIRECTION_VECTORS,
   getEdgeState,
   hasCrateAt,
+  hasMonsterAt,
   hasTile,
+  hasWallAt,
+  isInBounds,
   makeEdgeKey,
   posKey,
   samePos,
 } from '../../core';
-import { gridToWorld, pointsAttr } from './isoMath';
+import { TILE_RATIO, gridToWorld, pointsAttr } from './isoMath';
 
 /** Соседняя пара установленных плиток пола и состояние ребра между ними. */
 export interface AdjacentTilePair {
@@ -594,5 +600,168 @@ export function buildEmptyEditSlots(
     }
   }
   return slots;
+}
+
+/** Один луч крестовины прострела `Tunnel Gun` вдоль изометрической оси. */
+export interface PortalAimRay {
+  readonly dir: GridDirection;
+  readonly bandPointsStr: string;
+  readonly centerLine: readonly [number, number, number, number];
+}
+
+/** Геометрия полупрозрачной крестовины прострела `Tunnel Gun` по полу. */
+export interface PortalAimCrosshair {
+  readonly centerPointsStr: string;
+  readonly rays: readonly PortalAimRay[];
+}
+
+/**
+ * Вычисляет геометрию полупрозрачной крестовины прострела `Tunnel Gun` от `playerPos`
+ * по 4 ортогональным направлениям строго по правилам баллистики `getValidPortalTargets`:
+ * луч летит над пропастями, мостиками, барьерами/задвижками, кнопками, кабелем и репитерами,
+ * но обрезается границами сетки, стенами (`walls`), ящиками (`crates`) и монстрами (`monsters`).
+ */
+export function buildPortalAimCrosshair(params: {
+  readonly playerPos: GridPos | null;
+  readonly width: number;
+  readonly height: number;
+  readonly tiles: readonly GridPos[];
+  readonly walls: readonly GridPos[];
+  readonly crates: readonly CrateEntity[];
+  readonly monsters: readonly MonsterEntity[];
+  readonly baseStepX: number;
+}): PortalAimCrosshair | null {
+  const {
+    playerPos,
+    width,
+    height,
+    tiles,
+    walls,
+    crates,
+    monsters,
+    baseStepX,
+  } = params;
+
+  if (!playerPos) {
+    return null;
+  }
+
+  const tileEdge = TILE_RATIO * 0.5;
+  const bandHalf = 0.24;
+  const px = playerPos.x;
+  const py = playerPos.y;
+
+  const toWorldQuad = (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): string => {
+    const p0 = gridToWorld(x0, y0, baseStepX);
+    const p1 = gridToWorld(x1, y0, baseStepX);
+    const p2 = gridToWorld(x1, y1, baseStepX);
+    const p3 = gridToWorld(x0, y1, baseStepX);
+    return pointsAttr([
+      [p0.wx, p0.wy],
+      [p1.wx, p1.wy],
+      [p2.wx, p2.wy],
+      [p3.wx, p3.wy],
+    ]);
+  };
+
+  const rays: PortalAimRay[] = [];
+
+  for (const dir of ALL_DIRECTIONS) {
+    const vec = DIRECTION_VECTORS[dir];
+    let step = 1;
+    let lastTileStep = 0;
+
+    while (true) {
+      const candidate: GridPos = {
+        x: px + vec.x * step,
+        y: py + vec.y * step,
+      };
+      if (!isInBounds(candidate, width, height)) {
+        break;
+      }
+      if (
+        hasWallAt(walls, candidate) ||
+        hasCrateAt(crates, candidate) ||
+        hasMonsterAt(monsters, candidate)
+      ) {
+        break;
+      }
+      if (hasTile(tiles, candidate)) {
+        lastTileStep = step;
+      }
+      step += 1;
+    }
+
+    if (lastTileStep === 0) {
+      continue;
+    }
+
+    let bandPointsStr: string;
+    if (vec.x > 0) {
+      bandPointsStr = toWorldQuad(
+        px + bandHalf,
+        py - bandHalf,
+        px + lastTileStep + tileEdge,
+        py + bandHalf,
+      );
+    } else if (vec.x < 0) {
+      bandPointsStr = toWorldQuad(
+        px - lastTileStep - tileEdge,
+        py - bandHalf,
+        px - bandHalf,
+        py + bandHalf,
+      );
+    } else if (vec.y > 0) {
+      bandPointsStr = toWorldQuad(
+        px - bandHalf,
+        py + bandHalf,
+        px + bandHalf,
+        py + lastTileStep + tileEdge,
+      );
+    } else {
+      bandPointsStr = toWorldQuad(
+        px - bandHalf,
+        py - lastTileStep - tileEdge,
+        px + bandHalf,
+        py - bandHalf,
+      );
+    }
+
+    const lineStart = gridToWorld(
+      px + vec.x * bandHalf,
+      py + vec.y * bandHalf,
+      baseStepX,
+    );
+    const lineEnd = gridToWorld(
+      px + vec.x * (lastTileStep + tileEdge * 0.72),
+      py + vec.y * (lastTileStep + tileEdge * 0.72),
+      baseStepX,
+    );
+
+    rays.push({
+      dir,
+      bandPointsStr,
+      centerLine: [lineStart.wx, lineStart.wy, lineEnd.wx, lineEnd.wy],
+    });
+  }
+
+  if (rays.length === 0) {
+    return null;
+  }
+
+  return {
+    centerPointsStr: toWorldQuad(
+      px - bandHalf,
+      py - bandHalf,
+      px + bandHalf,
+      py + bandHalf,
+    ),
+    rays,
+  };
 }
 

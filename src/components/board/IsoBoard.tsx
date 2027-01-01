@@ -39,6 +39,7 @@ import {
   buildElevatedRenderItems,
   buildEmptyEditSlots,
   buildGroundRenderItems,
+  buildPortalAimCrosshair,
   buildSignalWireTraces,
   sortByIsoDepth,
 } from './sceneGraph';
@@ -79,6 +80,8 @@ export interface IsoBoardProps {
   readonly lastEliminatedMonster?: EliminatedMonsterInfo | null;
   readonly selectedPortalColor: PortalColor | null;
   readonly validPortalTargets: readonly GridPos[];
+  /** Доступные направления первого шага на первом уровне кампании (мигающие стрелки). */
+  readonly firstMoveHintDirections?: readonly GridDirection[];
   readonly activeEditorTool: EditorTool;
   readonly onSwipeDirection?: (direction: GridDirection) => void;
   readonly onTapCell?: (pos: GridPos) => void;
@@ -132,6 +135,7 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
   lastEliminatedMonster = null,
   selectedPortalColor,
   validPortalTargets,
+  firstMoveHintDirections = [],
   activeEditorTool,
   onSwipeDirection,
   onTapCell,
@@ -386,6 +390,66 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
     lastEliminatedMonster?.turn,
   ]);
 
+  // Мигание стрелок на доступных соседних клетках в первый ход первого уровня кампании
+  const [firstMoveHintPulse, setFirstMoveHintPulse] = useState<number>(1);
+  const showFirstMoveHints =
+    mode === 'PLAY' &&
+    !isVictory &&
+    playerPos !== null &&
+    firstMoveHintDirections.length > 0;
+
+  useEffect(() => {
+    if (!showFirstMoveHints) {
+      setFirstMoveHintPulse(1);
+      return;
+    }
+
+    let rafId: number | null = null;
+    const startTs = Date.now();
+    const tick = () => {
+      const elapsed = Date.now() - startTs;
+      setFirstMoveHintPulse(0.5 + 0.5 * Math.sin((elapsed / 1000) * Math.PI * 2.2));
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [showFirstMoveHints]);
+
+  // Полупрозрачная крестовина прострела Tunnel Gun по 4 направлениям при активном выборе портала
+  const portalAimCrosshair = useMemo(
+    () =>
+      mode === 'PLAY' && selectedPortalColor !== null && !isVictory
+        ? buildPortalAimCrosshair({
+            playerPos,
+            width,
+            height,
+            tiles,
+            walls,
+            crates,
+            monsters,
+            baseStepX,
+          })
+        : null,
+    [
+      mode,
+      selectedPortalColor,
+      isVictory,
+      playerPos,
+      width,
+      height,
+      tiles,
+      walls,
+      crates,
+      monsters,
+      baseStepX,
+    ],
+  );
+
   // На победе визуально оставляем монтажника на соседней плитке перед сервером,
   // чтобы куб игрока не перекрывал корпус и монитор сервера EXIT.
   const visualPlayerPos =
@@ -507,6 +571,12 @@ export const IsoBoard: React.FC<IsoBoardProps> = ({
                 portals={portals}
                 selectedPortalColor={selectedPortalColor}
                 validPortalTargets={validPortalTargets}
+                portalAimCrosshair={portalAimCrosshair}
+                firstMoveHintDirections={
+                  showFirstMoveHints ? firstMoveHintDirections : []
+                }
+                firstMoveHintPulse={firstMoveHintPulse}
+                playerPos={playerPos}
                 selectedEdgeStart={selectedEdgeStart}
                 cablePath={cablePath}
                 cableJacks={cableJacks}

@@ -18,6 +18,7 @@ import {
   StudioMode,
 } from '../types/game';
 import {
+  ALL_DIRECTIONS,
   CAMPAIGN_LEVELS,
   DEFAULT_MAX_UNDOS,
   MAX_MAX_UNDOS,
@@ -30,6 +31,7 @@ import {
   createStarterLevel,
   getActiveChannels,
   getValidPortalTargets,
+  hasSpoolStandAt,
   isHardcoreBudgetActive,
   isUndoLimitExhausted,
   movePlayer,
@@ -37,6 +39,7 @@ import {
   placePortal,
   removeEntitiesAt,
   resizeLevelGridSafe,
+  samePos,
   setLevelMaxUndos,
   setLevelUnlimitedUndos,
   toggleSpool,
@@ -45,6 +48,15 @@ import {
 } from '../core';
 import { loadCampaignProgress } from '../storage/campaignStorage';
 import { loadAchievementStats } from '../storage/achievementsStorage';
+import {
+  DEFAULT_ONBOARDING_STATE,
+  OnboardingState,
+  OnboardingTipKind,
+  isOnboardingSeen,
+  loadOnboardingState,
+  markOnboardingTipSeen,
+  withOnboardingSeen,
+} from '../storage/onboardingStorage';
 import {
   createNewBlankStoredLevel,
   deleteLevel,
@@ -141,6 +153,12 @@ export function useGameStudio() {
   const [maxUndosDraft, setMaxUndosDraft] = useState<string>(
     String(DEFAULT_MAX_UNDOS),
   );
+  const [onboardingState, setOnboardingState] = useState<OnboardingState>(
+    DEFAULT_ONBOARDING_STATE,
+  );
+  const [onboardingLoaded, setOnboardingLoaded] = useState(false);
+  const [onboardingTipKind, setOnboardingTipKind] =
+    useState<OnboardingTipKind | null>(null);
 
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyRef = useRef(false);
@@ -209,6 +227,7 @@ export function useGameStudio() {
     setLegalDocKind(null);
     setLevelsHubOpen(false);
     setSettingsModalOpen(false);
+    setOnboardingTipKind(null);
     closeImportShareModalsRef.current();
   }, []);
 
@@ -421,17 +440,25 @@ export function useGameStudio() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [stored, voteState, storedCampaign, storedAchievements] =
-        await Promise.all([
-          getAllLevels(),
-          getCommunityVoteState(),
-          loadCampaignProgress(),
-          loadAchievementStats(),
-        ]);
+      const [
+        stored,
+        voteState,
+        storedCampaign,
+        storedAchievements,
+        storedOnboarding,
+      ] = await Promise.all([
+        getAllLevels(),
+        getCommunityVoteState(),
+        loadCampaignProgress(),
+        loadAchievementStats(),
+        loadOnboardingState(),
+      ]);
       if (!mounted) return;
       hydrateVoteState(voteState);
       setCampaignProgress(storedCampaign);
       setAchievementStats(storedAchievements);
+      setOnboardingState(storedOnboarding);
+      setOnboardingLoaded(true);
       setLevels(stored);
       if (stored.length > 0) {
         const first = stored[0];
@@ -1255,6 +1282,100 @@ export function useGameStudio() {
     t,
   ]);
 
+  const hasAnyOtherModalOpen =
+    appMenuOpen ||
+    appSettingsOpen ||
+    achievementsModalOpen ||
+    legalDocKind !== null ||
+    levelsHubOpen ||
+    settingsModalOpen ||
+    importShare.importModalOpen ||
+    importShare.shareModalOpen ||
+    community.deepLinkModalVisible;
+
+  // Контекстные мини-плееры онбординга:
+  // 1) первый ход первого уровня кампании (`SWIPE`, в паре с мигающими стрелками на доске);
+  // 2) первое знакомство / вставание на катушку (`SPOOL`);
+  // 3) первый подбор `Tunnel Gun` (`PORTAL_GUN`).
+  useEffect(() => {
+    if (
+      !onboardingLoaded ||
+      activeScreen !== 'GAME' ||
+      mode !== 'PLAY' ||
+      gameState.status !== 'PLAYING' ||
+      hasAnyOtherModalOpen ||
+      onboardingTipKind !== null
+    ) {
+      return;
+    }
+
+    let nextTip: OnboardingTipKind | null = null;
+
+    if (
+      !isOnboardingSeen(onboardingState, 'PORTAL_GUN') &&
+      gameState.hasPortalGun &&
+      gameState.lastEvent === 'PORTAL_GUN_PICKED'
+    ) {
+      nextTip = 'PORTAL_GUN';
+    } else if (
+      !isOnboardingSeen(onboardingState, 'SWIPE') &&
+      activeCampaignStage?.id === 'campaign-01' &&
+      gameState.turnCount === 0
+    ) {
+      nextTip = 'SWIPE';
+    } else if (
+      !isOnboardingSeen(onboardingState, 'SPOOL') &&
+      ((activeCampaignStage?.id === 'campaign-04' &&
+        gameState.turnCount === 0) ||
+        (!gameState.hasSpool &&
+          gameState.spoolPos !== null &&
+          samePos(gameState.playerPos, gameState.spoolPos) &&
+          gameState.lastEvent !== 'SPOOL_DROPPED' &&
+          gameState.lastEvent !== 'UNDO' &&
+          gameState.lastEvent !== 'INIT') ||
+        hasSpoolStandAt(gameState.spoolStands, gameState.playerPos))
+    ) {
+      nextTip = 'SPOOL';
+    }
+
+    if (!nextTip) {
+      return;
+    }
+
+    const triggerKind = nextTip;
+    setOnboardingTipKind(triggerKind);
+    setOnboardingState((prev) => withOnboardingSeen(prev, triggerKind));
+    void markOnboardingTipSeen(triggerKind);
+  }, [
+    onboardingLoaded,
+    activeScreen,
+    mode,
+    gameState,
+    hasAnyOtherModalOpen,
+    onboardingTipKind,
+    onboardingState,
+    activeCampaignStage,
+  ]);
+
+  const handleCloseOnboardingTip = useCallback(() => {
+    setOnboardingTipKind(null);
+  }, []);
+
+  // Мигающие стрелки на соседних доступных клетках — строго на первом ходе первого уровня кампании
+  const firstMoveHintDirections = useMemo<GridDirection[]>(() => {
+    if (
+      mode !== 'PLAY' ||
+      activeCampaignStage?.id !== 'campaign-01' ||
+      gameState.turnCount !== 0 ||
+      gameState.status !== 'PLAYING'
+    ) {
+      return [];
+    }
+    return ALL_DIRECTIONS.filter(
+      (dir) => movePlayer(gameState, dir) !== gameState,
+    );
+  }, [mode, activeCampaignStage, gameState]);
+
   const isActiveCommunityLevel = activeCommunityMeta !== null;
   const activeCommunityLikesCount = activeCommunityMeta?.likesCount ?? 0;
   const isActiveCommunityLiked = activeCommunityMeta
@@ -1329,6 +1450,9 @@ export function useGameStudio() {
     isDeepLinkLoading: community.isDeepLinkLoading,
     deepLinkErrorCode: community.deepLinkErrorCode,
     validPortalTargets,
+    firstMoveHintDirections,
+    onboardingTipKind,
+    handleCloseOnboardingTip,
     editorRepeaterNodes,
     totalRepeaters,
     connectedRepeaters,
